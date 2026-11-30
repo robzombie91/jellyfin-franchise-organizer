@@ -29,6 +29,15 @@ node browser.mjs $JF <boxset id> <output dir>
 | SG-3, skeleton part: Health returns 401 without a valid token, 200 for admin and non-admin | Passed. Write authorization and library filtering do not exist yet (Phase 2). |
 | SG-6, skeleton part: File Transformation absent, corrupted, throwing, returning null | Passed with the probe plugin. Must be repeated for the real callback in Phase 6. |
 
+## Phase 2 results (run 2026-11-30)
+```
+./build.sh                                                     # 69 unit tests passed
+research/phase0/run_phase2.sh <DBZ Kai dir> <DBZ Super dir>    # 64 runtime checks passed, 0 failed
+```
+`run_phase2.sh` resets the test instance and rebuilds the synthetic media. Passed at runtime: PoC-1…PoC-8, SG-1…SG-5, SG-8, S-2 (paging bounds), and the D-013 marker checks. F-0 is covered by unit tests only.
+
+Not covered at runtime: parental-rating limits (library access and blocked tags are covered), a silently failing collection write (unit test only), and any non-API client.
+
 ## Proof of concept (Phase 2): two series under one franchise
 | ID | Acceptance criterion |
 |---|---|
@@ -40,6 +49,16 @@ node browser.mjs $JF <boxset id> <output dir>
 | PoC-6 | A checksum and listing of the media directory and NFOs is identical before and after all operations. |
 | PoC-7 | After removing the plugin and restarting, the library is functional, no unknown-type warnings appear (I7), and the only leftovers are the plugin JSON and the BoxSet, which an explicit cleanup action can remove. |
 | PoC-8 | A corrupt franchise JSON is detected, logged, quarantined and restored from backup. Other franchises keep loading. |
+
+## Flattened franchise seasons
+| ID | Phase | Acceptance criterion |
+|---|---|---|
+| F-0 | 2 | A view with flat presentation and section overrides survives save, reload and franchise edits unchanged; overrides of a removed source are dropped with it |
+| F-1 | 4 | A flat listing shows every season of every source directly under the franchise, paged, including newly discovered seasons. Grouped listing shows series then seasons |
+| F-2 | 4 | Virtual name, number, position and hidden flag apply per section. Jellyfin metadata and NFOs are unchanged |
+| F-3 | 4 | A movie, specials section or category can be positioned between season sections |
+| F-4 | 4 | Overrides still apply after a series folder is renamed and re-resolved |
+| F-5 | 6 | The web browser offers both presentations without an extra series layer in flat mode |
 
 ## Resilience (Phase 3)
 | ID | Scenario | Expected |

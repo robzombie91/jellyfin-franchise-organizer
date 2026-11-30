@@ -139,6 +139,14 @@ The eventual plugin should support:
 
 These are long-term requirements, not instructions to implement everything immediately.
 
+### Flattened franchise seasons (added after Phase 1)
+
+A franchise must be able to hold the seasons of multiple television series **directly** beneath one franchise container, with no series-folder layer in between. For example, *Dragon Ball* → *Z Kai* Season 1 … remaining *Z Kai* seasons → *Super* Season 1 … remaining *Super* seasons.
+
+- The franchise browser should support both a **grouped** presentation (series containing their seasons) and a **flattened** presentation.
+- Virtual season names, numbering and ordering must be independently configurable without changing Jellyfin metadata.
+- Movies, specials and custom categories must later be able to appear alongside these season folders.
+
 ## 6. Metadata handling
 
 Reuse existing Jellyfin metadata wherever possible, including:

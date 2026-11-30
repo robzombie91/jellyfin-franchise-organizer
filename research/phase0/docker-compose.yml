@@ -12,7 +12,7 @@ services:
       - ./.data/config:/config
       - ./.data/cache:/cache
       - ./.data/media:/media:ro
-      - ../../dist/FranchiseOrganizer:/config/plugins/FranchiseOrganizer_0.1.0.0
+      - ${FO_PLUGIN_DIR:-../../dist/FranchiseOrganizer}:/config/plugins/FranchiseOrganizer_0.1.0.0
     networks: [isolated]
 networks:
   isolated:

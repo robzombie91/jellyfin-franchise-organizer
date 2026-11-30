@@ -4,6 +4,8 @@ This is a personal-use Jellyfin 12.4 plugin that presents existing media as unif
 
 ## Hard restrictions (from PROJECT_BRIEF.md §7, all mandatory)
 - Never move, rename, duplicate or delete media files. Never rewrite NFOs, media artwork or metadata.
+- Reading existing media directories and NFO files **is** permitted, for inspection and for creating synthetic test fixtures. Writing, renaming, deleting or modifying anything in production media directories is prohibited.
+- Production media mounted into Docker must be mounted explicitly read-only. Do not duplicate video files unnecessarily. Copied NFOs and synthetic media stay out of Git. Tests never modify production metadata.
 - No direct Jellyfin database access, reads included (use `ILibraryManager` and the other supported APIs). No custom `BaseItem` types. No channels for franchise content.
 - No duplicate playable entries. Playback always uses the original item IDs.
 - No changes to Jellyfin Server or Jellyfin Web source or installed files. **Never use JavaScript Injector**, because it writes `index.html` on disk. File Transformation (in-memory) is allowed.

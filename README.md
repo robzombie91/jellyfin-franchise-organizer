@@ -3,7 +3,7 @@
 A personal-use Jellyfin **12.4** plugin, in early development. It presents existing TV series, movies and specials as unified **franchises**, with virtual seasons, categories, timelines and custom viewing orders. It never moves, duplicates or modifies the underlying media or metadata. Playback, watched state and resume all use Jellyfin's original items.
 
 ## Status
-**Phase 1 (skeleton and test harness) is complete. Awaiting approval to start Phase 2.** The plugin loads and answers `GET /FranchiseOrganizer/Health`. It has no franchise features yet and is not installed on any production server.
+**Phase 2 (two-series franchise, server side) is complete in the test instance. Awaiting GATE 2.** Franchises can be created and browsed through the REST API (see `ARCHITECTURE.md`) and appear as one native collection each. There is no web interface yet. The plugin is not installed on any production server, and routine use is not recommended before Phase 3 (D-016).
 
 ## Build
 Requires Docker only. The .NET 10 SDK image is pinned by digest.

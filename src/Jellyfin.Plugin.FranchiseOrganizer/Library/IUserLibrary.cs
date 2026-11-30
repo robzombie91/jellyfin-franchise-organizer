@@ -1,0 +1,37 @@
+using MediaBrowser.Model.Dto;
+using MediaBrowser.Model.Querying;
+
+namespace Jellyfin.Plugin.FranchiseOrganizer.Library;
+
+/// <summary>Library access as one user (D-012). Every method applies that user's restrictions.</summary>
+public interface IUserLibrary
+{
+    /// <summary>Whether the user may see an item.</summary>
+    /// <param name="userId">User.</param>
+    /// <param name="itemId">Item.</param>
+    /// <returns>True if visible. False for unknown users or items.</returns>
+    bool CanSee(Guid userId, Guid itemId);
+
+    /// <summary>Native item DTOs, including user data, for the visible items only.</summary>
+    /// <param name="userId">User.</param>
+    /// <param name="itemIds">Items.</param>
+    /// <returns>DTOs in request order.</returns>
+    IReadOnlyList<BaseItemDto> Describe(Guid userId, IReadOnlyList<Guid> itemIds);
+
+    /// <summary>One page of a series' seasons.</summary>
+    /// <param name="userId">User.</param>
+    /// <param name="seriesId">Series.</param>
+    /// <param name="startIndex">Offset.</param>
+    /// <param name="limit">Page size.</param>
+    /// <returns>The page, or null if the series is not visible.</returns>
+    QueryResult<BaseItemDto>? Seasons(Guid userId, Guid seriesId, int startIndex, int limit);
+
+    /// <summary>One page of a season's episodes.</summary>
+    /// <param name="userId">User.</param>
+    /// <param name="seriesId">Series.</param>
+    /// <param name="seasonId">Season, which must belong to the series.</param>
+    /// <param name="startIndex">Offset.</param>
+    /// <param name="limit">Page size.</param>
+    /// <returns>The page, or null if the season is not visible or not part of the series.</returns>
+    QueryResult<BaseItemDto>? Episodes(Guid userId, Guid seriesId, Guid seasonId, int startIndex, int limit);
+}

@@ -67,7 +67,7 @@ Format: ID · status · decision · rationale (evidence IDs from `FEASIBILITY.md
 - Ownership requires **both** the `collectionId` recorded in the franchise JSON **and** a matching plugin marker on the BoxSet (a `FranchiseOrganizer` provider-ID entry holding the franchise ID).
 - If either is missing or disagrees, the plugin does not modify or delete that BoxSet. It reports the conflict.
 - A BoxSet is never adopted by name. Uninstall cleanup applies the same test.
-- [HYP] Persistence of the marker across rescans and restarts must be verified in Phase 2 before projection relies on it.
+- [RUN] The marker survives a library scan, a replace-all metadata refresh, a restart, and plugin removal and reinstall (C11). The plugin registers it as a BoxSet external ID so that Jellyfin reads it back from `collection.xml`.
 
 ## D-014 · ACCEPTED · Reject stale concurrent edits (amends D-008)
 - Each franchise document has a monotonically increasing `revision`, exposed as an `ETag`.
@@ -90,3 +90,23 @@ Format: ID · status · decision · rationale (evidence IDs from `FEASIBILITY.md
 ## D-018 · ACCEPTED · Build with the .NET 10 SDK Docker image
 - Chosen at GATE 0 over a host SDK install. The image is pinned by digest in `build.sh`, and NuGet versions are locked by `packages.lock.json`.
 - File Transformation is approved for the **isolated test instance only**.
+
+## D-019 · ACCEPTED · Media directories are read-only inputs
+- After Phase 1 the user permitted reading media directories and NFO files for inspection and synthetic fixtures. All writes there remain prohibited (full rules in `CLAUDE.md`).
+
+## D-020 · ACCEPTED · Flat presentation uses stable season sections (supports the added requirement)
+- Section key `(nodeId, seasonNumber)` with sparse overrides, stored in the view (ARCHITECTURE §3). Season item IDs and series-folder structure are not part of the key.
+
+## D-021 · ACCEPTED (Phase 2 implementation; review welcome) · Collection folders are unique per franchise
+- The BoxSet is created as `<name> [fo-<franchiseId>]` and renamed afterwards, because creating by plain name would reuse an existing collection's folder and ID (C9).
+- Creation is refused if the folder is occupied, or if any BoxSet already carries the marker. Deletion additionally requires the BoxSet to sit directly in the server's collections folder (C10).
+
+## D-022 · ACCEPTED (Phase 2 implementation; review welcome) · Conservative projection
+- While any source is unresolved, sync adds members and removes none.
+- When all sources resolve, the owned BoxSet is made to match the model, so members added to it by hand are removed.
+- Writes are read back and retried once. Deleting a franchise keeps its BoxSet unless `deleteCollection=true`.
+
+## D-023 · ACCEPTED (Phase 2 implementation; review welcome) · Resolver and store details
+- A reference with provider IDs needs at least one shared ID and no disagreement. A series re-identified with entirely new IDs becomes Missing until an administrator re-points it.
+- Episode references are not resolved yet (they report Missing). Resolution never rewrites stored references.
+- The ETag is the revision plus a content hash. The last 10 revisions are backed up. A file with a newer `schemaVersion` is left untouched. Unknown properties count as corruption, so they are never silently dropped.

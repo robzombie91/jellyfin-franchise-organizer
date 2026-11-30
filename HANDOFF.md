@@ -1,39 +1,31 @@
 # Handoff
 
-**Updated:** 2026-11-30 by Sonnet 5.5 (Phase 1).
+**Updated:** 2026-11-30 by Sonnet 5.5 (Phase 2).
 
 ## Current state
-- Phase 1 is **complete and stopped at its boundary**. Do not start Phase 2 without approval.
-- GATE 0 was approved. Safeguards are D-010…D-018 and SG-1…SG-8.
-- The plugin skeleton loads in the isolated 12.4 instance and answers `GET /FranchiseOrganizer/Health` (authenticated; returns `{"Status":"ok","Version":"0.1.0.0"}`).
-- Build: `./build.sh`. Test commands and results: `TEST_PLAN.md`. Web findings: `FEASIBILITY.md` C7, C8, W6–W9.
-- Production server not modified. Global collection grouping stays off (D-006).
-
-## Deviations and notes
-- File Transformation registration lives in the test-only `research/phase0/ft-probe/`, not in the product plugin. The product `WebClient` component is Phase 6. The probe shows a working registration pattern.
-- The Phase 1 exit criterion in `ROADMAP.md` now names the Health endpoint (there is no franchise API yet).
-- The earlier handoff said to run the mirror "only against copies, never against `/mnt`". It was run with the two real series folders under `/mnt/disk1/Anime` as **read-only sources** (names listed, `.nfo` files copied); all output went to `research/phase0/.data/` (gitignored). Copied NFO hashes matched the originals. **Confirm this is acceptable before running it again.**
-- Test-project packages added: `Microsoft.NET.Test.Sdk` 18.12.0, `xunit` 2.9.3, `xunit.runner.visualstudio` 3.1.5.
+- Phase 2 is **complete and stopped at GATE 2**. Do not start Phase 3 or install on production without approval.
+- Built: FranchiseStore v1, resolver, `series()` nodes, one owned BoxSet per franchise, paged browse and admin API. Design: `ARCHITECTURE.md`; new decisions D-019…D-023; findings C9–C12, I8.
+- Tests: 69 unit and 64 runtime checks passed (`TEST_PLAN.md`).
+- **Phase 2 work is uncommitted.** Commit only when asked.
+- Production server and media were not modified.
 
 ## Open items
-- Opus review of the harness (`ROADMAP.md` Phase 1 model column) has not been done.
-- Not verified: grouping view and native clients (C8); the web client rendering under a failing transformation in a browser (served bytes were compared instead).
-- The stopped Phase 0 container `jf-phase0` and its network still exist. Its bind mounts point at an old scratchpad. Remove when convenient.
-- Optional read-only production settings check, unchanged from Phase 0:
-  ```
-  ! sudo grep -hoE '<(EnableGrouping[A-Za-z]+|DisplaySpecialsWithinSeasons|EnableCaseSensitiveItemIds)>[^<]*' /etc/jellyfin/system.xml
-  ! sudo ls /var/lib/jellyfin/plugins
-  ! sudo grep -hoE '<(MetadataSavers|SaveLocalMetadata|EnableRealtimeMonitor)>.{0,80}' /var/lib/jellyfin/root/default/*/options.xml
-  ```
+- GATE 2: permission for a limited, supervised production install (D-016).
+- The Opus review of data-integrity code listed in `ROADMAP.md` has not been done. Recommended before production: `Storage/`, `Resolution/`, `Projection/`, `Jellyfin/JellyfinCollectionGateway.cs`.
+- Flat presentation and section overrides are stored and preserved but have no API to set or apply them (Phase 4).
+- Browsing resolves live; the BoxSet changes only on create, update or `Sync` (Phase 3 adds the reconciler).
+- Specials are listed only under season 0, never interleaved. A series split across several folders shows only the referenced folder.
+- Administrators see the stored title and path of missing sources, and all franchise names.
+- Atomic writes flush the file but not the directory. The store assumes one server process.
+- Old stopped container `jf-phase0` and its network still exist.
 
-## Next task (after approval): Phase 2
-FranchiseStore v1, durable refs, ReferenceResolver, `series()` rule, one projected BoxSet, paged browse API. Acceptance: PoC-1…PoC-8 and SG-1, SG-2, SG-4, SG-5, SG-8.
-- Read D-010…D-017 first. Opus reviews data-integrity code.
-- Verify early that the BoxSet ownership marker survives rescan and restart (D-013, [HYP]).
-- The native BoxSet page groups by type and ignores cross-type order (C7).
+## Next task (after approval): Phase 3
+Reconciler (post-scan task and events), missing-media reporting, export/import, admin config page, uninstall cleanup. Acceptance: R-1…R-6, SG-4, SG-7.
+- The reconciler must write through `FranchiseStore` with revision checks and `CollectionProjector`.
 
 ## Pitfalls
-- After a restart, wait for `/health` to return `Healthy`; the startup server answers some routes earlier.
-- Creating the first-ever collection with `ids=` once produced an empty collection (C6). Create, then add items, then verify.
-- The test database stores GUIDs as uppercase hyphenated TEXT.
-- Test credentials (`test`/`test`, `viewer`/`viewer`) are throwaway and for the test instance only.
+- Never create a collection by plain name (C9). Never look up identity with grouping on (I8).
+- Jellyfin omits null properties from JSON responses.
+- After a restart, wait for `/health` to return `Healthy`.
+- `harness.sh reset` deletes the test server state; `run_phase2.sh` also deletes `.data/media`.
+- Test credentials in the scripts are throwaway and for the test instance only.

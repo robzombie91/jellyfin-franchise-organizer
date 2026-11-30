@@ -47,6 +47,7 @@ Server paths below are relative to the `jellyfin` repository.
 | I5 | **Collection and playlist membership does NOT survive a rename or removal.** Deleting an item deletes every `LinkedChildren` row where it is the child. Collections and playlists lose the entry silently. | `ItemPersistenceService.cs:145-146`. The renamed S01E01 and the movie disappeared from the collection and the playlist. | SRC + RUN |
 | I6 | `LinkedChild` is now ID-only, with `Path` marked `[Obsolete]`, and is stored in the `LinkedChildren` table, keyed `(ParentId, SortOrder)`. Rerouting happens only for alternate-version merges. | `LinkedChild.cs`; `LinkedChildConfiguration.cs`; `Folder.cs:722` (`RerouteLinkedChildReferencesAsync`) | SRC |
 | I7 | Items whose CLR type is unknown are skipped at load with a warning, for example when a plugin that defined custom `BaseItem` types is removed. Custom item types would leave orphaned rows behind after removal. | `BaseItemMapper.DeserializeBaseItem` at `Jellyfin.Server.Implementations/Item/BaseItemMapper.cs:498` | SRC |
+| I8 | `InternalItemsQuery.GroupByPresentationUniqueKey` defaults to **true**, collapsing items that share a presentation key. Identity lookups must set it to false. With it false, a provider-ID lookup returned both copies of a duplicated series across two libraries. | SRC + RUN |
 
 **Implication:** the plugin must store **durable references** and **reconcile** after scans:
 
@@ -86,6 +87,10 @@ Native collections can serve as a projection of the plugin's model, but they can
 | C6 | `POST /Collections?ids=…` created the first-ever collection, which also creates the Collections folder, **with no children**. Repeats and `POST /Collections/{id}/Items` worked. Writes must be verified and retried. | RUN (observed once, not reproduced) |
 | C7 | jellyfin-web 12.4 renders a mixed BoxSet details page in **separate sections by type** (observed order: Movies, Series, Episodes), each with native cards, under a header reading "4 items" with Play and Shuffle. It had no console errors. **Linked order across types is not shown**, so a viewing order cannot be expressed on this page. The collection had no primary image (blank placeholder). Tested in Firefox 161, Phase 1. | RUN |
 | C8 | The Collections view with grouping enabled, and native-client behaviour, were **not verified**. | HYP |
+| C9 | `CreateCollectionAsync` derives the folder from the name and calls `AddChild` with an ID hashed from that path. A second collection with an existing name would therefore take over the first one's identity. | SRC (`CollectionManager.CreateCollectionAsync`, `Folder.AddChild`) |
+| C10 | `DeleteItem` on a collections-folder BoxSet removes its folder and not its linked items (`GetRecursiveChildren(false)`). A legacy BoxSet located in a media library has real children, so the plugin must never delete one. | SRC; linked items surviving is also RUN |
+| C11 | A custom provider ID on a BoxSet is re-read from `collection.xml` only if registered through `IExternalId`. With registration it survived scan, replace-all refresh, restart, and plugin removal and reinstall. | SRC + RUN |
+| C12 | Jellyfin logged one `collection.xml` sharing violation when a collection was created and immediately given items through the stock API. Not seen on a plugin collection. | RUN (once) |
 
 ## 5. Playback, user data and Next Up
 
