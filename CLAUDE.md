@@ -1,0 +1,36 @@
+# CLAUDE.md: Jellyfin Franchise Organizer
+
+This is a personal-use Jellyfin 12.4 plugin that presents existing media as unified franchises. It is non-destructive. Read `HANDOFF.md` first, and `FEASIBILITY.md` (with its evidence IDs) only for the sections you need.
+
+## Hard restrictions (from PROJECT_BRIEF.md §7, all mandatory)
+- Never move, rename, duplicate or delete media files. Never rewrite NFOs, media artwork or metadata.
+- No direct Jellyfin database access, reads included (use `ILibraryManager` and the other supported APIs). No custom `BaseItem` types. No channels for franchise content.
+- No duplicate playable entries. Playback always uses the original item IDs.
+- No changes to Jellyfin Server or Jellyfin Web source or installed files. **Never use JavaScript Injector**, because it writes `index.html` on disk. File Transformation (in-memory) is allowed.
+- No external services, and no library data sent to third parties.
+- **Never touch the production server** (`jellyfin.service`, `/var/lib/jellyfin`, `/etc/jellyfin`) without explicit permission. Experiments run in the Docker test instance (`research/phase0/`, internal network, read-only media).
+- Do not install development dependencies without asking first.
+- Commit only when asked.
+
+## Stack
+- C#, net10.0, `Jellyfin.Controller`/`Jellyfin.Model` **12.4.0**, targetAbi `12.4.0.0`, and minimal dependencies.
+- Persistence: versioned JSON files, written atomically, under `PluginConfigurationsPath/FranchiseOrganizer/`.
+- Web UI: plain ES modules, injected through File Transformation (called by reflection), with a standalone-page fallback.
+- Tests: xUnit, plus the Docker harness.
+
+## Key facts that drive the design (do not re-investigate)
+- Item ID = MD5(UTF-16LE(type FullName + path)). It is stable across rescans and restarts and **changes when a file is renamed or moved** (I1–I3).
+- Watched state follows provider keys across renames (I4). **BoxSet and playlist links are dropped** when an item is deleted or renamed (I5), so the plugin JSON is the source of truth and the Reconciler re-projects.
+- BoxSets should hold only top-level members. Timelines use paged `InternalItemsQuery` (`AncestorIds`, date range, `StartIndex`/`Limit`), never materialised lists (§8).
+
+## Model allocation
+- **Sonnet 5.5:** routine implementation, tests, docs and debugging.
+- **Opus 5.5:** architecture, data-model changes, data-integrity or security review, cross-layer debugging, upgrade investigations.
+- **Haiku 5.5:** mechanical edits only.
+- **Fable 5.2:** only after two failed reasonable attempts, an invalidated architectural assumption, risk to user media or playback data, or an irreversible design decision. Record context in `HANDOFF.md` before switching.
+
+## Working conventions
+- Record verified facts once, in the right file. README is status; FEASIBILITY is evidence; ARCHITECTURE is design; DECISIONS holds rationale; ROADMAP holds phases and gates; TEST_PLAN holds acceptance; HANDOFF holds the next step.
+- Tag claims with [SRC] (confirmed by source), [RUN] (confirmed at runtime), [DOC] (supported by documentation) or [HYP] (hypothesis). Never claim something works unless it was tested or confirmed in source.
+- Jellyfin 12.4 source: `git clone --depth 1 --branch v12.4 https://github.com/jellyfin/jellyfin.git`. Search it selectively.
+- Update `HANDOFF.md` at the end of every session.

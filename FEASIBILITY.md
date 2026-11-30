@@ -1,0 +1,159 @@
+# Phase 0 Feasibility Findings
+
+Investigation date: 2026-11-30. Investigator: Claude Opus 5.5.
+
+**Source baselines.** Exact commits are listed in `research/phase0/source-commits.txt`.
+
+- Jellyfin Server is `jellyfin/jellyfin` tag `v12.4` (commit `83d0d0e`). It matches the installed `jellyfin-server 12.4-1.1`, whose assemblies report `12.4.0`.
+- Jellyfin Web is `jellyfin/jellyfin-web` tag `v12.4` (commit `0a580ce`).
+
+Server paths below are relative to the `jellyfin` repository.
+
+**Runtime test bed.** An isolated `jellyfin/jellyfin:12.4` Docker container ran on an `--internal` network, with no internet access and read-only synthetic media. It held 4 series, 1 movie and 3,141 episodes, of which 3,120 were dated "wrestling" episodes. The scripts and raw output are in `research/phase0/`, and the run can be reproduced with `gen_media.sh`, `jf.py`, `tests.py` and `scale.py`. The production server was never modified.
+
+**Classification codes:** **[SRC]** confirmed by source · **[RUN]** confirmed by runtime testing · **[DOC]** supported by documentation or README · **[HYP]** hypothesis requiring testing · **[NO]** unsupported or unavailable · **[UNRES]** unresolved.
+
+---
+
+## 1. Environment
+
+| Item | Finding | Class |
+|---|---|---|
+| Server | `jellyfin-server 12.4-1.1` (Arch package), running as the systemd `jellyfin.service` under the `jellyfin` user. `/System/Info/Public` reports `12.4.0`. | RUN |
+| Web | `jellyfin-web 12.4-1`, installed at `/usr/share/jellyfin/web` (root-owned, read-only to the server) | RUN |
+| Binaries | `/usr/lib/jellyfin/*.dll` | RUN |
+| Data, config and plugin directories | `/var/lib/jellyfin`, `/etc/jellyfin`, `/var/cache/jellyfin` are **not readable by user `rob`**. The installed plugins, library options, NFO-saver settings and grouping settings could not be inspected without sudo, which was deliberately not used. | UNRES |
+| .NET | `dotnet-runtime-10.0` and `aspnet-runtime-10.0` 10.0.14 are installed. **No .NET SDK is installed.** | RUN |
+| Tools | git, gh, docker and docker-compose, sqlite3, jq, node and npm, ffmpeg | RUN |
+| NuGet | `Jellyfin.Controller` and `Jellyfin.Model` 12.4.0 are published on nuget.org | RUN |
+| Media roots (from the *arr container mounts) | `/mnt/disk1/Anime` (73 entries), `/mnt/media/TV_SHOWS` (69), `/mnt/media/Movies` (140). The exact Jellyfin library definitions are unverified because the config is unreadable. | RUN / UNRES |
+
+### Library contents relevant to the use cases
+- **No original *Dragon Ball* or *Dragon Ball Z*.** These are present instead:
+  - `Dragon Ball Z Kai`: tvshow.nfo title "Dragon Ball Kai", TMDB 61709, TVDB 88031, 7 seasons, 159 videos.
+  - `Dragonball Super`: TMDB 62715, TVDB 295068, 5 seasons, 131 videos.
+  - `Dragon Ball Super Beerus (2026)`: a separate one-episode series.
+- **Pokémon** is a single series (`/mnt/disk1/Anime/Pokemon`, TMDB 60572) with 1,320 videos across Seasons 0–25. **The movies are Season 0 specials (24 videos), not Movie items.** 22 of those NFOs carry `<displayseason>0</displayseason>` and none carry `airsbefore_*`. Native placement within seasons therefore needs manual data.
+- **WWE** is a single series, `/mnt/media/TV_SHOWS/WWE`, titled "WWE Raw", with 111 videos. The pay-per-views are Season 00 specials with `<aired>` dates. `WWE Friday Night SmackDown` has NFOs but **0 videos**. The current wrestling collection is small, but the brief expects it to grow to thousands.
+
+## 2. Item identity and persistence
+
+| # | Finding | Evidence | Class |
+|---|---|---|---|
+| I1 | An item ID is the MD5 of the UTF-16LE string `typeof(item).FullName + path`. The path is case-sensitive by default (`EnableCaseSensitiveItemIds = true`). | `LibraryManager.GetNewItemIdInternal` in `Emby.Server.Implementations/Library/LibraryManager.cs:797`; `BaseExtensions.GetMD5`; `ServerConfiguration.cs:89`. The formula reproduced real episode and movie IDs exactly. | SRC + RUN |
+| I2 | IDs are **stable across rescans and restarts**: 3,211 of 3,211 items kept the same ID. | `tests.py diff` | RUN |
+| I3 | **Renaming or moving a file produces a new ID.** This applies to episodes and movies alike. | Rename probe | RUN |
+| I4 | **Watched state survives a rename.** User data is keyed by provider-derived keys: an episode uses the series provider ID plus `SSSEEE`, and a movie uses its TMDB or IMDb ID. `Folder.ValidateChildren` reattaches orphaned user data to new items with matching keys. | `Episode.GetUserDataKeys` at `MediaBrowser.Controller/Entities/TV/Episode.cs:162`; `Video.GetUserDataKeys`; `Folder.cs:725-736`. A renamed episode and movie kept `Played=true`. | SRC + RUN |
+| I5 | **Collection and playlist membership does NOT survive a rename or removal.** Deleting an item deletes every `LinkedChildren` row where it is the child. Collections and playlists lose the entry silently. | `ItemPersistenceService.cs:145-146`. The renamed S01E01 and the movie disappeared from the collection and the playlist. | SRC + RUN |
+| I6 | `LinkedChild` is now ID-only, with `Path` marked `[Obsolete]`, and is stored in the `LinkedChildren` table, keyed `(ParentId, SortOrder)`. Rerouting happens only for alternate-version merges. | `LinkedChild.cs`; `LinkedChildConfiguration.cs`; `Folder.cs:722` (`RerouteLinkedChildReferencesAsync`) | SRC |
+| I7 | Items whose CLR type is unknown are skipped at load with a warning, for example when a plugin that defined custom `BaseItem` types is removed. Custom item types would leave orphaned rows behind after removal. | `BaseItemMapper.DeserializeBaseItem` at `Jellyfin.Server.Implementations/Item/BaseItemMapper.cs:498` | SRC |
+
+**Implication:** the plugin must store **durable references** and **reconcile** after scans:
+
+- the provider IDs of the item or its series, with season and episode numbers,
+- the path,
+- the last known item ID.
+
+Native collections can serve as a projection of the plugin's model, but they cannot be its source of truth.
+
+## 3. Plugin extension points (12.4)
+
+| Capability | Status | Evidence | Class |
+|---|---|---|---|
+| DI registration | `IPluginServiceRegistrator`, discovered by reflection | `Emby.Server.Implementations/Plugins/PluginManager.cs:208` | SRC |
+| Custom REST endpoints | Plugin assemblies are added as MVC application parts, so any `ControllerBase` in the plugin works | `Jellyfin.Server/Extensions/ApiServiceCollectionExtensions.cs:160` | SRC |
+| ASP.NET middleware | Through `IStartupFilter`; File Transformation uses this | §6 | SRC |
+| Hosted services, scheduled tasks, post-scan tasks | `IHostedService`, `IScheduledTask`, `ILibraryPostScanTask` | interface files | SRC |
+| Library and user events | `ILibraryManager.ItemAdded/ItemUpdated/ItemRemoved`, `IUserDataManager.UserDataSaved`, `ISessionManager.PlaybackStart/Progress/Stopped` | `ILibraryManager.cs:36`, `IUserDataManager.cs:20`, `ISessionManager.cs:27-59` | SRC |
+| Server-side queries | `InternalItemsQuery` supports `AncestorIds[]`, `Min/MaxPremiereDate`, `StartIndex`/`Limit`, `HasAnyProviderIds` and type filters, all executed in SQL | `InternalItemsQuery.cs:174-368` | SRC + RUN |
+| Search extension (new in 12) | `ISearchProvider` | `MediaBrowser.Controller/Library/ISearchProvider.cs` | SRC |
+| Plugin web pages (`IHasWebPages`) | They render only inside the **admin dashboard**. `EnableInMainMenu` adds the page to the dashboard drawer. Listing requires `RequiresElevation`. | `PluginPageInfo.cs`; `DashboardController.cs:50`; jellyfin-web `apps/dashboard/.../PluginDrawerSection.tsx` | SRC |
+| Plugin-defined home sections | **None.** `HomeSectionType` is a fixed enum. | `Enums/HomeSectionType.cs` | SRC / NO |
+| Custom library ("register a library") | **No supported mechanism.** Libraries (`CollectionFolder`) are path-backed and resolved by item resolvers. A resolver-based virtual library would create new items with new IDs, which are duplicate playable entries. | `LibraryManager.ResolvePath`; `ResolverHelper.cs:36` | SRC / NO |
+| Channels (`IChannel`) | Channel items are **separate items**, with an ID hashed from the channel and external ID and `SourceType.Channel`. Their user data is keyed by `ExternalId`. They would **duplicate playable entries and would not share watched state** with library items. | `ChannelManager.cs:941-1130`; `BaseItem.GetUserDataKeys` at `BaseItem.cs:1766` | SRC / NO for this use |
+| Virtual series containing other series' episodes | **No.** An episode belongs to exactly one Series and Season through its parent chain and `SeriesId`. | entity model | SRC / NO |
+| An existing item in multiple logical hierarchies | **Yes, through linked children:** BoxSets and Playlists reference items without duplicating them | §4 | SRC + RUN |
+
+## 4. Collections (BoxSet) as the native franchise entry
+
+| # | Finding | Class |
+|---|---|---|
+| C1 | One collection can hold **Series, Movies and Episodes** together. The web API returned `[Series, Episode, Movie, Series]` children. | RUN |
+| C2 | Collections are stored under program data (`/config/data/collections/<name> [boxset]/collection.xml`), **not beside media files**. Creating them never writes to media folders. | RUN |
+| C3 | `BoxSet.DisplayOrder` can be `PremiereDate` (the default), `SortName` or `Default`, which keeps the linked order. Sorting happens **in memory over all children** on every request. | SRC (`BoxSet.cs:117-142`) |
+| C4 | **Server-wide `EnableGroupingShowsIntoCollections` and `EnableGroupingMoviesIntoCollections`** (both off by default) collapse the member Series and Movies into their BoxSet when browsing libraries. With the shows setting enabled, the TV library listed the `Saga` BoxSet *in place of* `Saga One` and `Saga Two`. Search, direct details, Next Up and playback of the originals still worked. This is the only supported **"hide originals without deleting"** mechanism found. It is global and applies to **every** collection containing a series or movie. | SRC (`Folder.cs:1201-1320`, `ServerConfiguration.cs:207-209`) + RUN (shows). Movie collapse is SRC-only, because the runtime movie had already lost membership through I5. |
+| C5 | Per-user hiding through library access or `BlockedTags` would also block access through the franchise. Item visibility is enforced per user, so neither mechanism can hide an item in one place and show it in another. Adding tags would also write metadata to the items, and possibly to their NFOs if NFO saving is enabled. | SRC (`BaseItem.IsVisible`) / HYP for the NFO side effects |
+| C6 | `POST /Collections?ids=…` created the first-ever collection, which also creates the Collections folder, **with no children**. Repeats and `POST /Collections/{id}/Items` worked. Writes must be verified and retried. | RUN (observed once, not reproduced) |
+| C7 | The web client's rendering of a mixed BoxSet details page, and native-client behaviour with grouping enabled, were **not visually verified**. | HYP |
+
+## 5. Playback, user data and Next Up
+
+| # | Finding | Class |
+|---|---|---|
+| P1 | Referencing original item IDs is **sufficient for watched state and resume**. User data belongs to the item, so no synchronisation is needed. Played and resume positions set through the API persisted across rescan and restart. | SRC + RUN |
+| P2 | Mixed movie and episode queues play through playlists or `PlayRequest.ItemIds` (`ISessionManager.SendPlayCommand`, used by Watch Order's `AutoplayFollower`). | SRC |
+| P3 | **Next Up is per-series** (`TVSeriesManager`). Franchise-level "next item" must be computed by the plugin, which is cheap: one query for the first unplayed member in order. | SRC |
+| P4 | Continue Watching (resume) works natively because the items are originals. | SRC (inference from P1) |
+| P5 | `DisplaySpecialsWithinSeasons` (default on) interleaves specials using `airsbefore_*`/`airsafter_*` metadata. The Pokémon NFOs lack these fields. | SRC (`Series.cs:414-465`) + filesystem |
+
+## 6. Web integration (File Transformation and related plugins)
+
+| # | Finding | Class |
+|---|---|---|
+| W1 | **File Transformation** (`IAmParadox27/jellyfin-plugin-file-transformation`, commit `2dd4279`, ~1,050 lines of C#, licence file present) registers ASP.NET middleware through `IStartupFilter`. The middleware intercepts `/web/*` responses and rewrites them **in memory**. Other plugins register transformations by reflection: `PluginInterface.RegisterTransformation(JObject{id, fileNamePattern, callbackAssembly, callbackClass, callbackMethod})`. **No files on disk are modified**, so removing it restores the stock web client. | SRC |
+| W2 | Jellyfin Web 12.4 exposes `window.ApiClient`, `window.Dashboard`, `window.Emby` and `window.Events` to injected scripts. Routing is hash-based (`#/details?id=…`). Injected UIs reuse native pages by linking to `#/details?id=<itemId>`. | SRC (jellyfin-web `ServerConnections.js:95`, `dashboard.js:267`, `appRouter.js:552`, `index.jsx:60`) |
+| W3 | **JavaScript Injector** (`n00bcodr`) **writes to `index.html` on disk** (`Plugin.cs:70,100`). This violates the restriction against modifying Jellyfin Web, and it would fail here anyway because `/usr/share/jellyfin/web` is root-owned. **Do not use it.** | SRC |
+| W4 | **Plugin Pages** (IAmParadox27) adds user-facing pages on top of File Transformation. Release 3.0 targets 12.x. | SRC + DOC |
+| W5 | Every DOM-dependent injection (selectors such as `.MuiDrawer-root`, `MutationObserver` hooks) is **fragile across jellyfin-web upgrades**. A `<script>` tag injected into `index.html` is the most robust part. Rendering into a plugin-owned container on a plugin-owned hash route is more robust than patching native pages. | SRC (Watch Order `client.js`) + judgement |
+| W6 | Behaviour of File Transformation on 12.4 at runtime was **not tested** in Phase 0. | HYP |
+
+## 7. Existing plugins
+
+| | Watch Order (Verdancy-Rin) | Franchise Collections (shakanuga) | Franchise Explorer (Gost1o1) |
+|---|---|---|---|
+| Commit | `ecbb880` (2026-11-26) | `7136054` (2026-11-18) | `077ee8c` (2026-11-29) |
+| Licence | GPL-3.0 | **None stated** (all rights reserved; cannot legally be built on) | Custom "Personal and Noncommercial Use (Draft) v0.1" (personal modification allowed) |
+| Target | `Jellyfin.Controller 12.1.0`, net10.0, targetAbi 12.1 | `$(JellyfinVersion)`, 12.x | 12.2.0, net10.0 |
+| Size | ~8.5k lines of C#, ~5.8k lines of JS/HTML | ~3k lines of C#, ~0.9k lines of JS/HTML | ~8.5k lines of C#, ~20k lines of JS/HTML (one config page is 6.8k lines) |
+| Data model | **A flat linear list** of entries (movie, episode, episode range, season, series), each with optional `Section` headings | Franchise → entries (movie or series range), materialised into a BoxSet plus per-user playlists | **A hierarchical `FranchiseNode` tree** (franchise, era, phase, row), each node linked to a native BoxSet `CollectionId`. `MediaIdentity` holds provider IDs for recovery. |
+| References | Provider IDs with a title-and-year fallback, resolved to item IDs | IMDb, TMDB and TVDB IDs with a title-and-year fallback | Item ID plus a provider-ID and path snapshot, with a recovery planner |
+| Storage | One JSON file per order under `PluginConfigurationsPath/WatchOrder/orders` | Plugin config plus sync state | **Everything in the plugin configuration XML** (nodes, links, rows), plus JSON side files |
+| Library writes | Per-user native playlists | BoxSets through `ICollectionManager`, and playlists | BoxSets created from the browser config page through the REST API |
+| Web UI | Injected through File Transformation (optional). Adds a hash route `#/watchorders` and DOM hooks. | None injected; an optional standalone page | Its own browser page, plus a My Media tile that **depends on JavaScript Injector** (W3) |
+| Scale model | Resolves a whole order in memory, which suits hundreds of items | Builds an in-memory index of all movies and series | Configuration XML grows with every link, and there is no paging |
+| External calls | None found | **Fetches `aaronperris.com/mcu/mcu.json`** | IMDb list sources (auto-add) |
+| Maturity | 1 squashed commit, roughly 2 stars | 15 commits, 0 stars | 296 commits, self-described "UNFINISHED — USE WITH CAUTION" |
+
+**Patterns worth reusing as ideas, not code:**
+- provider-ID durable references with a fallback (all three),
+- File Transformation `index.html` script injection plus a plugin-served `ClientScript` endpoint (Watch Order),
+- node tree with a BoxSet per node and identity snapshots for recovery (Franchise Explorer),
+- `ICollectionManager` diff-sync, which adds and removes only the deltas (Franchise Collections).
+
+## 8. WWE-scale performance (3,120 dated episodes, `research/phase0/scale.out`)
+
+| Query | Median |
+|---|---|
+| Date-range page across the whole library (1 year, limit 50) | 13 ms |
+| Date-range page within one series (`ParentId`) | 9 ms |
+| Deep page `StartIndex=3000`, sorted by date | 30 ms |
+| All 3,141 episodes, sorted, unpaged | 88 ms |
+| `Ids=` lookup of 200 items | 12 ms |
+| Count of unplayed items in a 5-year window (`Limit=0`) | 12 ms |
+| **BoxSet with 3,120 episodes**: item detail | **205 ms** |
+| **BoxSet with 3,120 episodes**: page of 50 | **268 ms** (sorts everything in memory, C3) |
+| Playlist with 3,120 items: page of 50 / full list | 146 ms / 172 ms |
+| Collection fill: 3,120 items in 150-item calls | 3.6 s |
+| Playlist creation with 3,120 items | 0.9 s |
+
+**Implication:** timelines must be **rule-based and resolved by paged SQL queries** (`AncestorIds` plus date range plus `StartIndex`/`Limit`). They should not be materialised into BoxSets or playlists. A native BoxSet should contain only **top-level members** (a handful of series and movies), never thousands of episodes. Small synthetic files on a fast disk do not reflect real-world latency. The ratios are the useful result.
+
+## 9. Unresolved and open questions
+
+1. **Production settings are unreadable** (permission denied): grouping flags, NFO saver, real-time monitoring, installed plugins, library definitions. *Action:* the user runs a read-only command, or exports the settings from the dashboard (§HANDOFF).
+2. Visual and UX verification of a mixed BoxSet details page, and of the Collections view with grouping, in jellyfin-web and on the user's other clients (C7).
+3. File Transformation runtime behaviour on 12.4, and its behaviour across jellyfin-web upgrades (W6).
+4. Whether the global grouping setting is acceptable, given that it affects every collection containing a series or movie (C4).
+5. Whether the user's clients (web, TV, mobile) matter for franchise browsing beyond the web client.
+6. Pokémon placement data (P5): manual overrides versus adding `airsbefore_*` to the NFOs. The second option is forbidden, because the plugin must not rewrite NFOs.
+7. Root cause of C6: a first-collection creation race.

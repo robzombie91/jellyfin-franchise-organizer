@@ -1,0 +1,94 @@
+# Architecture Recommendation
+
+Status: **PROPOSED, awaiting approval at the Phase 0 gate.** Evidence IDs (I*, C*, P*, W*) refer to `FEASIBILITY.md`.
+
+## 1. Recommendation in one paragraph
+
+Build a **new, small plugin**, working name *Franchise Organizer*, that owns a **reference-based franchise model**. It **projects** each franchise into one **native collection (BoxSet)** that acts as the cross-client entry point. A **web-client franchise browser** is injected through **File Transformation** and provides:
+
+- virtual seasons, categories and arcs,
+- timelines,
+- mixed-media browsing.
+
+All playback uses the **original item IDs**. This is option 4 from the brief, implemented as a new plugin (option 3). It borrows proven *patterns*, not code, from Watch Order and Franchise Explorer.
+
+## 2. Components
+
+```
+┌──────────────────────── Jellyfin Server 12.4 (unmodified) ─────────────────────────┐
+│  Library (Series/Season/Episode/Movie) ── user data, Next Up, playback (native)    │
+│        ▲ InternalItemsQuery (paged, AncestorIds, date range)   ▲ ICollectionManager│
+│ ┌──────┴────────────────── Franchise Organizer plugin ─────────┴──────────────────┐│
+│ │ FranchiseStore      versioned JSON (one file per franchise), atomic writes,     ││
+│ │                     rolling backups, schema migration                           ││
+│ │ ReferenceResolver   durable ref → current item ID (ID, then provider IDs,       ││
+│ │                     then path)                                                  ││
+│ │ Reconciler          post-scan task + ItemAdded/Removed events → re-resolve refs,││
+│ │                     re-sync the BoxSet, report missing items                    ││
+│ │ ViewEngine          node tree + rules → paged item lists (SQL-side)             ││
+│ │ CollectionProjector one BoxSet per franchise; top-level members only;           ││
+│ │                     diff-sync                                                   ││
+│ │ REST API            /FranchiseOrganizer/...  (CRUD, browse, next-item, health)  ││
+│ │ WebClient           registers index.html <script> via File Transformation       ││
+│ │                     (optional) + serves the client bundle                       ││
+│ └─────────────────────────────────────────────────────────────────────────────────┘│
+└────────────────────────────────────────────────────────────────────────────────────┘
+   Web client: #/franchise?id=… plugin-owned route → links to native #/details?id=…
+   Other clients: see the native BoxSet (and optionally collapsed libraries, C4)
+```
+
+## 3. Data model (draft, v1)
+
+- **Franchise**: id, name, artwork overrides, `collectionId` (the projected BoxSet), `schemaVersion`, and a list of **views**, each representing a viewing order such as "Story", "Broadcast" or "Chronological".
+- **View** is a tree of **Nodes**. A node is one of the following:
+  - **Group** (a virtual season, category, arc or era), carrying a display name, artwork and sort key.
+  - **Source rule**, which resolves lazily and with paging, and never materialises:
+    - `series(ref)`, optionally limited by season and episode range,
+    - `items(refs[])`,
+    - `dateWindow(sourceRefs[], from, to)` for WWE,
+    - `specials(series ref)`.
+  - **Placement override**, for example "insert ref X after ref Y". Overrides hold only the exceptions, such as Pokémon movies.
+- **Durable reference (`Ref`)**: `{ kind, lastItemId, path, providerIds, seriesProviderIds, season, episode, title, year }`. The resolver tries the ID first, then provider IDs, then the path. These steps rely on I1–I5.
+- **No custom `BaseItem` types** (I7), **no channels** (§3 of FEASIBILITY), **no direct database access**.
+
+## 4. Why this shape
+
+| Requirement | How it is met | Evidence |
+|---|---|---|
+| Native entry point and posters | A BoxSet per franchise, with artwork set through supported image APIs on the BoxSet only | C1, C2 |
+| Hide originals without deleting them | The optional server setting `EnableGroupingShowsIntoCollections`/`Movies` (global, user decision) | C4 |
+| Virtual seasons, categories, timelines and mixed media | The ViewEngine plus an injected web browser. This works in the web client only. | W1, W2 |
+| Watched state and resume | Original item IDs, with no synchronisation | P1, I4 |
+| Survives rescans and renames | Durable refs plus a Reconciler that re-adds BoxSet links lost through I5 | I2–I5 |
+| WWE scale | Rule-based nodes resolved by paged SQL queries, plus a BoxSet holding only top-level members | §8 |
+| Safe removal | The plugin's own JSON and BoxSets are the only artefacts. BoxSets are optionally removed by an explicit "uninstall cleanup" action. Without File Transformation the web client is stock. | C2, W1 |
+| Next Up per franchise | Computed by the plugin as the first unplayed item in view order | P3 |
+
+## 5. Alternatives evaluated
+
+Scores run from 1 (poor) to 5 (good).
+
+| Approach | Complexity | Native UI | Metadata reuse | Watched state | Mixed media | Rescan resilience | Upgrade risk | Library risk | Maintenance | Personal fit | Verdict |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| **A. Recommended: new plugin, BoxSet entry plus injected browser** | 3 | 3 (BoxSet native; browser web-only) | 5 | 5 | 5 | 4 (with reconciler) | 3 (web injection) | 5 | 3 | **5** | **Recommend** |
+| B. Extend Watch Order (GPL-3) | 3 | 3 | 5 | 5 | 5 | 4 | 3 | 5 | 2 | 3 | Its core is a flat linear order. Hierarchy, categories and paging would mean rewriting most of it, then maintaining a fork of a one-commit upstream. |
+| C. Extend Franchise Explorer | 2 | 3 | 5 | 5 | 5 | 4 | 2 | 4 | 1 | 2 | It is conceptually closest, but the licence is a draft, the project calls itself unfinished, and it has about 20k lines of UI. All state lives in the config XML with no paging, and it depends on JavaScript Injector (W3). |
+| D. Extend Franchise Collections | — | 4 | 5 | 5 | 3 | 3 | 4 | 5 | 3 | 2 | **No licence, so it cannot be used.** It also materialises playlists and makes an external MCU call. |
+| E. Collections and playlists only (no code) | 5 | 4 | 5 | 5 | 3 | 1 (I5 silently drops entries) | 5 | 5 | 4 | 2 | Gives no virtual seasons or categories, and the WWE playlists would be too large (§8). It is a useful **stopgap**. |
+| F. Channel-based virtual library | 3 | 3 | 2 | **1** | 4 | 3 | 4 | 4 | 3 | 1 | Duplicate playable items with separate watched state. **Rejected.** |
+| G. Resolver-based virtual library or custom item types | 2 | 5 | 3 | **1** | 4 | 2 | 2 | **2** | 2 | 1 | New IDs mean duplicates, and orphaned rows remain on removal (I7). **Rejected.** |
+| H. Modify Jellyfin Web or Server | 1 | 5 | 5 | 5 | 5 | 5 | **1** | 3 | **1** | 1 | Requires approval, and every upgrade breaks it. **Not recommended.** |
+
+## 6. Known limitations of the recommendation
+
+- Virtual seasons, categories and timelines appear **only in the web client** and in apps that wrap it, such as Jellyfin Media Player and some Android builds. Native TV and mobile apps see the BoxSet and its top-level members.
+- The grouping setting is **all-or-nothing per server and per type**.
+- Web injection must be retested after every jellyfin-web upgrade. The design keeps the dependency to one `<script>` tag and one plugin-owned route, so failures degrade to "no franchise page" and never break the stock UI.
+- When File Transformation is absent, a standalone page served by the plugin controller is the fallback. It is reachable by URL and uses the same API.
+
+## 7. Technology choices (deferred items stay deferred)
+
+- **C#, net10.0, `Jellyfin.Controller`/`Jellyfin.Model` 12.4.0, targetAbi `12.4.0.0`.** No other NuGet packages at first. File Transformation is called by reflection, so it is not a compile-time dependency.
+- **Persistence:** JSON through `System.Text.Json` in `PluginConfigurationsPath/FranchiseOrganizer/`, written atomically (temp file then rename). Only franchise definitions and overrides are stored, never resolved episode lists. **SQLite is not needed**, and this will be revisited only if override counts reach the tens of thousands.
+- **Frontend:** plain ES modules, served as an embedded resource, with no build framework at first. This will be revisited in Phase 6.
+- **Tests:** xUnit for resolver, rules and migration logic, plus the Docker harness in `research/phase0/` for integration.

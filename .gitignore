@@ -1,0 +1,5 @@
+bin/
+obj/
+*.user
+research/phase0/.token
+research/phase0/state.json
