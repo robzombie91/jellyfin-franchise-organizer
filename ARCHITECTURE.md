@@ -1,10 +1,10 @@
 # Architecture Recommendation
 
-Status: **PROPOSED, awaiting approval at the Phase 0 gate.** Evidence IDs (I*, C*, P*, W*) refer to `FEASIBILITY.md`.
+Status: **APPROVED at GATE 0 (2026-11-30), with safeguards D-010…D-017 (§8).** Evidence IDs (I*, C*, P*, W*) refer to `FEASIBILITY.md`.
 
 ## 1. Recommendation in one paragraph
 
-Build a **new, small plugin**, working name *Franchise Organizer*, that owns a **reference-based franchise model**. It **projects** each franchise into one **native collection (BoxSet)** that acts as the cross-client entry point. A **web-client franchise browser** is injected through **File Transformation** and provides:
+Build a **new, small plugin**, working name *Franchise Organizer*, that owns a **reference-based franchise model**. It **projects** each franchise into exactly one **native collection (BoxSet) per franchise** (never one per virtual node, D-017) that acts as the cross-client entry point. A **web-client franchise browser** is injected through **File Transformation** and provides:
 
 - virtual seasons, categories and arcs,
 - timelines,
@@ -40,7 +40,8 @@ All playback uses the **original item IDs**. This is option 4 from the brief, im
 ## 3. Data model (draft, v1)
 
 - **Franchise**: id, name, artwork overrides, `collectionId` (the projected BoxSet), `schemaVersion`, and a list of **views**, each representing a viewing order such as "Story", "Broadcast" or "Chronological".
-- **View** is a tree of **Nodes**. A node is one of the following:
+- **Revision**: each franchise document carries a `revision` used as its ETag (D-014).
+- **View** is a tree of **Nodes**. Nodes are plugin-model only and have no BoxSet. A node is one of the following:
   - **Group** (a virtual season, category, arc or era), carrying a display name, artwork and sort key.
   - **Source rule**, which resolves lazily and with paging, and never materialises:
     - `series(ref)`, optionally limited by season and episode range,
@@ -48,7 +49,7 @@ All playback uses the **original item IDs**. This is option 4 from the brief, im
     - `dateWindow(sourceRefs[], from, to)` for WWE,
     - `specials(series ref)`.
   - **Placement override**, for example "insert ref X after ref Y". Overrides hold only the exceptions, such as Pokémon movies.
-- **Durable reference (`Ref`)**: `{ kind, lastItemId, path, providerIds, seriesProviderIds, season, episode, title, year }`. The resolver tries the ID first, then provider IDs, then the path. These steps rely on I1–I5.
+- **Durable reference (`Ref`)**: `{ kind, lastItemId, path, providerIds, seriesProviderIds, season, episode, title, year }`. The resolver tries the ID first, then provider IDs, then the path. A cached ID is verified against type and identity before use (D-010), and an ambiguous provider-ID match is never selected automatically (D-011). These steps rely on I1–I5.
 - **No custom `BaseItem` types** (I7), **no channels** (§3 of FEASIBILITY), **no direct database access**.
 
 ## 4. Why this shape
@@ -92,3 +93,16 @@ Scores run from 1 (poor) to 5 (good).
 - **Persistence:** JSON through `System.Text.Json` in `PluginConfigurationsPath/FranchiseOrganizer/`, written atomically (temp file then rename). Only franchise definitions and overrides are stored, never resolved episode lists. **SQLite is not needed**, and this will be revisited only if override counts reach the tens of thousands.
 - **Frontend:** plain ES modules, served as an embedded resource, with no build framework at first. This will be revisited in Phase 6.
 - **Tests:** xUnit for resolver, rules and migration logic, plus the Docker harness in `research/phase0/` for integration.
+
+## 8. Mandatory safeguards (GATE 0)
+
+| Safeguard | Component | Decision | Tests |
+|---|---|---|---|
+| Verify cached item IDs against identity and type | ReferenceResolver | D-010 | SG-1 |
+| Never auto-select an ambiguous provider-ID match | ReferenceResolver | D-011 | SG-2 |
+| Authentication, authorization and per-user library access | REST API, ViewEngine | D-012 | SG-3 |
+| Touch only plugin-owned BoxSets | CollectionProjector | D-013 | SG-4 |
+| Reject stale concurrent edits | FranchiseStore, REST API | D-014 | SG-5, R-5 |
+| Stock web client survives File Transformation failure | WebClient | D-015 | SG-6 |
+| Rename recovery tested before routine production use | Reconciler | D-016 | SG-7, R-1…R-6 |
+| One BoxSet per franchise | CollectionProjector | D-017 | SG-8 |

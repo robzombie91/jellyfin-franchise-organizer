@@ -25,8 +25,20 @@
 | R-2 | Delete an episode | It is reported as missing and hidden from views. The reference is kept, and it is restored if the file returns. |
 | R-3 | Replace a series folder with re-encoded files | The resolver re-resolves through series provider IDs and `SxxEyy` |
 | R-4 | Metadata refresh with "replace all" | No change to franchise data |
-| R-5 | Concurrent API edits | The last write wins, guarded by an ETag/version check, and the file is never corrupted |
+| R-5 | Concurrent API edits | The first write succeeds. An edit based on the old version is rejected (412), and the file is never corrupted (D-014) |
 | R-6 | Export, wipe and import | The franchise is restored identically |
+
+## Safeguards (D-010…D-017)
+| ID | Phase | Acceptance criterion |
+|---|---|---|
+| SG-1 | 2 | A cached ID that points to a missing item, a wrong type, or different identity at the same path is rejected, and the ladder continues or reports unresolved |
+| SG-2 | 2 | Two candidates sharing a provider ID, or provider IDs that disagree, give **Ambiguous**. Nothing is selected, and the candidates are reported |
+| SG-3 | 1+ | Every endpoint rejects anonymous calls (401). Writes reject non-admins (403). A user without access to a library sees none of its titles, IDs or counts. A reflection test fails if a controller lacks `[Authorize]` |
+| SG-4 | 2, 3 | A BoxSet with a missing or mismatched marker or `collectionId`, including a same-named user BoxSet, is never changed or deleted, by sync or by cleanup |
+| SG-5 | 2 | Update or delete without `If-Match` returns 428, and with a stale value 412. Parallel writers produce exactly one success |
+| SG-6 | 1, 6 | With File Transformation absent, or with a callback that throws or returns null, `/web/` serves the stock client and the server API still answers |
+| SG-7 | 3 | R-1…R-6 pass before routine production use is recommended |
+| SG-8 | 2, 4 | A franchise with several views and groups owns exactly one BoxSet |
 
 ## Performance (Phase 8, baseline in `research/phase0/scale.out`)
 | ID | Criterion |
