@@ -84,7 +84,8 @@ Native collections can serve as a projection of the plugin's model, but they can
 | C4 | **Server-wide `EnableGroupingShowsIntoCollections` and `EnableGroupingMoviesIntoCollections`** (both off by default) collapse the member Series and Movies into their BoxSet when browsing libraries. With the shows setting enabled, the TV library listed the `Saga` BoxSet *in place of* `Saga One` and `Saga Two`. Search, direct details, Next Up and playback of the originals still worked. This is the only supported **"hide originals without deleting"** mechanism found. It is global and applies to **every** collection containing a series or movie. | SRC (`Folder.cs:1201-1320`, `ServerConfiguration.cs:207-209`) + RUN (shows). Movie collapse is SRC-only, because the runtime movie had already lost membership through I5. |
 | C5 | Per-user hiding through library access or `BlockedTags` would also block access through the franchise. Item visibility is enforced per user, so neither mechanism can hide an item in one place and show it in another. Adding tags would also write metadata to the items, and possibly to their NFOs if NFO saving is enabled. | SRC (`BaseItem.IsVisible`) / HYP for the NFO side effects |
 | C6 | `POST /Collections?ids=…` created the first-ever collection, which also creates the Collections folder, **with no children**. Repeats and `POST /Collections/{id}/Items` worked. Writes must be verified and retried. | RUN (observed once, not reproduced) |
-| C7 | The web client's rendering of a mixed BoxSet details page, and native-client behaviour with grouping enabled, were **not visually verified**. | HYP |
+| C7 | jellyfin-web 12.4 renders a mixed BoxSet details page in **separate sections by type** (observed order: Movies, Series, Episodes), each with native cards, under a header reading "4 items" with Play and Shuffle. It had no console errors. **Linked order across types is not shown**, so a viewing order cannot be expressed on this page. The collection had no primary image (blank placeholder). Tested in Firefox 161, Phase 1. | RUN |
+| C8 | The Collections view with grouping enabled, and native-client behaviour, were **not verified**. | HYP |
 
 ## 5. Playback, user data and Next Up
 
@@ -105,7 +106,10 @@ Native collections can serve as a projection of the plugin's model, but they can
 | W3 | **JavaScript Injector** (`n00bcodr`) **writes to `index.html` on disk** (`Plugin.cs:70,100`). This violates the restriction against modifying Jellyfin Web, and it would fail here anyway because `/usr/share/jellyfin/web` is root-owned. **Do not use it.** | SRC |
 | W4 | **Plugin Pages** (IAmParadox27) adds user-facing pages on top of File Transformation. Release 3.0 targets 12.x. | SRC + DOC |
 | W5 | Every DOM-dependent injection (selectors such as `.MuiDrawer-root`, `MutationObserver` hooks) is **fragile across jellyfin-web upgrades**. A `<script>` tag injected into `index.html` is the most robust part. Rendering into a plugin-owned container on a plugin-owned hash route is more robust than patching native pages. | SRC (Watch Order `client.js`) + judgement |
-| W6 | Behaviour of File Transformation on 12.4 at runtime was **not tested** in Phase 0. | HYP |
+| W6 | File Transformation **3.0.3.0** (release `Release-12.4.0.zip`; tag commit equals the audited `2dd4279`) loads on 12.4. A plugin registered by reflection injected one deferred `<script>` into `/web/` and `/web/index.html`. In jellyfin-web the script ran once, and `ApiClient`, `Dashboard` and `Events` were present. The `index.html` on disk was unchanged. | RUN |
+| W7 | A callback that **throws** or returns **null** leaves the served page byte-identical to the stock file. A File Transformation DLL replaced with random bytes is marked `Malfunctioned`, and `/web/` stays stock. | RUN |
+| W8 | A callback that returns an **empty string** makes `/web/` serve **0 bytes with status 200**, blanking the web client. File Transformation offers no protection, so D-015 is mandatory in our callback. | SRC + RUN |
+| W9 | The registration payload must be built with File Transformation's own `Newtonsoft.Json.Linq.JObject` type (obtained from the method's parameter type), which needs no compile-time reference. | RUN |
 
 ## 7. Existing plugins
 
@@ -151,8 +155,8 @@ Native collections can serve as a projection of the plugin's model, but they can
 ## 9. Unresolved and open questions
 
 1. **Production settings are unreadable** (permission denied): grouping flags, NFO saver, real-time monitoring, installed plugins, library definitions. *Action:* the user runs a read-only command, or exports the settings from the dashboard (§HANDOFF).
-2. Visual and UX verification of a mixed BoxSet details page, and of the Collections view with grouping, in jellyfin-web and on the user's other clients (C7).
-3. File Transformation runtime behaviour on 12.4, and its behaviour across jellyfin-web upgrades (W6).
+2. The Collections view with grouping, and the mixed BoxSet on the user's other clients (C8). The jellyfin-web details page is verified (C7).
+3. File Transformation behaviour across jellyfin-web upgrades. Runtime behaviour on 12.4 is verified (W6–W9).
 4. Whether the global grouping setting is acceptable, given that it affects every collection containing a series or movie (C4).
 5. Whether the user's clients (web, TV, mobile) matter for franchise browsing beyond the web client.
 6. Pokémon placement data (P5): manual overrides versus adding `airsbefore_*` to the NFOs. The second option is forbidden, because the plugin must not rewrite NFOs.

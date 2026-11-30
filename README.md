@@ -1,9 +1,17 @@
 # Jellyfin Franchise Organizer
 
-A personal-use Jellyfin **12.4** plugin, currently in planning. It presents existing TV series, movies and specials as unified **franchises**, with virtual seasons, categories, timelines and custom viewing orders. It never moves, duplicates or modifies the underlying media or metadata. Playback, watched state and resume all use Jellyfin's original items.
+A personal-use Jellyfin **12.4** plugin, in early development. It presents existing TV series, movies and specials as unified **franchises**, with virtual seasons, categories, timelines and custom viewing orders. It never moves, duplicates or modifies the underlying media or metadata. Playback, watched state and resume all use Jellyfin's original items.
 
 ## Status
-**Phase 0 (feasibility and architecture) is complete. Awaiting architecture approval (GATE 0).** No plugin code exists yet, so there are no build instructions.
+**Phase 1 (skeleton and test harness) is complete. Awaiting approval to start Phase 2.** The plugin loads and answers `GET /FranchiseOrganizer/Health`. It has no franchise features yet and is not installed on any production server.
+
+## Build
+Requires Docker only. The .NET 10 SDK image is pinned by digest.
+```
+./build.sh            # restore (locked), build, test, package into dist/FranchiseOrganizer/
+LOCKED=0 ./build.sh   # after an intentional dependency change, to update packages.lock.json
+```
+Test instance commands are in `TEST_PLAN.md`.
 
 ## Documents
 | File | Purpose |
@@ -16,4 +24,5 @@ A personal-use Jellyfin **12.4** plugin, currently in planning. It presents exis
 | `TEST_PLAN.md` | Acceptance and regression tests |
 | `HANDOFF.md` | Current state and next task |
 | `CLAUDE.md` | Standing instructions for Claude sessions |
-| `research/phase0/` | Reproducible Docker probes and scale results |
+| `research/phase0/` | Isolated test harness, Phase 0 probes and scale results |
+| `src/`, `tests/` | Plugin and xUnit tests |

@@ -3,8 +3,31 @@
 **Environment.** All tests run against the isolated Docker instance unless a test says otherwise.
 
 - Instance: `jellyfin/jellyfin:12.4` on an internal network, with media mounted read-only.
-- Harness: `research/phase0/` (`gen_media.sh`, `jf.py`, `tests.py`, `scale.py`).
+- Harness: `research/phase0/` (`harness.sh`, `docker-compose.yml`, `gen_media.sh`, `jf.py`, `smoke.py`, `browser.mjs`, `ft-probe/`; Phase 0 probes `tests.py`, `scale.py`).
+- Build and unit tests: `./build.sh`.
 - Production is used only after GATE 2 and only for read and verify steps.
+
+## Phase 1 skeleton (run 2026-11-30, all passed)
+```
+./build.sh
+cd research/phase0
+./harness.sh reset && ./harness.sh media --no-wwe --mirror <series dir> --mirror <series dir>
+./harness.sh noft && ./harness.sh up && export JF=http://$(./harness.sh ip):8096
+python -I jf.py setup && python -I jf.py libs
+python -B smoke.py api && python -B smoke.py web stock
+./harness.sh ft && ./harness.sh restart          # FO_PROBE_MODE=inject|throw|null|empty
+export JF=http://$(./harness.sh ip):8096 && python -B smoke.py web injected
+node browser.mjs $JF <boxset id> <output dir>
+```
+- Wait for `/health` after a restart before running `smoke.py`.
+- `FO_PROBE_MODE=empty` is a negative control: `web stock` is expected to **fail** (W8).
+- `browser.mjs` needs an existing collection with at least four items.
+
+| Check | Result |
+|---|---|
+| Unit tests (authorization attributes, Health, manifest consistency) | 10 passed |
+| SG-3, skeleton part: Health returns 401 without a valid token, 200 for admin and non-admin | Passed. Write authorization and library filtering do not exist yet (Phase 2). |
+| SG-6, skeleton part: File Transformation absent, corrupted, throwing, returning null | Passed with the probe plugin. Must be repeated for the real callback in Phase 6. |
 
 ## Proof of concept (Phase 2): two series under one franchise
 | ID | Acceptance criterion |
