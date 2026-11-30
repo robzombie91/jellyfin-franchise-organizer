@@ -30,10 +30,13 @@ def call(method, path, body=None, raw=False, timeout=600):
 def wait_up():
     for _ in range(120):
         try:
-            urllib.request.urlopen(BASE + "/System/Info/Public", timeout=2)
-            return
+            # The temporary startup server answers some routes early; wait for the real one.
+            with urllib.request.urlopen(BASE + "/health", timeout=2) as r:
+                if r.read() == b"Healthy":
+                    return
         except Exception:
-            time.sleep(1)
+            pass
+        time.sleep(1)
     raise SystemExit("server not up")
 
 

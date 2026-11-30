@@ -1,10 +1,47 @@
 #!/usr/bin/env bash
-# Generates a synthetic Jellyfin test library. Usage: gen_media.sh <root>
+# Generates a synthetic Jellyfin test library.
+# Usage: gen_media.sh <root> [--no-wwe] [--mirror <series dir>]...
+#   --mirror reads a real series folder (never writes to it), copies only its .nfo text files
+#   into <root>/tv, and creates a synthetic clip in place of every video, with the same names.
 set -euo pipefail
-ROOT="$1"; mkdir -p "$ROOT/tv" "$ROOT/movies"
-SRC="$ROOT/.clip.mkv"
-[ -f "$SRC" ] || ffmpeg -loglevel error -f lavfi -i testsrc=size=160x90:rate=10 -f lavfi -i sine=frequency=440 \
-  -t 3 -c:v libx264 -preset ultrafast -c:a aac -shortest "$SRC"
+usage() { echo "usage: gen_media.sh <root> [--no-wwe] [--mirror <series dir>]..." >&2; exit 2; }
+[ $# -ge 1 ] || usage
+ROOT="$(realpath -m "$1")"; shift
+WWE=1; MIRRORS=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --no-wwe) WWE=0; shift ;;
+    --mirror) [ $# -ge 2 ] || usage; MIRRORS+=("$(realpath -e "$2")"); shift 2 ;;
+    *) usage ;;
+  esac
+done
+
+# Guard: all output goes under ROOT, which must never be inside (or contain) real media.
+case "$ROOT/" in /mnt/*) echo "refusing to write under /mnt: $ROOT" >&2; exit 1 ;; esac
+for m in "${MIRRORS[@]}"; do
+  case "$ROOT/" in "$m"/*) echo "output is inside source: $m" >&2; exit 1 ;; esac
+  case "$m/" in "$ROOT"/*) echo "source is inside output: $m" >&2; exit 1 ;; esac
+done
+
+mkdir -p "$ROOT/tv" "$ROOT/movies"
+clip() { # path
+  [ -f "$1" ] || ffmpeg -loglevel error -f lavfi -i testsrc=size=160x90:rate=10 -f lavfi -i sine=frequency=440 \
+    -t 3 -c:v libx264 -preset ultrafast -c:a aac -shortest "$1"
+}
+SRC="$ROOT/.clip.mkv"; clip "$SRC"; clip "$ROOT/.clip.mp4"
+
+mirror() { # source series dir
+  local from="$1" to="$ROOT/tv/$(basename "$1")" rel ext
+  while IFS= read -r -d '' rel; do
+    mkdir -p "$to/$(dirname "$rel")"
+    ext="${rel##*.}"
+    case "${ext,,}" in
+      nfo) cp --no-preserve=all -- "$from/$rel" "$to/$rel" ;;
+      mkv|mp4) ln -f "$ROOT/.clip.${ext,,}" "$to/$rel" ;;
+    esac
+  done < <(cd "$from" && find . -type f \( -iname '*.nfo' -o -iname '*.mkv' -o -iname '*.mp4' \) -print0)
+}
+for m in "${MIRRORS[@]}"; do mirror "$m"; done
 
 series() { # dir title tvdb year
   mkdir -p "$ROOT/tv/$1"
@@ -29,7 +66,7 @@ mkdir -p "$ROOT/movies/Saga Movie (2003)"; ln -f "$SRC" "$ROOT/movies/Saga Movie
 printf '<?xml version="1.0"?>\n<movie><title>Saga Movie</title><year>2003</year><premiered>2003-07-01</premiered><uniqueid type="tmdb" default="true">990001</uniqueid></movie>\n' > "$ROOT/movies/Saga Movie (2003)/movie.nfo"
 
 # WWE-scale: two weekly shows, 30 seasons (years) x 52 weeks each
-for show in "Wrestle Weekly:900010:1" "Wrestle Friday:900011:5"; do
+[ "$WWE" = 1 ] && for show in "Wrestle Weekly:900010:1" "Wrestle Friday:900011:5"; do
   IFS=: read -r name id dow <<<"$show"; series "$name" "$name" "$id" 1995
   for y in $(seq 1995 2024); do
     for w in $(seq 1 52); do
@@ -37,4 +74,4 @@ for show in "Wrestle Weekly:900010:1" "Wrestle Friday:900011:5"; do
     done
   done
 done
-find "$ROOT" -name '*.mkv' | wc -l
+find "$ROOT/tv" "$ROOT/movies" -type f \( -iname '*.mkv' -o -iname '*.mp4' \) | wc -l
