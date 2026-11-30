@@ -1,0 +1,13 @@
+{
+  "category": "General",
+  "guid": "c0f4c2a7-5d0e-4a53-9a63-1f6b7a9d2e48",
+  "name": "Franchise Organizer",
+  "overview": "Present existing media as unified franchises",
+  "description": "Presents existing media as unified franchises without modifying it.",
+  "owner": "robzombie91",
+  "targetAbi": "12.4.0.0",
+  "version": "0.1.0.0",
+  "status": "Active",
+  "autoUpdate": false,
+  "assemblies": ["Jellyfin.Plugin.FranchiseOrganizer.dll"]
+}

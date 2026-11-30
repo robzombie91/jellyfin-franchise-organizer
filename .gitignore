@@ -3,3 +3,7 @@ obj/
 *.user
 research/phase0/.token
 research/phase0/state.json
+dist/
+.cache/
+research/phase0/.data/
+__pycache__/
