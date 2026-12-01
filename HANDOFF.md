@@ -1,20 +1,21 @@
 # Handoff
 
-**Updated:** 2026-12-01 by Sonnet 5.5 (Phase 4).
+**Updated:** 2026-12-01 by Sonnet 5.5 (Phase 5).
 
 ## Current state
-- **Phase 4 is complete in the isolated instance and stopped at its gate.** Production still runs 0.1.0.0 with one franchise; Phase 4 is **not deployed** and needs approval.
-- Production manual acceptance (client playback, Home Screen Sections rows, deleting the API key) is **still outstanding** with the user and is separate from Phase 4.
-- Phase 4: schema v2 with season, item and group entries, flat and grouped section listing, view editing API, overrides, episode and movie sources. Design: D-032, `ARCHITECTURE.md`. Plugin version 0.2.0.0.
-- Tests: 148 unit; `phase4.py` 50 checks; Phase 2 65 and Phase 3 105 (regression); the earlier first-collection and production rehearsal suites were not rerun.
-- Production tooling (`tools/production/`) still pins the 0.1.0.0 artifact; upgrading needs a new artifact, pins, a rehearsal, and the user's approval.
+- **Phase 5 is complete in the isolated instance and stopped at its gate.** Production still runs 0.1.0.0 with one franchise; Phases 4 and 5 are **not deployed** and need approval. Production manual acceptance (client playback, Home Screen Sections rows, deleting the API key) is still outstanding with the user.
+- Phase 5: schema 3; manual and chronological timelines; anchors between episodes; entry date overrides; paged timeline and next-entry APIs. Rules: D-033 (**proposed**, needs approval). D-032 is approved.
+- Phase 4 follow-ups done: no season truncation, unnumbered seasons kept, decimal positions, downgrade limits documented (D-033).
+- Tests: 175 unit; `phase5.py` 59; regression `phase4.py` 50 and Phase 2 65. Phase 3 and the first-collection and production rehearsal suites were not rerun (reconciler, projector and install tooling are unchanged).
+- Performance (test instance): 3,120-entry timeline, first page 102 ms cold, warm median 30 ms, p95 39 ms.
+- Production tooling still pins the 0.1.0.0 artifact. A production upgrade needs a new artifact, pins, a rehearsal (including the downgrade limits) and approval.
 
 ## Next steps
-1. User decides: manual production acceptance; approval of D-032; Phase 5 (ordering and chronological timelines).
-2. Before any production upgrade: rehearse upgrade from 0.1.0.0 (the migration was tested at runtime against the installed build's artifact) and rollback.
+1. User decides: production manual acceptance; approval of D-033; Phase 6 (web browser).
+2. Before any production upgrade: rehearse upgrade and rollback with the newer build.
 
 ## Open items
-- Phase 4 limits: no web interface yet; sections list all seasons of a series in memory (up to 200); a series season without a number is skipped; episode references match by their own provider IDs or path only; groups hold items, not seasons, and do not nest; the deferred review items (L-2, M-3, L-3) are unchanged.
+- Limits: no web interface yet; a franchise-wide timeline is built in memory from a cached per-series index (fine at thousands of entries, not designed for hundreds of thousands); anchors need a series shown in the same view; section positions do not affect chronological order; episode references match by their own provider IDs or path only; groups hold items, not seasons, and do not nest. Deferred review items L-2, M-3, L-3 are unchanged.
 - Automatic rename recovery is an open architectural question in `REVIEW_OPUS.md`.
 - Known limitations: `REVIEW_OPUS.md` and `CODE_REVIEW.md`.
 - The delay before delayed reconciliation is the plugin setting `ReconcileDelaySeconds` (default 30); the dashboard page does not expose it.

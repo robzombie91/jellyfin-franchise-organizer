@@ -29,6 +29,22 @@ node browser.mjs $JF <boxset id> <output dir>
 | SG-3, skeleton part: Health returns 401 without a valid token, 200 for admin and non-admin | Passed. Write authorization and library filtering do not exist yet (Phase 2). |
 | SG-6, skeleton part: File Transformation absent, corrupted, throwing, returning null | Passed with the probe plugin. Must be repeated for the real callback in Phase 6. |
 
+## Phase 5 results (2026-12-01)
+| Suite | Result |
+|---|---|
+| `./build.sh` | 175 unit tests passed |
+| `research/phase0/run_phase5.sh <Kai dir> <Super dir>` | 59 checks passed, 0 failed |
+| Phase 4 and Phase 2 runtime suites, regression | 50 and 65 passed |
+
+Covered at runtime: manual and chronological timelines of Dragon Ball (290 episodes) with movies dated between Kai episodes; an anchored movie between two episodes with page boundaries at, before and after it; date corrections and hidden episodes; identical dates (twin series), missing dates (inherited and undated), equal positions including `0.1 + 0.2` against `0.3`; 3,120 entries paged in sizes 200, 50, 7 and 1 with no gap or repeat; parallel requests; a series with 251 seasons including an unnumbered one; a user without the Movies library and a blocked-tag episode; restart; a renamed series (candidate, approval, anchors and date corrections preserved, watch state followed); unchanged media.
+
+Measured on the test instance (S-1, target under 300 ms): timeline of 3,120 entries, first page cold 102 ms, warm pages median 30 ms, p95 39 ms, max 42 ms; next-entry 27 ms.
+
+| ID | Result |
+|---|---|
+| S-1, S-2 | Passed |
+| Phase 4 follow-ups (season limit, unnumbered seasons, ordering determinism and position precision) | Passed |
+
 ## Phase 4 results (2026-12-01)
 | Suite | Result |
 |---|---|

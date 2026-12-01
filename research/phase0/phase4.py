@@ -182,7 +182,7 @@ before = json.dumps([(s["NodeId"], s.get("SeasonNumber"), s["Name"], s.get("Numb
 restart(); settle()
 after = json.dumps([(s["NodeId"], s.get("SeasonNumber"), s["Name"], s.get("Number"), s["Item"]["Id"] if s.get("Item") else None) for s in sections(fid, vid)])
 ok("organization persists across a restart", before == after)
-ok("the document is schema version 2", json.load(open(f"{STORE}/franchises/{n(fid)}.json"))["schemaVersion"] == 2)
+ok("the document is the current schema version (3)", json.load(open(f"{STORE}/franchises/{n(fid)}.json"))["schemaVersion"] == 3)
 
 # ---------------------------------------------------------------- reconciliation and recovery
 os.rename(f"{MEDIA}/tv/Dragon Ball Z Kai", f"{MEDIA}/tv/Dragon Ball Z Kai Moved")
@@ -233,9 +233,9 @@ lviews = get(f"{API}/Franchises/{lid}/Views")
 ok("and browses it", len(sections(lid, lviews[0]["Id"], flat=False)) == 2 and len(sections(lid, lviews[0]["Id"], flat=True)) > 2)
 code, _, _ = edit(lid, "PUT", f"/Views/{lviews[0]['Id']}", {"Name": "Migrated"})
 migrated = json.load(open(legacy_file))
-ok("the first edit migrates it to version 2 with the old nodes intact", code == 200 and migrated["schemaVersion"] == 2 and migrated["views"][0]["nodes"] == legacy["views"][0]["nodes"])
+ok("the first edit migrates it to the current version with the old nodes intact", code == 200 and migrated["schemaVersion"] == 3 and migrated["views"][0]["nodes"] == legacy["views"][0]["nodes"])
 backups = [json.load(open(p))["schemaVersion"] for p in sorted(__import__("glob").glob(f"{STORE}/backups/{n(lid)}/*.json"))]
-ok("the version 1 backup is kept", 1 in backups and 2 in backups, backups)
+ok("the version 1 backup is kept", 1 in backups and 3 in backups, backups)
 ok("the reconciler keeps it in sync", all(f["Status"] == "InSync" for f in req("POST", f"{API}/Admin/Reconciliation")[1]["Report"]["Franchises"]))
 req("DELETE", f"{ADMIN}/{lid}?deleteCollection=true", headers={"If-Match": detail(lid)[1]})
 

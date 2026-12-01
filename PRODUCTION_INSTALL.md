@@ -80,6 +80,8 @@ A watch-state difference caused by someone watching during the procedure is not 
 `verify` runs one reconciliation (must be InSync with no writes) and compares: collection name, marker and exact membership; series, season and episode metadata, artwork tags, media sources and playback info; every user's watch states, resume positions and visible series, movies and episode counts; other collections; item counts (only one added collection); saver settings. `jfu-media.py compare` checks the files.
 
 ## Rollback
+This section describes the rollback of the installed 0.1.0.0 build. Franchise files written by newer builds (schema 2 or 3) are invisible to it; see D-033 before downgrading from a newer build.
+
 1. **Preferred, keeps all later watch history:** `tools/production/jfu-api.py cleanup`, then `sudo tools/production/jfu-server.sh uninstall`. The plugin and its data are moved to `/var/backups/jellyfin-unified/uninstalled-*`. Needs a working API key.
    If the API is unusable: `sudo tools/production/jfu-server.sh uninstall --keep-collections`, then delete the "Dragon Ball — Unified" collection in Jellyfin.
 2. **Last resort:** `sudo tools/production/jfu-server.sh restore /var/backups/jellyfin-unified/<timestamp>`. This loses every change since the backup. The replaced files are kept in `replaced-*`.

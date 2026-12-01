@@ -86,6 +86,17 @@ Manage (administrators, `If-Match` required), under `/FranchiseOrganizer/Admin/F
 
 Example, the Dragon Ball franchise in a flat view: Kai S1-S2, *Super S1 (named "Resurrection of F", position 0.0025)*, Kai S3-S6 (S7 hidden), the movie entry, Super S2-S5, an "Extras" group (a special and an OVA), and one season of another series.
 
+### Timelines (Phase 5)
+
+Under `/FranchiseOrganizer/Franchises/{id}/Views/{viewId}` (any signed-in user, filtered to what they can see):
+
+| Route | Purpose |
+|---|---|
+| `GET Timeline?order=manual\|chronological&startIndex&limit` | one paged stream of playable items with index, date, date source and the user's watch state |
+| `GET Timeline/Next?order=` | first unplayed entry in that order, with its index (204 if all played) |
+
+Admin additions under `/FranchiseOrganizer/Admin/Franchises/{id}/Views`: `PUT {viewId}` and `POST` accept `Ordering`; `PUT {viewId}/Nodes/{nodeId}/Anchor` and `DELETE` (anchor an item between episodes by season and episode number); `PUT {viewId}/EntryOverrides` (a sort date, or hide one entry); `POST {viewId}/Nodes` accepts `AnchorSeriesItemId`, `AnchorSeason`, `AnchorEpisode`, `AnchorPlacement`. Ordering rules and the downgrade limits: D-033.
+
 ### Reconciliation (Phase 3)
 
 ```
