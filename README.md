@@ -24,6 +24,7 @@ Test instance commands are in `TEST_PLAN.md`.
 | `TEST_PLAN.md` | Acceptance and regression tests |
 | `HANDOFF.md` | Current state and next task |
 | `REVIEW_OPUS.md` | Scope for the targeted review before production |
+| `CODE_REVIEW.md` | Review findings and remediation plan |
 | `CLAUDE.md` | Standing instructions for Claude sessions |
 | `research/phase0/` | Isolated test harness, Phase 0 probes and scale results |
 | `src/`, `tests/` | Plugin and xUnit tests |

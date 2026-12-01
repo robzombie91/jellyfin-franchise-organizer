@@ -1,6 +1,6 @@
 # Handoff
 
-**Updated:** 2026-11-30 by Sonnet 5.5 (Phase 3 and D-028).
+**Updated:** 2026-11-30 by Opus 5.5 (targeted review).
 
 ## Current state
 - Phase 3 is **complete and stopped at its boundary**. Do not install on production or start Phase 4 without approval.
@@ -11,8 +11,8 @@
 - Production server and media were not modified.
 
 ## Next steps, in order
-1. Targeted Opus review using `REVIEW_OPUS.md` only (D-024).
-2. Fix findings, rerun `./build.sh` and `research/phase0/run_all.sh`.
+1. ~~Targeted Opus review~~ Done: `CODE_REVIEW.md`. Verdict: approved after corrections R-1 to R-3. No Critical or High findings.
+2. Sonnet: apply R-1 to R-3 from the remediation table in `CODE_REVIEW.md`, then rerun `./build.sh` and `research/phase0/run_all.sh`.
 3. Ask the user for GATE 2 (limited, supervised production install).
 4. Phase 4 only after approval: flat and grouped section listing, overrides, groups, `items()`, `specials()` (F-1…F-4).
 
