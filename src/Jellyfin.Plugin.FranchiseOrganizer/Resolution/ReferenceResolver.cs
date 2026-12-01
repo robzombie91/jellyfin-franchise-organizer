@@ -55,8 +55,8 @@ public sealed class ReferenceResolver
             return Missing;
         }
 
-        // The cached ID only hashes type and path, so the content must be verified (D-010).
-        if (_library.GetById(reference.LastItemId) is { } cached && Verifies(reference, cached))
+        // The cached ID is a hint: both the identity and the location must be verified (D-010, D-028).
+        if (_library.GetById(reference.LastItemId) is { } cached && Verifies(reference, cached) && IsAtStoredPath(reference, cached))
         {
             return Found(cached);
         }
@@ -70,17 +70,21 @@ public sealed class ReferenceResolver
 
             if (matches.Count > 0)
             {
-                // Several candidates, or one whose other IDs disagree: stop, never pick.
-                if (matches.Count != 1 || !Verifies(reference, matches[0]))
+                // Shared provider IDs identify the work, not the copy. Only the original location shows
+                // continuity: a new ID at the same path is the same media, whatever copies exist elsewhere.
+                var atStoredPath = matches.Where(i => IsAtStoredPath(reference, i)).ToList();
+                if (atStoredPath.Count == 1 && Verifies(reference, atStoredPath[0]))
+                {
+                    return Found(atStoredPath[0]);
+                }
+
+                // Several candidates, one whose other IDs disagree, or a contested original location: never pick.
+                if (atStoredPath.Count > 0 || matches.Count != 1 || !Verifies(reference, matches[0]))
                 {
                     return new ResolveResult(ResolutionStatus.Ambiguous, null, matches);
                 }
 
-                // Shared provider IDs identify the work, not the copy. Only the original location shows
-                // continuity: a new ID at the same path is the same media.
-                return IsAtStoredPath(reference, matches[0])
-                    ? Found(matches[0])
-                    : new ResolveResult(ResolutionStatus.ReplacementCandidate, null, matches);
+                return new ResolveResult(ResolutionStatus.ReplacementCandidate, null, matches);
             }
         }
 

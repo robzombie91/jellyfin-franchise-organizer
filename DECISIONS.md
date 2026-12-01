@@ -131,6 +131,7 @@ Format: ID · status · decision · rationale (evidence IDs from `FEASIBILITY.md
 
 ## D-028 · ACCEPTED · A different location is a replacement candidate, never an automatic substitute (amends D-003, D-010, D-011)
 - **User direction:** a separately existing copy must not silently replace the selected series because it shares provider IDs. Where continuity cannot be established confidently, keep the original reference and require explicit approval. Keep automatic recovery when the original returns.
+- **Remediation (review M-1, L-5):** the cached item is accepted only if it also has the stored path. Exactly one verified provider-ID match at the stored path is used even if copies exist elsewhere; two items there, or a contradicting one, are Ambiguous.
 - **Rule:** provider IDs identify the work, not the copy. A provider-ID match is used automatically only at the **stored path** (the verified cached ID, or a new ID at the same path). A single match anywhere else, including a missing stored path, is a **replacement candidate**. Several or contradicting matches remain Ambiguous. Paths compare exactly.
 - **Effect:** while unapproved, the source is hidden from browsing, nothing is removed from or added to the collection for it, and the reference is unchanged. If the original returns to its path it resolves again with no action.
 - **Approval:** `PUT Admin/Franchises/{id}` with `If-Match`, giving the source's `sourceId` and the candidate's `itemId`. Approval replaces the reference, so a later return of the old original does not switch back.

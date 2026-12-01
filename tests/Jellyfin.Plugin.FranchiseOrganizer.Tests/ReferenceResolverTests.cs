@@ -84,6 +84,58 @@ public sealed class ReferenceResolverTests
         AssertResolves(reference, Add("Kai", "/media/Kai", ("Tvdb", "1")));
     }
 
+    /// <summary>M-1: a changed ID must not turn the original into an ambiguity.</summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void OriginalWithANewIdIsRecoveredDespiteCopiesElsewhere(int copies)
+    {
+        var reference = Add("Kai", "/media/Kai", ("Tvdb", "1")).ToRef();
+        _library.Items.Clear();
+        for (var i = 0; i < copies; i++) { Add("Copy", $"/media/other{i}/Kai", ("Tvdb", "1")); }
+        AssertResolves(reference, Add("Kai", "/media/Kai", ("Tvdb", "1")));
+    }
+
+    [Fact]
+    public void TwoItemsAtTheStoredPathAreAmbiguous()
+    {
+        var reference = Add("Kai", "/media/Kai", ("Tvdb", "1")).ToRef();
+        _library.Items.Clear();
+        Add("A", "/media/Kai", ("Tvdb", "1"));
+        Add("B", "/media/Kai", ("Tvdb", "1"));
+        AssertAmbiguous(reference, 2);
+    }
+
+    [Fact]
+    public void ContradictingItemAtTheStoredPathIsAmbiguousAndNoCopyIsChosen()
+    {
+        var reference = Add("Kai", "/media/Kai", ("Tvdb", "1"), ("Tmdb", "2")).ToRef();
+        _library.Items.Clear();
+        Add("Changed", "/media/Kai", ("Tvdb", "1"), ("Tmdb", "3"));
+        Add("Copy", "/media/other/Kai", ("Tvdb", "1"), ("Tmdb", "2"));
+        AssertAmbiguous(reference, 2);
+    }
+
+    /// <summary>L-5: the cached ID alone does not prove the location.</summary>
+    [Fact]
+    public void CachedItemAtADifferentPathIsNotTrusted()
+    {
+        var item = Add("Kai", "/media/Kai", ("Tvdb", "1"));
+        var reference = item.ToRef();
+        var moved = item with { Path = "/media/kai" };
+        _library.Items[0] = moved;
+        AssertNeedsApproval(reference, moved);
+    }
+
+    [Fact]
+    public void CachedItemAtADifferentPathLosesToTheItemAtTheStoredPath()
+    {
+        var item = Add("Kai", "/media/Kai", ("Tvdb", "1"));
+        var reference = item.ToRef();
+        _library.Items[0] = item with { Path = "/media/elsewhere/Kai" };
+        AssertResolves(reference, Add("Kai", "/media/Kai", ("Tvdb", "1")));
+    }
+
     [Theory]
     [InlineData("/media/kai")]
     [InlineData("/media/Kai/")]
