@@ -1,0 +1,277 @@
+#!/usr/bin/env python3
+"""API-side steps of the supervised installation. See PRODUCTION_INSTALL.md.
+
+  jfu-api.py check                      GET only: version, libraries, savers, collections, plugins
+  jfu-api.py baseline <dir> <dir>       GET only: records the two series (by folder), watch states, collections
+  jfu-api.py create                     exports the configuration, then creates the one franchise
+  jfu-api.py verify                     runs one reconciliation, then compares the server with the baseline
+  jfu-api.py cleanup                    removes the plugin's collections (rollback; media untouched)
+  jfu-api.py export                     saves the franchise configuration
+
+Needs an administrator API key in the file $JFU_KEY_FILE (default ~/jellyfin-unified-prod/api-key).
+Output goes to $JFU_OUT (default ~/jellyfin-unified-prod), readable by the owner only.
+The key is never printed. Nothing here marks items played or changes any server setting.
+"""
+import hashlib, json, os, sys, time, urllib.parse, urllib.request, urllib.error
+
+URL = os.environ.get("JFU_URL", "http://127.0.0.1:8096")
+OUT = os.environ.get("JFU_OUT", os.path.expanduser("~/jellyfin-unified-prod"))
+KEY_FILE = os.environ.get("JFU_KEY_FILE", os.path.join(OUT, "api-key"))
+NAME = "Dragon Ball — Unified"
+ADMIN = "/FranchiseOrganizer/Admin"
+TYPES = ("Series", "Season", "Episode", "Movie", "Video", "BoxSet")
+
+
+def request(method, path, body=None, expect=(200, 201, 204)):
+    with open(KEY_FILE) as f:
+        key = f.read().strip()
+    headers = {"Authorization": f'MediaBrowser Token="{key}"', "Content-Type": "application/json"}
+    data = None if body is None else json.dumps(body).encode()
+    try:
+        with urllib.request.urlopen(urllib.request.Request(URL + path, data=data, method=method, headers=headers), timeout=300) as r:
+            code, raw = r.status, r.read()
+    except urllib.error.HTTPError as e:
+        code, raw = e.code, e.read()
+    if code not in expect:
+        raise SystemExit(f"{method} {path.split('?')[0]} -> {code} {raw[:300]!r}")
+    return json.loads(raw) if raw else None
+
+
+def get(path):
+    return request("GET", path)
+
+
+def viewer():
+    """An administrator who can see every library, used for all listings.
+
+    A listing without a user (as an API key sends it) makes Jellyfin show collections in place of their member
+    series and movies, so every listing here names a user.
+    """
+    admins = [u for u in get("/Users") if u["Policy"]["IsAdministrator"]]
+    admins.sort(key=lambda u: (not u["Policy"].get("EnableAllFolders"), u["Name"]))
+    if not admins:
+        raise SystemExit("STOP: no administrator user")
+    return admins[0]["Id"]
+
+
+def items(**query):
+    query.setdefault("userId", viewer())
+    return get("/Items?" + urllib.parse.urlencode(query))["Items"]
+
+
+def count(kind, user):
+    query = {"IncludeItemTypes": kind, "Recursive": "true", "Limit": 0, "EnableTotalRecordCount": "true", "userId": user}
+    return get("/Items?" + urllib.parse.urlencode(query))["TotalRecordCount"]
+
+
+def save(name, value):
+    os.makedirs(OUT, mode=0o700, exist_ok=True)
+    path = os.path.join(OUT, name)
+    with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+        json.dump(value, f, indent=1, ensure_ascii=False)
+    return path
+
+
+def load(name):
+    with open(os.path.join(OUT, name)) as f:
+        return json.load(f)
+
+
+def libraries():
+    return get("/Library/VirtualFolders")
+
+
+def saver_summary(folder):
+    options = folder.get("LibraryOptions") or {}
+    savers = options.get("MetadataSavers")
+    return {"savers": "unset (server default applies)" if savers is None else savers,
+            "saveLocalMetadata": options.get("SaveLocalMetadata")}
+
+
+def plugins():
+    return sorted((p["Name"], p["Version"], p["Status"]) for p in get("/Plugins"))
+
+
+def check():
+    info = get("/System/Info/Public")
+    print("server", info["Version"])
+    if not info["Version"].startswith("12.4."):
+        raise SystemExit("STOP: not a 12.4 server")
+    for folder in libraries():
+        print(f"library {folder['Name']!r} type={folder.get('CollectionType')} registered={bool(folder.get('ItemId'))} "
+              f"{saver_summary(folder)} locations={folder['Locations']}")
+    boxsets = [f for f in libraries() if f.get("CollectionType") == "boxsets"]
+    print("Collections library:", "present and registered" if any(f.get("ItemId") for f in boxsets) else "present, NOT registered" if boxsets else "absent")
+    config = get("/System/Configuration")
+    print("grouping into collections:", {k: v for k, v in config.items() if k.startswith("EnableGrouping")})
+    nfo = get("/System/Configuration/xbmcmetadata")
+    print("NFO saver writes a user's watched state:", bool(nfo.get("UserId")), "| saves image paths:", nfo.get("SaveImagePathsInNfo"))
+    for name, version, state in plugins():
+        print(f"plugin {name} {version} {state}")
+    print("existing collections:", len(items(IncludeItemTypes="BoxSet", Recursive="true")))
+    if any(p[0] == "Franchise Organizer" for p in plugins()):
+        print("franchises:", get(ADMIN + "/Franchises")["TotalRecordCount"])
+
+
+ITEM_FIELDS = "Path,Overview,ProviderIds,MediaSources,Genres,Tags,Studios,People"
+
+
+def describe(item):
+    keep = ("Id", "Type", "Name", "OriginalTitle", "Path", "ProviderIds", "IndexNumber", "ParentIndexNumber", "PremiereDate",
+            "ProductionYear", "OfficialRating", "CommunityRating", "ImageTags", "BackdropImageTags", "ParentId", "SeriesId", "SeasonId")
+    result = {k: item.get(k) for k in keep}
+    rest = {k: item.get(k) for k in ("Overview", "Genres", "Tags", "Studios", "People")}
+    result["textHash"] = hashlib.sha256(json.dumps(rest, sort_keys=True).encode()).hexdigest()
+    result["mediaSources"] = [(m.get("Id"), m.get("Path"), m.get("Size")) for m in item.get("MediaSources") or []]
+    return result
+
+
+def snapshot(series_ids):
+    media, user_data, playback = {}, {}, {}
+    for sid in series_ids:
+        found = items(Ids=sid, Fields=ITEM_FIELDS) + items(ParentId=sid, Recursive="true", Fields=ITEM_FIELDS)
+        media.update({i["Id"]: describe(i) for i in found})
+    users = get("/Users")
+    for user in users:
+        states = {}
+        for sid in series_ids:
+            for query in ({"Ids": sid}, {"ParentId": sid, "Recursive": "true"}):
+                for i in items(userId=user["Id"], **query):
+                    data = i.get("UserData") or {}
+                    states[i["Id"]] = {k: data.get(k) for k in ("Played", "PlaybackPositionTicks", "PlayCount", "LastPlayedDate", "IsFavorite", "UnplayedItemCount")}
+        user_data[user["Id"]] = states
+    for sid in series_ids:
+        for episode in items(ParentId=sid, Recursive="true", IncludeItemTypes="Episode", SortBy="ParentIndexNumber,IndexNumber", Limit="3"):
+            info = get(f"/Items/{episode['Id']}/PlaybackInfo?userId={viewer()}")
+            playback[episode["Id"]] = [(m.get("Id"), m.get("Path"), m.get("Size"), m.get("Container")) for m in info["MediaSources"]]
+    collections = {}
+    for box in items(IncludeItemTypes="BoxSet", Recursive="true", Fields="ProviderIds,Path"):
+        collections[box["Id"]] = {"name": box["Name"], "path": box.get("Path"), "providerIds": box.get("ProviderIds"),
+                                  "members": sorted(i["Id"] for i in items(ParentId=box["Id"]))}
+    admin = viewer()
+    counts = {t: count(t, admin) for t in TYPES}
+    # What each user finds in the libraries: unchanged lists mean nothing was hidden or duplicated.
+    visible = {u["Id"]: {"series": sorted(i["Id"] for i in items(userId=u["Id"], IncludeItemTypes="Series", Recursive="true")),
+                         "movies": sorted(i["Id"] for i in items(userId=u["Id"], IncludeItemTypes="Movie", Recursive="true")),
+                         "episodes": count("Episode", u["Id"])} for u in users}
+    return {"media": media, "userData": user_data, "playback": playback, "collections": collections, "counts": counts, "visible": visible}
+
+
+def find_series(folder):
+    matches = [s for s in items(IncludeItemTypes="Series", Recursive="true", Fields="Path") if s.get("Path") == folder.rstrip("/")]
+    if len(matches) != 1:
+        raise SystemExit(f"STOP: expected exactly one series at {folder}, found {len(matches)}")
+    return matches[0]["Id"]
+
+
+def baseline(folders):
+    if len(folders) != 2:
+        raise SystemExit("give the two series folders, first series first")
+    ids = [find_series(f) for f in folders]
+    state = {"takenAt": time.time(), "folders": folders, "seriesIds": ids,
+             "libraries": {f["Name"]: saver_summary(f) for f in libraries()}, "plugins": plugins(), **snapshot(ids)}
+    path = save("baseline.json", state)
+    played = sum(v["Played"] is True for u in state["userData"].values() for v in u.values())
+    resume = sum(bool(v["PlaybackPositionTicks"]) for u in state["userData"].values() for v in u.values())
+    print(f"series {ids}\nitems {len(state['media'])}, users {len(state['userData'])}, played states {played}, resume positions {resume}")
+    print("counts", state["counts"], "\ncollections", len(state["collections"]), "\nsaved", path)
+
+
+def export():
+    path = save(time.strftime("export-%Y%m%d-%H%M%S.json"), get(ADMIN + "/Export"))
+    print("exported to", path)
+
+
+def create(args):
+    base = load("baseline.json")
+    if time.time() - base["takenAt"] > 6 * 3600:
+        raise SystemExit("STOP: the baseline is older than 6 hours; take it again")
+    if get(ADMIN + "/Franchises")["TotalRecordCount"]:
+        raise SystemExit("STOP: a franchise already exists")
+    saving = {n: s for n, s in {f["Name"]: saver_summary(f) for f in libraries()}.items() if s["savers"] != []}
+    if saving and "--nfo-savers-reviewed" not in args:
+        raise SystemExit(f"STOP: metadata savers may be active: {saving}. Review PRODUCTION_INSTALL.md, then pass --nfo-savers-reviewed")
+    export()
+    result = request("POST", ADMIN + "/Franchises", {"Name": NAME, "SeriesIds": base["seriesIds"]})
+    save("created.json", result)
+    projection = result["Projection"]
+    print("franchise", result["Franchise"]["Id"], "collection", result["Franchise"].get("CollectionId"))
+    print("projection", projection["Status"], projection.get("Detail") or "")
+    if projection["Status"] != "InSync":
+        sys.exit(1)
+
+
+def differences(label, old, new):
+    old, new = json.loads(json.dumps(old)), json.loads(json.dumps(new))
+    found = [f"{label}: removed {k}" for k in old.keys() - new.keys()] + [f"{label}: added {k}" for k in new.keys() - old.keys()]
+    for key in old.keys() & new.keys():
+        if old[key] != new[key]:
+            a, b = old[key], new[key]
+            fields = sorted(f for f in set(a) | set(b) if a.get(f) != b.get(f)) if isinstance(a, dict) and isinstance(b, dict) else []
+            found.append(f"{label}: {key} differs {fields}")
+    return found
+
+
+def verify():
+    base = load("baseline.json")
+    created = load("created.json")["Franchise"]
+    fid, ids = created["Id"], base["seriesIds"]
+    ok = True
+
+    def result(name, passed, detail=""):
+        nonlocal ok
+        ok &= bool(passed)
+        print("PASS" if passed else "FAIL", name, "" if passed else detail)
+
+    all_franchises = get(ADMIN + "/Franchises")
+    result("exactly one franchise", all_franchises["TotalRecordCount"] == 1, all_franchises)
+    detail = get(f"{ADMIN}/Franchises/{fid}")
+    cid = detail.get("CollectionId")
+    result("both sources resolve to the original items",
+           [(s["Status"], s.get("ItemId")) for s in detail["Sources"]] == [("Resolved", i) for i in ids], detail["Sources"])
+    # Idempotent: on a healthy franchise it writes nothing.
+    status = request("POST", ADMIN + "/Reconciliation")
+    mine = [f for f in status["Report"]["Franchises"] if f["Id"] == fid]
+    result("reconciliation reports InSync with no writes", mine and mine[0]["Status"] == "InSync" and mine[0]["Writes"] == 0, mine)
+    now = snapshot(ids)
+    box = now["collections"].get(cid)
+    result("collection is listed", box is not None, (cid, list(now["collections"])))
+    if box:
+        result("collection name", box["name"] == NAME, box["name"])
+        result("ownership marker", (box["providerIds"] or {}).get("FranchiseOrganizer") == fid, box["providerIds"])
+        result("collection folder is plugin-specific", f"[fo-{fid}]" in (box["path"] or ""), box["path"])
+        result("members are exactly the two series", box["members"] == sorted(ids), box["members"])
+    for label in ("media", "playback"):
+        found = differences(label, base[label], now[label])
+        result(f"{label} identical to baseline", not found, found[:20])
+    for user, states in base["userData"].items():
+        found = differences("watch state", states, now["userData"].get(user, {}))
+        result(f"watch states and resume positions identical (user {user[:6]})", not found, found[:20])
+    for user, seen in base["visible"].items():
+        found = differences("library listing", seen, now["visible"].get(user, {}))
+        result(f"series, movies and episode count each user finds are unchanged (user {user[:6]})", not found, found)
+    others = {k: v for k, v in now["collections"].items() if k != cid}
+    found = differences("collection", base["collections"], others)
+    result("other collections unchanged", not found, found[:20])
+    expected = {**base["counts"], "BoxSet": base["counts"]["BoxSet"] + 1}
+    result("item counts unchanged except one collection (no duplicate playable items)", now["counts"] == expected, (base["counts"], now["counts"]))
+    result("library saver settings unchanged", {f["Name"]: saver_summary(f) for f in libraries()} == base["libraries"])
+    save("verify.json", {"passed": ok, "at": time.time(), "franchise": detail})
+    sys.exit(0 if ok else 1)
+
+
+def cleanup():
+    print(request("POST", ADMIN + "/Cleanup", {"Confirm": True}))
+
+
+if __name__ == "__main__":
+    command, rest = (sys.argv[1] if len(sys.argv) > 1 else ""), sys.argv[2:]
+    actions = {"check": check, "export": export, "verify": verify, "cleanup": cleanup}
+    if command in actions:
+        actions[command]()
+    elif command == "baseline":
+        baseline(rest)
+    elif command == "create":
+        create(rest)
+    else:
+        raise SystemExit(__doc__)

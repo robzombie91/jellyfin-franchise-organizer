@@ -1,0 +1,21 @@
+# Disposable instance for rehearsing the production procedure. Media is synthetic and deliberately writable,
+# so that any attempt to change it would show up. Isolated network. Used by rehearse.sh only.
+name: jfu-rehearsal
+services:
+  jellyfin:
+    image: jellyfin/jellyfin:12.4
+    container_name: jfu-rehearsal
+    user: "${JF_UID}:${JF_GID}"
+    volumes:
+      - ${JFU_R:?}/config:/config
+      - ${JFU_R}/cache:/cache
+      - ${JFU_R}/media:/media:rw
+    networks:
+      isolated:
+        ipv4_address: 172.31.250.10
+networks:
+  isolated:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.31.250.0/24
