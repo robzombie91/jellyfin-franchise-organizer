@@ -1,3 +1,4 @@
+using Jellyfin.Plugin.FranchiseOrganizer.Views;
 using MediaBrowser.Model.Dto;
 using MediaBrowser.Model.Querying;
 
@@ -25,6 +26,12 @@ public interface IUserLibrary
     /// <param name="limit">Page size.</param>
     /// <returns>The page, or null if the series is not visible.</returns>
     QueryResult<BaseItemDto>? Seasons(Guid userId, Guid seriesId, int startIndex, int limit);
+
+    /// <summary>Every episode of a series the user can see, with only what ordering needs. Cached briefly.</summary>
+    /// <param name="userId">User.</param>
+    /// <param name="seriesId">Series.</param>
+    /// <returns>Episodes in season and episode order; empty if the series is not visible.</returns>
+    IReadOnlyList<EpisodeKey> EpisodeIndex(Guid userId, Guid seriesId);
 
     /// <summary>One page of a season's episodes.</summary>
     /// <param name="userId">User.</param>

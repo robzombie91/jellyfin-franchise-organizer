@@ -283,7 +283,7 @@ public sealed class ViewTests : IDisposable
     {
         var f = await Franchise();
         var file = _w.MainFile(f.Document.Id);
-        var v1 = File.ReadAllText(file).Replace("\"schemaVersion\": 2", "\"schemaVersion\": 1");
+        var v1 = File.ReadAllText(file).Replace("\"schemaVersion\": 3", "\"schemaVersion\": 1");
         File.WriteAllText(file, v1);
         Directory.Delete(Path.Combine(_w.Root, "backups"), true);
 
@@ -295,9 +295,9 @@ public sealed class ViewTests : IDisposable
 
         var edited = await _w.Store.UpdateAsync(f.Document.Id, (await _w.Store.GetAsync(f.Document.Id))!.ETag, d => d with { Name = "Dragon Ball 2" });
 
-        Assert.Equal(2, edited.Document.SchemaVersion);
-        Assert.Contains("\"schemaVersion\": 2", File.ReadAllText(file));
-        Assert.True(File.ReadAllText(Directory.GetFiles(Path.Combine(_w.Root, "backups", f.Document.Id.ToString("N")))[0]).Contains("\"schemaVersion\": 2", StringComparison.Ordinal));
+        Assert.Equal(3, edited.Document.SchemaVersion);
+        Assert.Contains("\"schemaVersion\": 3", File.ReadAllText(file));
+        Assert.True(File.ReadAllText(Directory.GetFiles(Path.Combine(_w.Root, "backups", f.Document.Id.ToString("N")))[0]).Contains("\"schemaVersion\": 3", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -315,7 +315,7 @@ public sealed class ViewTests : IDisposable
         var dup = Guid.NewGuid();
         Assert.Equal("duplicate node id", Problem(view with { Nodes = [new SeriesNode { Id = dup, SourceId = seriesSource }, new SeasonNode { Id = dup, SourceId = seriesSource, SeasonNumber = 1 }] }));
         Assert.Equal("invalid node", Problem(view with { Nodes = [new GroupNode { Id = Guid.NewGuid(), Name = "", Kind = GroupKind.Arc, Children = [] }] }));
-        Assert.Equal("invalid node", Problem(view with { Nodes = [new SeasonNode { Id = Guid.NewGuid(), SourceId = seriesSource, SeasonNumber = -1 }] }));
+        Assert.Equal("invalid node", Problem(view with { Nodes = [new SeasonNode { Id = Guid.NewGuid(), SourceId = seriesSource, SeasonNumber = -1001 }] }));
         Assert.Equal("too many nodes", Problem(view with { Nodes = Enumerable.Range(0, DocumentValidator.MaxNodes + 1).Select(_ => (ViewNode)new SeasonNode { Id = Guid.NewGuid(), SourceId = seriesSource, SeasonNumber = 1 }).ToList() }));
         Assert.NotNull(movie);
     }

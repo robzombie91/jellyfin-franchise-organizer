@@ -52,6 +52,43 @@ public class ViewsController : ControllerBase
         return await _browser.SectionsAsync(user, id, viewId, flat, startIndex, limit).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// The view as one stream of playable items, in manual or chronological order, paged. Entries are Jellyfin's own
+    /// items with the user's watch state. Only the requested page is loaded.
+    /// </summary>
+    /// <param name="id">Franchise.</param>
+    /// <param name="viewId">View.</param>
+    /// <param name="order">manual or chronological; the view's default if omitted.</param>
+    /// <param name="startIndex">Offset.</param>
+    /// <param name="limit">Page size.</param>
+    /// <returns>Page of entries.</returns>
+    [HttpGet("{viewId}/Timeline")]
+    public async Task<ActionResult<Page<TimelineEntryDto>>> Timeline(Guid id, Guid viewId, [FromQuery] string? order = null, [FromQuery] int startIndex = 0, [FromQuery] int limit = 50)
+    {
+        ApiRequest.CheckPaging(startIndex, limit);
+        return ApiRequest.UserId(User) is not { } user ? Forbid() : await _browser.TimelineAsync(user, id, viewId, Order(order), startIndex, limit).ConfigureAwait(false);
+    }
+
+    /// <summary>The first entry the user has not played, in timeline order, with its place in the timeline.</summary>
+    /// <param name="id">Franchise.</param>
+    /// <param name="viewId">View.</param>
+    /// <param name="order">manual or chronological; the view's default if omitted.</param>
+    /// <returns>The entry, or no content when everything is played.</returns>
+    [HttpGet("{viewId}/Timeline/Next")]
+    public async Task<ActionResult<TimelineEntryDto>> Next(Guid id, Guid viewId, [FromQuery] string? order = null)
+    {
+        if (ApiRequest.UserId(User) is not { } user) { return Forbid(); }
+        return await _browser.NextAsync(user, id, viewId, Order(order)).ConfigureAwait(false) is { } next ? next : NoContent();
+    }
+
+    private static TimelineOrder? Order(string? order) => order switch
+    {
+        null => null,
+        var o when o.Equals("manual", StringComparison.OrdinalIgnoreCase) => TimelineOrder.Manual,
+        var o when o.Equals("chronological", StringComparison.OrdinalIgnoreCase) => TimelineOrder.Chronological,
+        _ => throw new Services.FranchiseException(Services.FranchiseError.Invalid, "order must be manual or chronological.")
+    };
+
     /// <summary>Lists what a section holds.</summary>
     /// <param name="id">Franchise.</param>
     /// <param name="viewId">View.</param>

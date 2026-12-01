@@ -12,6 +12,15 @@ public static class DocumentValidator
     /// <summary>Most views one franchise may hold.</summary>
     public const int MaxViews = 20;
 
+    /// <summary>Most entry overrides one view may hold.</summary>
+    public const int MaxEntryOverrides = 5000;
+
+    /// <summary>Largest sort position accepted.</summary>
+    public const double MaxPosition = 1_000_000;
+
+    /// <summary>Lowest season key: unnumbered seasons are numbered -1, -2, ... in Jellyfin's order.</summary>
+    public const int MinSeasonKey = -1000;
+
     /// <summary>Returns the first problem found, or null if the document is valid.</summary>
     /// <param name="doc">Document.</param>
     /// <param name="expectedId">ID the document must carry.</param>
@@ -53,18 +62,36 @@ public static class DocumentValidator
 
                 if ((node is GroupNode g && (!ValidName(g.Name) || !Enum.IsDefined(g.Kind)))
                     || (node is ItemNode i && !Enum.IsDefined(i.Category))
-                    || (node is SeasonNode s && s.SeasonNumber is < 0 or > 999))
+                    || (node is SeasonNode s && s.SeasonNumber is < MinSeasonKey or > 999)
+                    || (node is ItemNode { Anchor: { } a } && (!kinds.TryGetValue(a.SourceId, out var anchorKind) || anchorKind != MediaKind.Series || a.Season is < MinSeasonKey or > 999 || a.Episode is < 0 or > 99999 || !Enum.IsDefined(a.Placement))))
                 {
                     return "invalid node";
                 }
             }
 
             var seriesNodes = view.Nodes.OfType<SeriesNode>().Select(n => n.Id).ToHashSet();
-            if (view.SectionOverrides.Any(o => o?.Key is null || !nodes.Contains(o.Key.NodeId) || o.Key.SeasonNumber is < 0 or > 999
+            if (view.SectionOverrides.Any(o => o?.Key is null || !nodes.Contains(o.Key.NodeId) || o.Key.SeasonNumber is < MinSeasonKey or > 999
                 || (o.Key.SeasonNumber is not null && !seriesNodes.Contains(o.Key.NodeId)))) { return "override refers to unknown section"; }
             if (view.SectionOverrides.Any(o => o.DisplayName is { } n && !ValidName(n) || o.DisplayNumber is < 0 or > 99999)) { return "invalid override"; }
             if (view.SectionOverrides.Select(o => o.Key).Distinct().Count() != view.SectionOverrides.Count) { return "duplicate section override"; }
-            if (view.SectionOverrides.Any(o => o.Position is { } p && !double.IsFinite(p))) { return "invalid position"; }
+            if (view.SectionOverrides.Any(o => o.Position is { } p && (!double.IsFinite(p) || Math.Abs(p) > MaxPosition))) { return "invalid position"; }
+            if (!Enum.IsDefined(view.Ordering) || view.EntryOverrides is null) { return "invalid view"; }
+            if (view.EntryOverrides.Count > MaxEntryOverrides) { return "too many entry overrides"; }
+            var byId = all.ToDictionary(x => x.Id);
+            foreach (var entry in view.EntryOverrides)
+            {
+                if (entry?.Key is null || !byId.TryGetValue(entry.Key.NodeId, out var owner)) { return "entry override refers to an unknown entry"; }
+                var shaped = owner switch
+                {
+                    ItemNode => entry.Key.Season is null && entry.Key.Episode is null,
+                    SeriesNode or SeasonNode => entry.Key.Season is >= MinSeasonKey and <= 999 && entry.Key.Episode is >= 0 and <= 99999,
+                    _ => false
+                };
+                if (!shaped) { return "entry override has the wrong shape for its node"; }
+                if (entry.Date is { } d && (d.Year < 1900 || d.Year > 2200)) { return "entry override date out of range"; }
+            }
+
+            if (view.EntryOverrides.Select(e => e.Key).Distinct().Count() != view.EntryOverrides.Count) { return "duplicate entry override"; }
         }
 
         return null;

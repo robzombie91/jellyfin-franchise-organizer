@@ -146,7 +146,7 @@ public sealed class FranchiseStoreTests : IDisposable
     {
         var stored = await Create();
         var file = _w.MainFile(stored.Document.Id);
-        var newer = File.ReadAllText(file).Replace("\"schemaVersion\": 2", "\"schemaVersion\": 3");
+        var newer = File.ReadAllText(file).Replace("\"schemaVersion\": 3", "\"schemaVersion\": 4");
         File.WriteAllText(file, newer);
 
         Assert.Empty(await _w.Store.ListAsync());

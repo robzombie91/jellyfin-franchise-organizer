@@ -5,8 +5,8 @@ namespace Jellyfin.Plugin.FranchiseOrganizer.Model;
 /// <summary>One franchise as persisted (schema v1). The plugin stores references, never media metadata.</summary>
 public sealed record FranchiseDocument
 {
-    /// <summary>The schema version this build writes. Version 1 files (series nodes only) are still read and are rewritten as 2.</summary>
-    public const int CurrentSchemaVersion = 2;
+    /// <summary>The schema version this build writes. Older files are still read and are rewritten as 3 by their first edit.</summary>
+    public const int CurrentSchemaVersion = 3;
 
     /// <summary>The oldest schema version this build reads.</summary>
     public const int OldestSchemaVersion = 1;
@@ -105,6 +105,61 @@ public sealed record FranchiseView
 
     /// <summary>Gets the per-section exceptions.</summary>
     public required IReadOnlyList<SectionOverride> SectionOverrides { get; init; }
+
+    /// <summary>Gets how the timeline of this view is ordered by default.</summary>
+    public ViewOrdering Ordering { get; init; } = ViewOrdering.Manual;
+
+    /// <summary>Gets the per-entry exceptions: a sort date or a hidden episode.</summary>
+    public IReadOnlyList<EntryOverride> EntryOverrides { get; init; } = [];
+}
+
+/// <summary>How a view's timeline is ordered.</summary>
+public enum ViewOrdering
+{
+    /// <summary>By the order of the view: sections, then entries within them (D-033).</summary>
+    Manual,
+
+    /// <summary>By date, with the same manual structure breaking ties (D-033).</summary>
+    Chronological
+}
+
+/// <summary>Whether an anchored item sits after or before its episode.</summary>
+public enum AnchorPlacement
+{
+    /// <summary>After the episode (and after every episode up to its number).</summary>
+    After,
+
+    /// <summary>Before the episode (and before every episode from its number).</summary>
+    Before
+}
+
+/// <summary>
+/// Places an item between the episodes of a series by number, so it stays put when episodes are renamed,
+/// added or missing: it sits after the last episode numbered up to (or before the first numbered from) the anchor.
+/// </summary>
+/// <param name="SourceId">Series source.</param>
+/// <param name="Season">Season number; negative for an unnumbered season.</param>
+/// <param name="Episode">Episode number.</param>
+/// <param name="Placement">Side of the episode.</param>
+public sealed record EpisodeAnchor(Guid SourceId, int Season, int Episode, AnchorPlacement Placement);
+
+/// <summary>Identity of one entry of the timeline for overrides.</summary>
+/// <param name="NodeId">Node. For an item node, no season or episode.</param>
+/// <param name="Season">Season number for an episode of a series or season node.</param>
+/// <param name="Episode">Episode number.</param>
+public sealed record EntryKey(Guid NodeId, int? Season, int? Episode);
+
+/// <summary>A sort date, or a hidden flag, for one entry. Never written to Jellyfin.</summary>
+public sealed record EntryOverride
+{
+    /// <summary>Gets the entry.</summary>
+    public required EntryKey Key { get; init; }
+
+    /// <summary>Gets the date used for chronological ordering instead of Jellyfin's.</summary>
+    public DateTime? Date { get; init; }
+
+    /// <summary>Gets a value indicating whether the entry is left out of the timeline.</summary>
+    public bool Hidden { get; init; }
 }
 
 /// <summary>A node of a view. Later node types (movies, categories, date windows) are added as derived types.</summary>
@@ -166,6 +221,9 @@ public sealed record ItemNode : ViewNode
 
     /// <summary>Gets the administrator's label.</summary>
     public EntryCategory Category { get; init; } = EntryCategory.Other;
+
+    /// <summary>Gets where among a series' episodes the item sits; null places it at its own position in the view.</summary>
+    public EpisodeAnchor? Anchor { get; init; }
 }
 
 /// <summary>Kind of group.</summary>
@@ -216,6 +274,11 @@ public static class ViewNodes
         ItemNode i => i.SourceId,
         _ => null
     };
+
+    /// <summary>The series source an item node is anchored to, if any.</summary>
+    /// <param name="node">Node.</param>
+    /// <returns>Source ID or null.</returns>
+    public static Guid? AnchorSourceOf(ViewNode node) => (node as ItemNode)?.Anchor?.SourceId;
 }
 
 /// <summary>Stable identity of a section of a flat view. Independent of season item IDs.</summary>
@@ -237,7 +300,7 @@ public sealed record SectionOverride
 
     /// <summary>
     /// Gets the sort position, in the same space as the default: a node's index in the view, plus the
-    /// season number divided by 1000 for the seasons of a series node. Without it, order follows the nodes.
+    /// season number divided by 1000 for the seasons of a series node (D-033). Compared as decimals.
     /// </summary>
     public double? Position { get; init; }
 

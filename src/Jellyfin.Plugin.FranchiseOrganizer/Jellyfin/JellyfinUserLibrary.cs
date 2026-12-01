@@ -1,6 +1,7 @@
 using Jellyfin.Data.Enums;
 using Jellyfin.Database.Implementations.Enums;
 using Jellyfin.Plugin.FranchiseOrganizer.Library;
+using Jellyfin.Plugin.FranchiseOrganizer.Views;
 using MediaBrowser.Controller.Dto;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.TV;
@@ -27,7 +28,20 @@ public sealed class JellyfinUserLibrary : IUserLibrary
         _libraryManager = libraryManager;
         _userManager = userManager;
         _dtoService = dtoService;
+
+        // Any change to episodes, seasons or series invalidates the cached indexes.
+        void Changed(object? sender, ItemChangeEventArgs e)
+        {
+            if (e.Item is Episode or Season or Series) { Interlocked.Increment(ref _libraryVersion); }
+        }
+
+        libraryManager.ItemAdded += Changed;
+        libraryManager.ItemRemoved += Changed;
+        libraryManager.ItemUpdated += Changed;
     }
+
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<(Guid User, Guid Series), (long Version, DateTime At, IReadOnlyList<EpisodeKey> Episodes)> _indexes = new();
+    private long _libraryVersion;
 
     private static DtoOptions Options => new() { Fields = [ItemFields.Overview, ItemFields.PrimaryImageAspectRatio, ItemFields.ProviderIds] };
 
@@ -55,6 +69,32 @@ public sealed class JellyfinUserLibrary : IUserLibrary
         }
 
         return Page(user, Under(user, seriesId, BaseItemKind.Season), startIndex, limit);
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<EpisodeKey> EpisodeIndex(Guid userId, Guid seriesId)
+    {
+        if (User(userId) is not { } user || Visible<Series>(seriesId, user) is null)
+        {
+            return [];
+        }
+
+        var version = Interlocked.Read(ref _libraryVersion);
+        if (_indexes.TryGetValue((userId, seriesId), out var cached) && cached.Version == version && DateTime.UtcNow - cached.At < TimeSpan.FromMinutes(10))
+        {
+            return cached.Episodes;
+        }
+
+        var query = Under(user, seriesId, BaseItemKind.Episode);
+        query.IsVirtualItem = false;
+        query.EnableTotalRecordCount = false;
+        query.DtoOptions = new DtoOptions(false) { EnableImages = false, EnableUserData = false };
+        IReadOnlyList<EpisodeKey> index = _libraryManager.GetItemList(query).OfType<Episode>()
+            .Select(e => new EpisodeKey(e.Id, e.SeasonId, e.ParentIndexNumber, e.IndexNumber, e.PremiereDate))
+            .ToList();
+        if (_indexes.Count > 256) { _indexes.Clear(); }
+        _indexes[(userId, seriesId)] = (version, DateTime.UtcNow, index);
+        return index;
     }
 
     /// <inheritdoc />

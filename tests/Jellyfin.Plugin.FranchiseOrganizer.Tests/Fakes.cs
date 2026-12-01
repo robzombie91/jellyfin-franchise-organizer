@@ -171,7 +171,14 @@ internal sealed class FakeUserLibrary : IUserLibrary
     public bool CanSee(Guid userId, Guid itemId) => Visible.Contains(itemId);
 
     public IReadOnlyList<BaseItemDto> Describe(Guid userId, IReadOnlyList<Guid> itemIds)
-        => itemIds.Where(Visible.Contains).Select(i => new BaseItemDto { Id = i, Name = Names.GetValueOrDefault(i, "item") }).ToList();
+        => itemIds.Where(Visible.Contains).Select(i => new BaseItemDto
+        {
+            Id = i, Name = Names.GetValueOrDefault(i, "item"), PremiereDate = Dates.GetValueOrDefault(i), UserData = new UserItemDataDto { Key = string.Empty, Played = Played.Contains(i) }
+        }).ToList();
+
+    public HashSet<Guid> Played { get; } = [];
+
+    public Dictionary<Guid, DateTime> Dates { get; } = [];
 
     public Dictionary<Guid, string> Names { get; } = [];
 
@@ -189,6 +196,11 @@ internal sealed class FakeUserLibrary : IUserLibrary
 
     public QueryResult<BaseItemDto>? Episodes(Guid userId, Guid seriesId, Guid seasonId, int startIndex, int limit)
         => Page(EpisodesOf.GetValueOrDefault(seasonId) ?? [], startIndex, limit);
+
+    /// <summary>Episode indexes for the timeline, by series.</summary>
+    public Dictionary<Guid, List<EpisodeKey>> Indexes { get; } = [];
+
+    public IReadOnlyList<EpisodeKey> EpisodeIndex(Guid userId, Guid seriesId) => Visible.Contains(seriesId) ? Indexes.GetValueOrDefault(seriesId) ?? [] : [];
 
     /// <summary>Gives a series numbered seasons with a few episodes each.</summary>
     public void AddSeasons(Guid seriesId, params int[] numbers)

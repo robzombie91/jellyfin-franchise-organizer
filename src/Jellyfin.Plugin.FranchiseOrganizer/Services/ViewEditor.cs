@@ -12,7 +12,27 @@ namespace Jellyfin.Plugin.FranchiseOrganizer.Services;
 /// <param name="GroupKind">Kind of a group.</param>
 /// <param name="ParentGroupId">Group to add an item node to; null for the top level.</param>
 /// <param name="Index">Position in the parent; null for the end.</param>
-public record AddNodeRequest(string? Type, Guid? ItemId, int? SeasonNumber, EntryCategory? Category, string? Name, GroupKind? GroupKind, Guid? ParentGroupId, int? Index);
+/// <param name="AnchorSeriesItemId">Series whose episodes the item sits between (item nodes only).</param>
+/// <param name="AnchorSeason">Season of the anchor episode.</param>
+/// <param name="AnchorEpisode">Number of the anchor episode.</param>
+/// <param name="AnchorPlacement">After or before it.</param>
+public record AddNodeRequest(string? Type, Guid? ItemId, int? SeasonNumber, EntryCategory? Category, string? Name, GroupKind? GroupKind, Guid? ParentGroupId, int? Index,
+    Guid? AnchorSeriesItemId = null, int? AnchorSeason = null, int? AnchorEpisode = null, AnchorPlacement? AnchorPlacement = null);
+
+/// <summary>Request to anchor an item between the episodes of a series.</summary>
+/// <param name="SeriesItemId">The series.</param>
+/// <param name="Season">Season of the anchor episode; negative for an unnumbered season.</param>
+/// <param name="Episode">Episode number.</param>
+/// <param name="Placement">After or before; after if omitted.</param>
+public record SetAnchorRequest(Guid SeriesItemId, int Season, int Episode, AnchorPlacement? Placement = null);
+
+/// <summary>Request to set an entry override. Sending nothing set removes it.</summary>
+/// <param name="NodeId">Node.</param>
+/// <param name="Season">Season, for an episode of a series or season node.</param>
+/// <param name="Episode">Episode number.</param>
+/// <param name="Date">Sort date.</param>
+/// <param name="Hidden">Leave the entry out.</param>
+public record SetEntryOverrideRequest(Guid NodeId, int? Season, int? Episode, DateTime? Date, bool? Hidden);
 
 /// <summary>Request to move a node.</summary>
 /// <param name="ParentGroupId">Target group for an item node; null for the top level.</param>
@@ -32,12 +52,14 @@ public record SetOverrideRequest(Guid NodeId, int? SeasonNumber, string? Display
 /// <param name="Name">Name.</param>
 /// <param name="Presentation">Default presentation.</param>
 /// <param name="CopyFromViewId">View whose nodes and overrides are copied.</param>
-public record CreateViewRequest(string? Name, Presentation? Presentation, Guid? CopyFromViewId);
+/// <param name="Ordering">Default timeline ordering.</param>
+public record CreateViewRequest(string? Name, Presentation? Presentation, Guid? CopyFromViewId, ViewOrdering? Ordering = null);
 
 /// <summary>Request to change a view.</summary>
 /// <param name="Name">New name.</param>
 /// <param name="Presentation">New default presentation.</param>
-public record UpdateViewRequest(string? Name, Presentation? Presentation);
+/// <param name="Ordering">New default timeline ordering.</param>
+public record UpdateViewRequest(string? Name, Presentation? Presentation, ViewOrdering? Ordering = null);
 
 /// <summary>
 /// Edits views as pure functions over a document. Nothing here touches Jellyfin media or metadata: entries
@@ -71,7 +93,9 @@ public sealed class ViewEditor
     public static IEnumerable<ViewNode> WithoutSources(IEnumerable<ViewNode> nodes, ISet<Guid> keep)
         => nodes
             .Where(n => ViewNodes.SourceOf(n) is not { } s || keep.Contains(s))
-            .Select(n => n is GroupNode g ? g with { Children = g.Children.Where(c => keep.Contains(c.SourceId)).ToList() } : n);
+            .Select(n => n is GroupNode g ? g with { Children = g.Children.Where(c => keep.Contains(c.SourceId)).Select(c => Unanchored(c, keep)).ToList() } : n is ItemNode i ? Unanchored(i, keep) : n);
+
+    private static ItemNode Unanchored(ItemNode node, ISet<Guid> keep) => node.Anchor is { } a && !keep.Contains(a.SourceId) ? node with { Anchor = null } : node;
 
     /// <summary>The view without overrides of sections that no longer exist.</summary>
     /// <param name="view">View.</param>
@@ -81,7 +105,12 @@ public sealed class ViewEditor
         var all = view.All().ToList();
         var series = view.Nodes.OfType<SeriesNode>().Select(n => n.Id).ToHashSet();
         var nodes = all.Select(n => n.Id).ToHashSet();
-        return view with { SectionOverrides = view.SectionOverrides.Where(o => nodes.Contains(o.Key.NodeId) && (o.Key.SeasonNumber is null || series.Contains(o.Key.NodeId))).ToList() };
+        var shape = all.ToDictionary(n => n.Id);
+        return view with
+        {
+            SectionOverrides = view.SectionOverrides.Where(o => nodes.Contains(o.Key.NodeId) && (o.Key.SeasonNumber is null || series.Contains(o.Key.NodeId))).ToList(),
+            EntryOverrides = view.EntryOverrides.Where(o => shape.TryGetValue(o.Key.NodeId, out var n) && (n is ItemNode ? o.Key.Season is null : n is SeriesNode or SeasonNode && o.Key.Season is not null)).ToList()
+        };
     }
 
     /// <summary>Removes sources that no node of any view refers to.</summary>
@@ -89,7 +118,8 @@ public sealed class ViewEditor
     /// <returns>Document.</returns>
     public static FranchiseDocument WithoutUnusedSources(FranchiseDocument doc)
     {
-        var used = doc.Views.SelectMany(v => v.All()).Select(ViewNodes.SourceOf).OfType<Guid>().ToHashSet();
+        var nodes = doc.Views.SelectMany(v => v.All()).ToList();
+        var used = nodes.Select(ViewNodes.SourceOf).Concat(nodes.Select(ViewNodes.AnchorSourceOf)).OfType<Guid>().ToHashSet();
         return doc with { Sources = doc.Sources.Where(s => used.Contains(s.Id)).ToList() };
     }
 
@@ -106,6 +136,7 @@ public sealed class ViewEditor
             Id = Guid.NewGuid(),
             Name = request.Name!.Trim(),
             Presentation = request.Presentation ?? copy?.Presentation ?? Presentation.Grouped,
+            Ordering = request.Ordering ?? copy?.Ordering ?? ViewOrdering.Manual,
             Nodes = copy is null ? [] : Clone(copy.Nodes, out var ids),
             SectionOverrides = []
         };
@@ -113,7 +144,11 @@ public sealed class ViewEditor
         {
             // Node IDs are new, so overrides are carried over through the old-to-new map.
             var map = Map(copy.Nodes, view.Nodes);
-            view = view with { SectionOverrides = copy.SectionOverrides.Where(o => map.ContainsKey(o.Key.NodeId)).Select(o => o with { Key = o.Key with { NodeId = map[o.Key.NodeId] } }).ToList() };
+            view = view with
+            {
+                SectionOverrides = copy.SectionOverrides.Where(o => map.ContainsKey(o.Key.NodeId)).Select(o => o with { Key = o.Key with { NodeId = map[o.Key.NodeId] } }).ToList(),
+                EntryOverrides = copy.EntryOverrides.Where(o => map.ContainsKey(o.Key.NodeId)).Select(o => o with { Key = o.Key with { NodeId = map[o.Key.NodeId] } }).ToList()
+            };
         }
 
         return doc with { Views = [.. doc.Views, view] };
@@ -128,7 +163,7 @@ public sealed class ViewEditor
     {
         var view = Find(doc, viewId);
         if (request.Name is not null && !DocumentValidator.ValidName(request.Name)) { throw Invalid("Invalid name."); }
-        return Replace(doc, view with { Name = request.Name?.Trim() ?? view.Name, Presentation = request.Presentation ?? view.Presentation });
+        return Replace(doc, view with { Name = request.Name?.Trim() ?? view.Name, Presentation = request.Presentation ?? view.Presentation, Ordering = request.Ordering ?? view.Ordering });
     }
 
     /// <summary>Deletes a view. The last one cannot be deleted.</summary>
@@ -174,7 +209,14 @@ public sealed class ViewEditor
                 (doc, var itemSource) = EnsureSource(doc, request.ItemId, null, canSee);
                 var kind = doc.Sources.First(s => s.Id == itemSource).Ref.Kind;
                 if (kind == MediaKind.Series) { throw Invalid("A series is added with type \"series\" or \"season\"."); }
-                node = new ItemNode { Id = Guid.NewGuid(), SourceId = itemSource, Category = request.Category ?? (kind == MediaKind.Movie ? EntryCategory.Movie : EntryCategory.Other) };
+                EpisodeAnchor? anchor = null;
+                if (request.AnchorSeriesItemId is not null || request.AnchorEpisode is not null)
+                {
+                    (doc, var anchorSource) = EnsureSource(doc, request.AnchorSeriesItemId, MediaKind.Series, canSee);
+                    anchor = new EpisodeAnchor(anchorSource, request.AnchorSeason ?? throw Invalid("An anchor needs a season."), request.AnchorEpisode ?? throw Invalid("An anchor needs an episode."), request.AnchorPlacement ?? AnchorPlacement.After);
+                }
+
+                node = new ItemNode { Id = Guid.NewGuid(), SourceId = itemSource, Category = request.Category ?? (kind == MediaKind.Movie ? EntryCategory.Movie : EntryCategory.Other), Anchor = anchor };
                 break;
             default:
                 throw Invalid("Type must be series, season, item or group.");
@@ -229,6 +271,57 @@ public sealed class ViewEditor
         }
 
         return Replace(doc, view with { SectionOverrides = rest });
+    }
+
+    /// <summary>Places an item node between the episodes of a series, or moves its anchor.</summary>
+    /// <param name="doc">Document.</param>
+    /// <param name="viewId">View.</param>
+    /// <param name="nodeId">Item node.</param>
+    /// <param name="request">Anchor.</param>
+    /// <param name="canSee">Whether the caller may reference an item.</param>
+    /// <returns>Document.</returns>
+    public FranchiseDocument SetAnchor(FranchiseDocument doc, Guid viewId, Guid nodeId, SetAnchorRequest request, Func<Guid, bool> canSee)
+    {
+        var view = Find(doc, viewId);
+        var item = FindItem(view, nodeId);
+        (doc, var source) = EnsureSource(doc, request.SeriesItemId, MediaKind.Series, canSee);
+        return WithItem(doc, viewId, item with { Anchor = new EpisodeAnchor(source, request.Season, request.Episode, request.Placement ?? AnchorPlacement.After) });
+    }
+
+    /// <summary>Removes an anchor, so the item sits at its own position in the view.</summary>
+    /// <param name="doc">Document.</param>
+    /// <param name="viewId">View.</param>
+    /// <param name="nodeId">Item node.</param>
+    /// <returns>Document.</returns>
+    public FranchiseDocument ClearAnchor(FranchiseDocument doc, Guid viewId, Guid nodeId)
+        => WithoutUnusedSources(WithItem(doc, viewId, FindItem(Find(doc, viewId), nodeId) with { Anchor = null }));
+
+    /// <summary>Sets, replaces or removes the sort date or hidden flag of one entry.</summary>
+    /// <param name="doc">Document.</param>
+    /// <param name="viewId">View.</param>
+    /// <param name="request">Override.</param>
+    /// <returns>Document.</returns>
+    public FranchiseDocument SetEntryOverride(FranchiseDocument doc, Guid viewId, SetEntryOverrideRequest request)
+    {
+        var view = Find(doc, viewId);
+        var key = new EntryKey(request.NodeId, request.Season, request.Episode);
+        var rest = view.EntryOverrides.Where(o => o.Key != key).ToList();
+        if (request.Date is not null || request.Hidden == true)
+        {
+            rest.Add(new EntryOverride { Key = key, Date = request.Date, Hidden = request.Hidden == true });
+        }
+
+        return Replace(doc, view with { EntryOverrides = rest });
+    }
+
+    private static ItemNode FindItem(FranchiseView view, Guid nodeId)
+        => view.All().FirstOrDefault(n => n.Id == nodeId) is ItemNode item ? item : throw new FranchiseException(FranchiseError.NotFound, "Item entry not found.");
+
+    private static FranchiseDocument WithItem(FranchiseDocument doc, Guid viewId, ItemNode item)
+    {
+        var view = Find(doc, viewId);
+        var nodes = view.Nodes.Select(n => n is GroupNode g ? g with { Children = g.Children.Select(c => c.Id == item.Id ? item : c).ToList() } : n.Id == item.Id ? item : n).ToList();
+        return Replace(doc, view with { Nodes = nodes });
     }
 
     private static FranchiseView Find(FranchiseDocument doc, Guid viewId)

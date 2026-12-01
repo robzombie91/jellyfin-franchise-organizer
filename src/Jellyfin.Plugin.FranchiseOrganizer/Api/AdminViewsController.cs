@@ -109,6 +109,37 @@ public class AdminViewsController : ControllerBase
     public Task<ActionResult<WriteResult>> SetOverride(Guid id, Guid viewId, [FromBody] SetOverrideRequest request, [FromHeader(Name = "If-Match")] string? ifMatch = null)
         => Edit(id, ifMatch, d => _editor.SetOverride(d, viewId, request));
 
+    /// <summary>Sets a sort date, or hides one entry. Sending neither removes the override.</summary>
+    /// <param name="id">Franchise.</param>
+    /// <param name="viewId">View.</param>
+    /// <param name="request">Override.</param>
+    /// <param name="ifMatch">ETag from the last read.</param>
+    /// <returns>Result.</returns>
+    [HttpPut("{viewId}/EntryOverrides")]
+    public Task<ActionResult<WriteResult>> SetEntryOverride(Guid id, Guid viewId, [FromBody] SetEntryOverrideRequest request, [FromHeader(Name = "If-Match")] string? ifMatch = null)
+        => Edit(id, ifMatch, d => _editor.SetEntryOverride(d, viewId, request));
+
+    /// <summary>Places an item between the episodes of a series.</summary>
+    /// <param name="id">Franchise.</param>
+    /// <param name="viewId">View.</param>
+    /// <param name="nodeId">Item entry.</param>
+    /// <param name="request">Anchor.</param>
+    /// <param name="ifMatch">ETag from the last read.</param>
+    /// <returns>Result.</returns>
+    [HttpPut("{viewId}/Nodes/{nodeId}/Anchor")]
+    public Task<ActionResult<WriteResult>> SetAnchor(Guid id, Guid viewId, Guid nodeId, [FromBody] SetAnchorRequest request, [FromHeader(Name = "If-Match")] string? ifMatch = null)
+        => Edit(id, ifMatch, d => _editor.SetAnchor(d, viewId, nodeId, request, CanSee));
+
+    /// <summary>Removes an item's anchor.</summary>
+    /// <param name="id">Franchise.</param>
+    /// <param name="viewId">View.</param>
+    /// <param name="nodeId">Item entry.</param>
+    /// <param name="ifMatch">ETag from the last read.</param>
+    /// <returns>Result.</returns>
+    [HttpDelete("{viewId}/Nodes/{nodeId}/Anchor")]
+    public Task<ActionResult<WriteResult>> ClearAnchor(Guid id, Guid viewId, Guid nodeId, [FromHeader(Name = "If-Match")] string? ifMatch = null)
+        => Edit(id, ifMatch, d => _editor.ClearAnchor(d, viewId, nodeId));
+
     // API keys have no user and already hold full administrative access.
     private bool CanSee(Guid itemId) => ApiRequest.UserId(User) is not { } user || _library.CanSee(user, itemId);
 
