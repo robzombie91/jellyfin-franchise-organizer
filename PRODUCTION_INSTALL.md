@@ -1,0 +1,91 @@
+# Supervised production installation
+
+**Status (2026-12-01): prepared, NOT installed.** Production is unchanged. Gate: GATE 2 granted by the user for a limited, supervised installation.
+
+## Preparation findings (read-only, without root)
+| Item | Finding |
+|---|---|
+| Server | `jellyfin-server` / `jellyfin-web` 12.4-1.1 / 12.4-1, API reports 12.4.0, healthy. Compatible. |
+| Paths (journal) | data `/var/lib/jellyfin`, config `/etc/jellyfin`, logs `/var/log/jellyfin`; service `jellyfin.service`, user `jellyfin` |
+| Plugin directory | `/var/lib/jellyfin/plugins` |
+| Installed third-party plugins | File Transformation 3.0.3.0, Home Screen Sections 3.0.4.0, Intro Skipper 12.0.8.0, JavaScript Injector 4.1.0.0, Jellyfin Enhanced 12.18.0.0, Meilisearch 1.12.1.7, Merge Versions 12.0.1.0, Plugin Pages 3.0.3.0 |
+| Journal, last 5 days | No error that concerns this plugin; mostly OMDb lookup failures |
+| Backup space | 1.6 TB free on `/` |
+| **Metadata saving** | **Likely enabled.** Media folders are world-writable, and 96 NFO files under `/mnt/disk1/Anime/Pokemon` are owned by `jellyfin` (dated 2026-11-27/28). None in the two Dragon Ball folders. Library settings are unreadable without root. |
+| Collections library | **Unknown** until `preflight` |
+
+### Plugin interaction notes
+- File Transformation is **already installed** on production. This plugin registers nothing with it and installs no web files.
+- JavaScript Injector (which this project does not use) is installed. It is left untouched.
+- The isolated tests ran without any of these third-party plugins. Interaction with them (notably Merge Versions and Meilisearch) is **untested**.
+
+## Artifact
+`~/jellyfin-unified-prod/artifact-70bf4b1/`, built from clean commit `70bf4b1` (the hash is embedded in the DLL).
+```
+b5ffa54f35b582319ec1b3fd034e0b91c176ceaa220cbc7022db9bc110c60b88  Jellyfin.Plugin.FranchiseOrganizer.dll
+ea8df25d8bc7d74fea5f48df00c4f631641d4894ba0e24114599755c32dd2839  meta.json
+```
+This exact file passed 132 unit tests (at build) and all 304 runtime checks of `run_all.sh`.
+
+## Tools (`tools/production/`)
+| Script | Needs | Purpose |
+|---|---|---|
+| `jfu-server.sh` | sudo | `preflight`, `backup`, `install`, `uninstall`, `restore` |
+| `jfu-api.py` | admin API key | `check`, `baseline`, `export`, `create`, `verify`, `cleanup` |
+| `jfu-media.py` | read access | media manifest and comparison |
+| `rehearse.sh` | Docker | end-to-end rehearsal on a disposable instance |
+
+## Backup requirements
+The backup holds the whole data directory (database, users, watch history, plugins, collections; not transcodes) and `/etc/jellyfin`, taken **with Jellyfin stopped**, compared with the source and checksummed. It goes to `/var/backups/jellyfin-unified/<timestamp>/` (root only: it contains password hashes and tokens). The cache is not included. Media is not part of it.
+
+## Procedure
+Run from the repository directory in a normal terminal (sudo prompts for a password). **Stopping Jellyfin interrupts playback.**
+
+1. `sudo tools/production/jfu-server.sh preflight | tee ~/jellyfin-unified-prod/preflight.txt`
+   Review: library savers, Collections library, grouping off, plugin not present.
+2. In the dashboard create an API key (API Keys, "jfu-install"). Save it without echoing it:
+   `(umask 077; read -rs k; printf %s "$k" > ~/jellyfin-unified-prod/api-key)`
+3. `tools/production/jfu-api.py check`
+4. `sudo tools/production/jfu-server.sh backup`
+5. Immediately before installing, with nothing playing:
+   `tools/production/jfu-api.py baseline "/mnt/disk1/Anime/Dragon Ball Z Kai" "/mnt/disk1/Anime/Dragonball Super"`
+   (use the series folder paths as Jellyfin shows them).
+   The media manifest `~/jellyfin-unified-prod/media-before.json` was recorded on 2026-12-01; confirm with
+   `tools/production/jfu-media.py compare ~/jellyfin-unified-prod/media-before.json`.
+6. `sudo tools/production/jfu-server.sh install ~/jellyfin-unified-prod/artifact-70bf4b1`
+7. `tools/production/jfu-api.py check` (plugin Active, franchises 0).
+8. `tools/production/jfu-api.py create` (exports first). It refuses if any metadata saver may be active; see below.
+9. Wait one minute, then `tools/production/jfu-api.py verify` and the `jfu-media.py compare` command above.
+10. Manual check in your normal client, then delete the API key in the dashboard and `~/jellyfin-unified-prod/api-key`.
+
+### If metadata savers are active
+In the rehearsal, with the NFO saver on, writable media and "save watched state in NFO" set, creating, restarting, cleaning up, uninstalling and restoring changed **no** media file. If you accept that evidence, pass `--nfo-savers-reviewed` to `create`. Do not change saver settings.
+
+## Stop conditions
+Stop, and roll back if installed, when: any media or NFO difference; `verify` fails; status is not InSync (for "Library scan required", report it before running any scan); Conflict, Failed or "not the planned" in the log; the server is unhealthy or unstable.
+A watch-state difference caused by someone watching during the procedure is not a plugin fault: retake the baseline.
+
+## Verification
+`verify` runs one reconciliation (must be InSync with no writes) and compares: collection name, marker and exact membership; series, season and episode metadata, artwork tags, media sources and playback info; every user's watch states, resume positions and visible series, movies and episode counts; other collections; item counts (only one added collection); saver settings. `jfu-media.py compare` checks the files.
+
+## Rollback
+1. **Preferred, keeps all later watch history:** `tools/production/jfu-api.py cleanup`, then `sudo tools/production/jfu-server.sh uninstall`. The plugin and its data are moved to `/var/backups/jellyfin-unified/uninstalled-*`. Needs a working API key.
+   If the API is unusable: `sudo tools/production/jfu-server.sh uninstall --keep-collections`, then delete the "Dragon Ball — Unified" collection in Jellyfin.
+2. **Last resort:** `sudo tools/production/jfu-server.sh restore /var/backups/jellyfin-unified/<timestamp>`. This loses every change since the backup. The replaced files are kept in `replaced-*`.
+
+## Rehearsal
+Disposable instance, synthetic video with copied Dragon Ball NFO text, NFO saver on, an existing Collections library, watch states, a pre-existing collection. The server script ran with test paths and `docker stop/start` in place of `systemctl`, as a normal user, so sudo, `chown` to `jellyfin` and the journal step are **not** rehearsed.
+
+First run: install, refusals (no backup, wrong build, active savers, uninstall with collections), both rollbacks and all media comparisons passed. `verify` failed on membership and series counts. Cause: the script listed items without a user, and Jellyfin then shows collections in place of their members (SRC: `Folder.CollapseBoxSetItems`; RUN). The collection was correct. The plugin's own lookups do not use that path (SRC). The scripts now list as a user.
+
+Result of the rerun with the corrected scripts: **see `HANDOFF.md`**.
+
+## Known limitations of the native collection
+- Shows the two series as two cards; there is no flattened season view (Phase 4/6) and no cross-series order.
+- Artwork is whatever Jellyfin generates for a collection.
+- Third-party tools that list items **without a user** (some API-key integrations) will see the collection in place of its two series, as with any collection. Check Seerr and the *arr tools after installing.
+- The collection updates automatically; members added or removed by hand are not kept.
+- A renamed or moved series folder needs approval through the API.
+
+## Installation results
+Not yet installed.

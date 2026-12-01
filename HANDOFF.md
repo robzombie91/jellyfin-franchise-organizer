@@ -1,16 +1,18 @@
 # Handoff
 
-**Updated:** 2026-11-30 by Sonnet 5.5 (N-1).
+**Updated:** 2026-12-01 by Sonnet 5.5 (production preparation).
 
 ## Current state
-- Review remediation is **complete**, including N-1 (D-031). Status per finding: top of `CODE_REVIEW.md`.
-- Tests on the final build: 132 unit; runtime Phase 3 105, Phase 2 65, admin page 10, Phase 1 18, first collection 106; no failures.
-- D-029 and D-031 are approved. Deferred findings: `ROADMAP.md`.
-- Production server and media were not modified. The plugin is not installed there.
+- GATE 2 is granted for a limited, supervised installation. **Nothing is installed; production is unchanged.**
+- Preparation is done as far as possible without root: see `PRODUCTION_INSTALL.md`. sudo needs the user's password; do not work around it (for example through Docker).
+- Release artifact: `~/jellyfin-unified-prod/artifact-70bf4b1/`; 304 runtime checks passed on it. Production media manifest: `~/jellyfin-unified-prod/media-before.json`.
+- `tools/production/` (install, API, media and rehearsal scripts) is **uncommitted**.
+- Rehearsal: first run passed except two checks that failed because of a flaw in the check script (fixed). **Rerun result not yet recorded.**
+- The user asked that further half-hour test runs be postponed.
 
 ## Next steps
-1. Ask the user for GATE 2. Do not install without explicit permission.
-2. If granted, follow the supervised-test checklist in `CODE_REVIEW.md` ("Verdict after remediation"). No production install procedure has been written or rehearsed yet.
+1. Record the rehearsal rerun result (rerun `tools/production/rehearse.sh` if the log is lost; a few minutes).
+2. User runs `preflight` and provides an admin API key. Review metadata savers (likely enabled), then follow `PRODUCTION_INSTALL.md`.
 3. Phase 4 only after approval.
 
 ## Open items
@@ -21,6 +23,7 @@
 - Old stopped container `jf-phase0` and its network still exist.
 
 ## Pitfalls
+- `/Items` without a user (an API key) shows collections in place of their members. Name a user in checks.
 - Never create a collection by plain name (C9). Never look up identity with grouping on (I8).
 - The first-ever collection can lose a concurrent add (C13): wait for the scan, then verify.
 - Do not run `./build.sh` while a runtime suite runs: it replaces the mounted `dist/` folder.
