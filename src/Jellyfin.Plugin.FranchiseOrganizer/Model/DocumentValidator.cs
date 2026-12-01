@@ -6,6 +6,12 @@ public static class DocumentValidator
     /// <summary>Longest accepted franchise or view name.</summary>
     public const int MaxNameLength = 200;
 
+    /// <summary>Most nodes one view may hold.</summary>
+    public const int MaxNodes = 500;
+
+    /// <summary>Most views one franchise may hold.</summary>
+    public const int MaxViews = 20;
+
     /// <summary>Returns the first problem found, or null if the document is valid.</summary>
     /// <param name="doc">Document.</param>
     /// <param name="expectedId">ID the document must carry.</param>
@@ -13,7 +19,7 @@ public static class DocumentValidator
     public static string? Validate(FranchiseDocument doc, Guid expectedId)
     {
         // Deserialization can put null into non-nullable members, so check each one.
-        if (doc.SchemaVersion != FranchiseDocument.CurrentSchemaVersion) { return "unsupported schemaVersion"; }
+        if (doc.SchemaVersion is < FranchiseDocument.OldestSchemaVersion or > FranchiseDocument.CurrentSchemaVersion) { return "unsupported schemaVersion"; }
         if (doc.Id != expectedId || doc.Id == Guid.Empty) { return "id does not match file"; }
         if (doc.Revision < 1) { return "revision must be positive"; }
         if (!ValidName(doc.Name)) { return "invalid name"; }
@@ -26,14 +32,37 @@ public static class DocumentValidator
 
         if (doc.Views.Any(v => v?.Nodes is null || v.SectionOverrides is null || v.Id == Guid.Empty || !ValidName(v.Name) || !Enum.IsDefined(v.Presentation))) { return "invalid view"; }
         if (doc.Views.Select(v => v.Id).Distinct().Count() != doc.Views.Count) { return "duplicate view id"; }
+        if (doc.Views.Count is 0 or > MaxViews) { return "a franchise needs between 1 and 20 views"; }
 
+        var kinds = doc.Sources.ToDictionary(x => x.Id, x => x.Ref.Kind);
         foreach (var view in doc.Views)
         {
-            if (view.Nodes.Any(n => n is null || n.Id == Guid.Empty)) { return "invalid node"; }
-            var nodes = view.Nodes.Select(n => n.Id).ToHashSet();
-            if (nodes.Count != view.Nodes.Count) { return "duplicate node id"; }
-            if (view.Nodes.OfType<SeriesNode>().Any(n => !sources.Contains(n.SourceId))) { return "node refers to unknown source"; }
-            if (view.SectionOverrides.Any(o => o?.Key is null || !nodes.Contains(o.Key.NodeId) || o.Key.SeasonNumber < 0)) { return "override refers to unknown section"; }
+            if (view.Nodes.Any(n => n is null || n.Id == Guid.Empty) || view.Nodes.OfType<GroupNode>().Any(g => g.Children is null || g.Children.Any(c => c is null || c.Id == Guid.Empty))) { return "invalid node"; }
+            var all = view.All().ToList();
+            var nodes = all.Select(n => n.Id).ToHashSet();
+            if (nodes.Count != all.Count) { return "duplicate node id"; }
+            if (all.Count > MaxNodes) { return "too many nodes"; }
+            foreach (var node in all)
+            {
+                if (ViewNodes.SourceOf(node) is { } source)
+                {
+                    if (!kinds.TryGetValue(source, out var kind)) { return "node refers to unknown source"; }
+                    var fits = node switch { ItemNode => kind is MediaKind.Movie or MediaKind.Episode, _ => kind == MediaKind.Series };
+                    if (!fits) { return "node refers to a source of the wrong kind"; }
+                }
+
+                if ((node is GroupNode g && (!ValidName(g.Name) || !Enum.IsDefined(g.Kind)))
+                    || (node is ItemNode i && !Enum.IsDefined(i.Category))
+                    || (node is SeasonNode s && s.SeasonNumber is < 0 or > 999))
+                {
+                    return "invalid node";
+                }
+            }
+
+            var seriesNodes = view.Nodes.OfType<SeriesNode>().Select(n => n.Id).ToHashSet();
+            if (view.SectionOverrides.Any(o => o?.Key is null || !nodes.Contains(o.Key.NodeId) || o.Key.SeasonNumber is < 0 or > 999
+                || (o.Key.SeasonNumber is not null && !seriesNodes.Contains(o.Key.NodeId)))) { return "override refers to unknown section"; }
+            if (view.SectionOverrides.Any(o => o.DisplayName is { } n && !ValidName(n) || o.DisplayNumber is < 0 or > 99999)) { return "invalid override"; }
             if (view.SectionOverrides.Select(o => o.Key).Distinct().Count() != view.SectionOverrides.Count) { return "duplicate section override"; }
             if (view.SectionOverrides.Any(o => o.Position is { } p && !double.IsFinite(p))) { return "invalid position"; }
         }

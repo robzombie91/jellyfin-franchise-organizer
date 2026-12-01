@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using Jellyfin.Plugin.FranchiseOrganizer.Library;
+using Jellyfin.Plugin.FranchiseOrganizer.Views;
 using Jellyfin.Plugin.FranchiseOrganizer.Model;
 using Jellyfin.Plugin.FranchiseOrganizer.Projection;
 using Jellyfin.Plugin.FranchiseOrganizer.Reconciliation;
@@ -170,16 +171,38 @@ internal sealed class FakeUserLibrary : IUserLibrary
     public bool CanSee(Guid userId, Guid itemId) => Visible.Contains(itemId);
 
     public IReadOnlyList<BaseItemDto> Describe(Guid userId, IReadOnlyList<Guid> itemIds)
-        => itemIds.Where(Visible.Contains).Select(i => new BaseItemDto { Id = i }).ToList();
+        => itemIds.Where(Visible.Contains).Select(i => new BaseItemDto { Id = i, Name = Names.GetValueOrDefault(i, "item") }).ToList();
+
+    public Dictionary<Guid, string> Names { get; } = [];
+
+    /// <summary>Seasons Jellyfin would list for a series.</summary>
+    public Dictionary<Guid, List<BaseItemDto>> SeasonsOf { get; } = [];
+
+    /// <summary>Episodes Jellyfin would list for a season.</summary>
+    public Dictionary<Guid, List<BaseItemDto>> EpisodesOf { get; } = [];
 
     public QueryResult<BaseItemDto>? Seasons(Guid userId, Guid seriesId, int startIndex, int limit)
     {
         Queried.Add(seriesId);
-        return new QueryResult<BaseItemDto>([]);
+        return Page(SeasonsOf.GetValueOrDefault(seriesId) ?? [], startIndex, limit);
     }
 
     public QueryResult<BaseItemDto>? Episodes(Guid userId, Guid seriesId, Guid seasonId, int startIndex, int limit)
-        => Seasons(userId, seriesId, startIndex, limit);
+        => Page(EpisodesOf.GetValueOrDefault(seasonId) ?? [], startIndex, limit);
+
+    /// <summary>Gives a series numbered seasons with a few episodes each.</summary>
+    public void AddSeasons(Guid seriesId, params int[] numbers)
+    {
+        Visible.Add(seriesId);
+        SeasonsOf[seriesId] = numbers.Select(n => new BaseItemDto { Id = Guid.NewGuid(), Name = $"Season {n}", IndexNumber = n }).ToList();
+        foreach (var season in SeasonsOf[seriesId])
+        {
+            EpisodesOf[season.Id] = Enumerable.Range(1, 3).Select(e => new BaseItemDto { Id = Guid.NewGuid(), Name = $"S{season.IndexNumber}E{e}", IndexNumber = e }).ToList();
+        }
+    }
+
+    private static QueryResult<BaseItemDto> Page(List<BaseItemDto> all, int startIndex, int limit)
+        => new(startIndex, all.Count, all.Skip(startIndex).Take(limit).ToList());
 }
 
 internal sealed class RecordingLogger<T> : ILogger<T>
@@ -203,11 +226,17 @@ internal sealed class World : IDisposable
         Store = NewStore();
         Resolver = new ReferenceResolver(Library);
         Editor = new FranchiseEditor(Library, Resolver);
+        Views = new ViewEditor(Library);
+        Browser = new ViewBrowser(Store, Resolver, Users);
         Switch = new ProjectionSwitch(Root);
         Probe = new LocationProbe(Library, TimeSpan.FromSeconds(5), NullLogger<LocationProbe>.Instance);
         Projector = NewProjector(Probe);
         Reconciler = NewReconciler();
     }
+
+    public ViewEditor Views { get; }
+
+    public ViewBrowser Browser { get; }
 
     public ProjectionSwitch Switch { get; }
 

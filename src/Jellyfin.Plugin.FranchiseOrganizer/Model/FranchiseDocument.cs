@@ -5,8 +5,11 @@ namespace Jellyfin.Plugin.FranchiseOrganizer.Model;
 /// <summary>One franchise as persisted (schema v1). The plugin stores references, never media metadata.</summary>
 public sealed record FranchiseDocument
 {
-    /// <summary>The schema version this build reads and writes.</summary>
-    public const int CurrentSchemaVersion = 1;
+    /// <summary>The schema version this build writes. Version 1 files (series nodes only) are still read and are rewritten as 2.</summary>
+    public const int CurrentSchemaVersion = 2;
+
+    /// <summary>The oldest schema version this build reads.</summary>
+    public const int OldestSchemaVersion = 1;
 
     /// <summary>Gets the schema version.</summary>
     public required int SchemaVersion { get; init; }
@@ -107,6 +110,9 @@ public sealed record FranchiseView
 /// <summary>A node of a view. Later node types (movies, categories, date windows) are added as derived types.</summary>
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
 [JsonDerivedType(typeof(SeriesNode), "series")]
+[JsonDerivedType(typeof(SeasonNode), "season")]
+[JsonDerivedType(typeof(ItemNode), "item")]
+[JsonDerivedType(typeof(GroupNode), "group")]
 public abstract record ViewNode
 {
     /// <summary>Gets the node ID.</summary>
@@ -120,9 +126,101 @@ public sealed record SeriesNode : ViewNode
     public required Guid SourceId { get; init; }
 }
 
+/// <summary>One season of a series source. It is a section of its own, shown beside other seasons or entries.</summary>
+public sealed record SeasonNode : ViewNode
+{
+    /// <summary>Gets the referenced series source.</summary>
+    public required Guid SourceId { get; init; }
+
+    /// <summary>Gets the season number.</summary>
+    public required int SeasonNumber { get; init; }
+}
+
+/// <summary>What an administrator calls a standalone entry. Jellyfin does not distinguish these.</summary>
+public enum EntryCategory
+{
+    /// <summary>A movie.</summary>
+    Movie,
+
+    /// <summary>A special.</summary>
+    Special,
+
+    /// <summary>An original video animation.</summary>
+    Ova,
+
+    /// <summary>A short.</summary>
+    Short,
+
+    /// <summary>A featurette.</summary>
+    Featurette,
+
+    /// <summary>Anything else.</summary>
+    Other
+}
+
+/// <summary>One playable library item: a movie, or an episode such as a special, placed on its own.</summary>
+public sealed record ItemNode : ViewNode
+{
+    /// <summary>Gets the referenced movie or episode source.</summary>
+    public required Guid SourceId { get; init; }
+
+    /// <summary>Gets the administrator's label.</summary>
+    public EntryCategory Category { get; init; } = EntryCategory.Other;
+}
+
+/// <summary>Kind of group.</summary>
+public enum GroupKind
+{
+    /// <summary>A category such as "OVAs".</summary>
+    Category,
+
+    /// <summary>A story arc.</summary>
+    Arc,
+
+    /// <summary>An era.</summary>
+    Era,
+
+    /// <summary>A virtual season made of items from any series or movies.</summary>
+    VirtualSeason
+}
+
+/// <summary>A named section holding items chosen from anywhere in the library, independent of its hierarchy.</summary>
+public sealed record GroupNode : ViewNode
+{
+    /// <summary>Gets the name.</summary>
+    public required string Name { get; init; }
+
+    /// <summary>Gets the kind.</summary>
+    public required GroupKind Kind { get; init; }
+
+    /// <summary>Gets the items, in order. Groups do not nest.</summary>
+    public required IReadOnlyList<ItemNode> Children { get; init; }
+}
+
+/// <summary>Helpers over a view's node tree.</summary>
+public static class ViewNodes
+{
+    /// <summary>Every node of a view, including the children of groups.</summary>
+    /// <param name="view">View.</param>
+    /// <returns>All nodes.</returns>
+    public static IEnumerable<ViewNode> All(this FranchiseView view)
+        => view.Nodes.SelectMany(n => n is GroupNode g ? new ViewNode[] { g }.Concat(g.Children) : [n]);
+
+    /// <summary>The source a node refers to, if any.</summary>
+    /// <param name="node">Node.</param>
+    /// <returns>Source ID or null.</returns>
+    public static Guid? SourceOf(ViewNode node) => node switch
+    {
+        SeriesNode s => s.SourceId,
+        SeasonNode s => s.SourceId,
+        ItemNode i => i.SourceId,
+        _ => null
+    };
+}
+
 /// <summary>Stable identity of a section of a flat view. Independent of season item IDs.</summary>
 /// <param name="NodeId">Node that produces the section.</param>
-/// <param name="SeasonNumber">Season number, or null for the node itself.</param>
+/// <param name="SeasonNumber">Season number of a series node, or null for the node itself.</param>
 public sealed record SectionKey(Guid NodeId, int? SeasonNumber);
 
 /// <summary>Virtual name, number, position and visibility of one section. Never written to Jellyfin.</summary>
@@ -137,7 +235,10 @@ public sealed record SectionOverride
     /// <summary>Gets the virtual number.</summary>
     public int? DisplayNumber { get; init; }
 
-    /// <summary>Gets the ordering position. Its semantics are defined in Phase 4.</summary>
+    /// <summary>
+    /// Gets the sort position, in the same space as the default: a node's index in the view, plus the
+    /// season number divided by 1000 for the seasons of a series node. Without it, order follows the nodes.
+    /// </summary>
     public double? Position { get; init; }
 
     /// <summary>Gets a value indicating whether the section is hidden.</summary>

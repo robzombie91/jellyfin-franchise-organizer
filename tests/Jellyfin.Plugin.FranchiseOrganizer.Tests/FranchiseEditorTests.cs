@@ -57,17 +57,23 @@ public sealed class FranchiseEditorTests : IDisposable
     }
 
     [Fact]
-    public void HiddenAbsentAndNonSeriesItemsAreRefusedAlike()
+    public void HiddenAndAbsentItemsAreRefusedAlike()
     {
         var hidden = _w.Series("Hidden", "1");
-        var movie = _w.Library.Add("Movie", MediaKind.Movie);
 
         string Message(Guid id, bool visible) => Assert.Throws<FranchiseException>(
             () => _w.Editor.Apply(FranchiseEditor.Empty(), "x", [new SourceInput(null, id)], _ => visible)).Message.Replace(id.ToString("N"), "?");
 
-        var expected = Message(hidden.Id, false);
-        Assert.Equal(expected, Message(Guid.NewGuid(), true));
-        Assert.Equal(expected, Message(movie.Id, true));
+        Assert.Equal(Message(hidden.Id, false), Message(Guid.NewGuid(), true));
+    }
+
+    [Fact]
+    public void MoviesAndEpisodesCanBeSourcesWithTheirOwnNodes()
+    {
+        var movie = _w.Library.Add("Movie", MediaKind.Movie, ids: ("Tmdb", "1"));
+        var edited = _w.Editor.Apply(FranchiseEditor.Empty(), "x", [new SourceInput(null, movie.Id)], _ => true);
+        var node = Assert.IsType<ItemNode>(Assert.Single(edited.Views[0].Nodes));
+        Assert.Equal((EntryCategory.Movie, edited.Sources[0].Id), (node.Category, node.SourceId));
     }
 
     [Fact]

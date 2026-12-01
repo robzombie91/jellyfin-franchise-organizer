@@ -286,7 +286,11 @@ public sealed class CollectionProjector : IDisposable
             var resolution = _resolver.Resolve(source.Ref);
             if (resolution.Item is { } item)
             {
-                desired.Add(item.Id);
+                // Only top-level members: an episode (a special or OVA) is listed by the franchise view, not the collection.
+                if (source.Ref.Kind != MediaKind.Episode)
+                {
+                    desired.Add(item.Id);
+                }
             }
             else
             {

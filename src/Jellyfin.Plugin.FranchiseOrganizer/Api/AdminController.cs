@@ -20,6 +20,7 @@ public class AdminController : ControllerBase
 {
     private readonly FranchiseStore _store;
     private readonly ReferenceResolver _resolver;
+    private readonly AdminDescriber _describer;
     private readonly FranchiseEditor _editor;
     private readonly CollectionProjector _projector;
     private readonly IUserLibrary _library;
@@ -30,8 +31,10 @@ public class AdminController : ControllerBase
     /// <param name="editor">Editor.</param>
     /// <param name="projector">Projector.</param>
     /// <param name="library">User-scoped library.</param>
-    public AdminController(FranchiseStore store, ReferenceResolver resolver, FranchiseEditor editor, CollectionProjector projector, IUserLibrary library)
+    /// <param name="describer">Describer.</param>
+    public AdminController(FranchiseStore store, ReferenceResolver resolver, FranchiseEditor editor, CollectionProjector projector, IUserLibrary library, AdminDescriber describer)
     {
+        _describer = describer;
         _store = store;
         _resolver = resolver;
         _editor = editor;
@@ -123,21 +126,7 @@ public class AdminController : ControllerBase
 
     private AdminFranchise Describe(StoredFranchise stored)
     {
-        var document = stored.Document;
-        var sources = document.Sources.Select(s =>
-        {
-            var resolution = _resolver.Resolve(s.Ref);
-            var hidden = resolution.Item is { } found && !CanSee(found.Id);
-            var candidates = resolution.Candidates.Where(c => CanSee(c.Id))
-                .Select(c => new CandidateInfo(c.Id, c.Name, c.Path, c.ProviderIds))
-                .ToList();
-
-            // A stored title or path may describe a candidate the caller cannot see.
-            hidden |= resolution.Candidates.Count > candidates.Count;
-            return new AdminSource(s.Id, resolution.Status, hidden ? null : resolution.Item?.Id, hidden ? null : s.Ref, candidates);
-        }).ToList();
-
         Response.Headers.ETag = stored.ETag;
-        return new AdminFranchise(document.Id, document.Name, document.Revision, stored.ETag, document.CollectionId, sources, document.Views);
+        return _describer.Describe(stored, CanSee);
     }
 }

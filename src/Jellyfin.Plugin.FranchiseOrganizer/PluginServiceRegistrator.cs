@@ -1,3 +1,4 @@
+using Jellyfin.Plugin.FranchiseOrganizer.Api;
 using Jellyfin.Plugin.FranchiseOrganizer.Jellyfin;
 using Jellyfin.Plugin.FranchiseOrganizer.Library;
 using Jellyfin.Plugin.FranchiseOrganizer.Projection;
@@ -51,6 +52,9 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
             provider.GetRequiredService<ILogger<LocationProbe>>()));
         serviceCollection.AddSingleton<ReferenceResolver>();
         serviceCollection.AddSingleton<FranchiseEditor>();
+        serviceCollection.AddSingleton<ViewEditor>();
+        serviceCollection.AddSingleton<Views.ViewBrowser>();
+        serviceCollection.AddSingleton<AdminDescriber>();
         serviceCollection.AddSingleton<CollectionProjector>();
     }
 }

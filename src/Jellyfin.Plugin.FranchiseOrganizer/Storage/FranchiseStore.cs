@@ -266,11 +266,14 @@ public sealed class FranchiseStore
 
     private StoredFranchise Write(FranchiseDocument document)
     {
+        document = document with { SchemaVersion = FranchiseDocument.CurrentSchemaVersion };
         if (DocumentValidator.Validate(document, document.Id) is { } problem)
         {
             throw new FranchiseException(FranchiseError.Invalid, problem);
         }
 
+        // Always the current schema, so a version 1 file is migrated by its first edit. Its backups stay version 1.
+        document = document with { SchemaVersion = FranchiseDocument.CurrentSchemaVersion };
         var bytes = JsonSerializer.SerializeToUtf8Bytes(document, Json);
         WriteAtomic(MainPath(document.Id), bytes);
         try

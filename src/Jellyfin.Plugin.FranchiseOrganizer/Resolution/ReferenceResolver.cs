@@ -49,12 +49,6 @@ public sealed class ReferenceResolver
     /// <returns>Resolution.</returns>
     public ResolveResult Resolve(MediaRef reference)
     {
-        // Episode identity needs series IDs and numbering, which schema v1 does not capture yet.
-        if (reference.Kind == MediaKind.Episode)
-        {
-            return Missing;
-        }
-
         // The cached ID is a hint: both the identity and the location must be verified (D-010, D-028).
         if (_library.GetById(reference.LastItemId) is { } cached && Verifies(reference, cached) && IsAtStoredPath(reference, cached))
         {

@@ -117,7 +117,7 @@ public sealed class RecoveryTests : IDisposable
         var stored = await Create("A", "a");
         var backup = new BackupService(_w.Store);
         var export = await backup.ExportAsync();
-        var newer = File.ReadAllText(_w.MainFile(stored.Document.Id)).Replace("\"schemaVersion\": 1", "\"schemaVersion\": 2");
+        var newer = File.ReadAllText(_w.MainFile(stored.Document.Id)).Replace("\"schemaVersion\": 2", "\"schemaVersion\": 3");
         File.WriteAllText(_w.MainFile(stored.Document.Id), newer);
 
         var result = await backup.ImportAsync(export);

@@ -70,9 +70,9 @@ public sealed class FranchiseEditor
             if (input?.ItemId is { } itemId)
             {
                 // Same message for "absent" and "hidden", so the response reveals nothing.
-                if (_library.GetById(itemId) is not { Kind: MediaKind.Series } item || !canSee(itemId))
+                if (_library.GetById(itemId) is not { } item || !canSee(itemId))
                 {
-                    throw Invalid($"Item {itemId:N} is not an accessible series.");
+                    throw Invalid($"Item {itemId:N} is not an accessible series, movie or episode.");
                 }
 
                 sources.Add(new FranchiseSource { Id = kept?.Id ?? Guid.NewGuid(), Ref = item.ToRef() });
@@ -98,12 +98,10 @@ public sealed class FranchiseEditor
         var added = sources.Where(s => !existing.ContainsKey(s.Id)).ToList();
         var views = current.Views.Select(view =>
         {
-            var nodes = view.Nodes
-                .Where(n => n is not SeriesNode series || ids.Contains(series.SourceId))
-                .Concat(added.Select(s => new SeriesNode { Id = Guid.NewGuid(), SourceId = s.Id }))
+            var nodes = ViewEditor.WithoutSources(view.Nodes, ids)
+                .Concat(added.Select(s => ViewEditor.NodeFor(s)))
                 .ToList();
-            var nodeIds = nodes.Select(n => n.Id).ToHashSet();
-            return view with { Nodes = nodes, SectionOverrides = view.SectionOverrides.Where(o => nodeIds.Contains(o.Key.NodeId)).ToList() };
+            return ViewEditor.Pruned(view with { Nodes = nodes });
         }).ToList();
 
         return current with { Name = name!, Sources = sources, Views = views };
