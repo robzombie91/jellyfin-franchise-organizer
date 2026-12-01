@@ -11,7 +11,8 @@ namespace Jellyfin.Plugin.FranchiseOrganizer.Api;
 /// <param name="Items">Page.</param>
 /// <param name="TotalRecordCount">Total.</param>
 /// <param name="StartIndex">Offset.</param>
-public record Page<T>(IReadOnlyList<T> Items, int TotalRecordCount, int StartIndex);
+/// <param name="Revision">What the pages of a browse are built from (document and library index). Send it back as <c>ifRevision</c> with the next page; a change answers 412 (D-034).</param>
+public record Page<T>(IReadOnlyList<T> Items, int TotalRecordCount, int StartIndex, string? Revision = null);
 
 /// <summary>A franchise as seen by a user.</summary>
 /// <param name="Id">ID.</param>

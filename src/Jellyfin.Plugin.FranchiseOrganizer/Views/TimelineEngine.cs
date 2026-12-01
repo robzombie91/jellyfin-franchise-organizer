@@ -44,7 +44,17 @@ public enum DateSource
 /// <param name="Season">Season number; null for an unnumbered season.</param>
 /// <param name="Episode">Episode number.</param>
 /// <param name="Date">Premiere date.</param>
-public sealed record EpisodeKey(Guid Id, Guid SeasonId, int? Season, int? Episode, DateTime? Date);
+/// <param name="EpisodeEnd">Last episode number of a multi-episode file (S01E05E06 has Episode 5 and EpisodeEnd 6); null for a single episode.</param>
+public sealed record EpisodeKey(Guid Id, Guid SeasonId, int? Season, int? Episode, DateTime? Date, int? EpisodeEnd = null)
+{
+    /// <summary>The last episode number the file covers.</summary>
+    public int? Last => Episode is { } first ? Math.Max(first, EpisodeEnd ?? first) : null;
+
+    /// <summary>Whether the file covers an episode number.</summary>
+    /// <param name="number">Episode number.</param>
+    /// <returns>True if it lies within the file's range.</returns>
+    public bool Covers(int number) => Episode is { } first && number >= first && number <= Last;
+}
 
 /// <summary>A season as the engine sees it.</summary>
 /// <param name="Id">Item ID.</param>
@@ -87,12 +97,146 @@ public interface ITimelineSource
 }
 
 /// <summary>
-/// Orders the entries of a view (D-033). The result is a strict total order that depends only on the document and
-/// the library data: every comparison ends with the item ID, and positions are compared as decimals.
+/// What every presentation of a view must agree on, for one user: which sections are hidden, which item nodes are
+/// duplicates, and which node hosts an anchored item. The timeline, the flat and grouped sections and the section
+/// item lists all use one instance, so they cannot disagree (D-034).
+/// </summary>
+public sealed class ViewContext
+{
+    private readonly HashSet<SectionKey> _hidden;
+    private readonly Dictionary<Guid, (IReadOnlyList<EpisodeKey> Episodes, Dictionary<Guid, int> Keys)> _series = new();
+    private readonly Dictionary<Guid, HashSet<int>> _seasonKeys = new();
+    private readonly Dictionary<Guid, (int Index, ViewNode Node)?> _hosts = new();
+    private HashSet<Guid>? _duplicates;
+
+    /// <summary>Initializes a new instance of the <see cref="ViewContext"/> class.</summary>
+    /// <param name="view">View.</param>
+    /// <param name="source">Library access as the requesting user.</param>
+    public ViewContext(FranchiseView view, ITimelineSource source)
+    {
+        View = view;
+        Source = source;
+        _hidden = view.SectionOverrides.Where(o => o.Hidden).Select(o => o.Key).ToHashSet();
+    }
+
+    /// <summary>Gets the view.</summary>
+    public FranchiseView View { get; }
+
+    /// <summary>Gets the library access.</summary>
+    public ITimelineSource Source { get; }
+
+    /// <summary>
+    /// Whether a section is hidden. Hiding a series node with no season (the whole series) hides every season of it.
+    /// </summary>
+    /// <param name="node">Node.</param>
+    /// <param name="season">Season key of a series node's section; null for the node itself.</param>
+    /// <returns>True if hidden.</returns>
+    public bool IsHidden(Guid node, int? season) => _hidden.Contains(new SectionKey(node, season)) || _hidden.Contains(new SectionKey(node, null));
+
+    /// <summary>Episodes and season keys of a series, cached for the request.</summary>
+    /// <param name="item">Series item.</param>
+    /// <returns>Episodes and the season key of each season item.</returns>
+    public (IReadOnlyList<EpisodeKey> Episodes, Dictionary<Guid, int> Keys) Series(Guid item)
+    {
+        if (!_series.TryGetValue(item, out var found))
+        {
+            found = (Source.Episodes(item), TimelineEngine.SeasonKeys(Source.Seasons(item)));
+            _series[item] = found;
+        }
+
+        return found;
+    }
+
+    /// <summary>The season key of an episode: its season item's key, else its own season number, else -1.</summary>
+    /// <param name="item">Series item.</param>
+    /// <param name="episode">Episode.</param>
+    /// <returns>Season key.</returns>
+    public int SeasonKeyOf(Guid item, EpisodeKey episode) => Series(item).Keys.TryGetValue(episode.SeasonId, out var key) ? key : episode.Season ?? -1;
+
+    /// <summary>Whether the user's library has a season with this key under the series.</summary>
+    /// <param name="item">Series item.</param>
+    /// <param name="season">Season key.</param>
+    /// <returns>True if the season exists.</returns>
+    public bool SeasonExists(Guid item, int season)
+    {
+        if (!_seasonKeys.TryGetValue(item, out var keys))
+        {
+            keys = TimelineEngine.SeasonKeys(Source.Seasons(item)).Values.ToHashSet();
+            _seasonKeys[item] = keys;
+        }
+
+        return keys.Contains(season);
+    }
+
+    /// <summary>
+    /// Whether an item node repeats an item shown by an earlier item node (by resolved item, not source). The first one
+    /// in view order stays; later ones are left out of sections and of the timeline.
+    /// </summary>
+    /// <param name="node">Item node.</param>
+    /// <returns>True for a repeat.</returns>
+    public bool IsDuplicate(ItemNode node)
+    {
+        if (_duplicates is null)
+        {
+            _duplicates = [];
+            var seen = new HashSet<Guid>();
+            var shown = View.Nodes.Where(n => !IsHidden(n.Id, null))
+                .SelectMany(n => n is GroupNode g ? g.Children.Where(c => !IsHidden(c.Id, null)) : n is ItemNode i ? [i] : Array.Empty<ItemNode>());
+            foreach (var item in shown)
+            {
+                if (Source.VisibleItem(item.SourceId) is { } id && !seen.Add(id)) { _duplicates.Add(item.Id); }
+            }
+        }
+
+        return _duplicates.Contains(node.Id);
+    }
+
+    /// <summary>
+    /// The node whose section an anchored item joins for this user: the first node, in view order, that shows the
+    /// anchor's series and season, is visible to the user, whose season exists, and that is not hidden. Null if there is
+    /// none, in which case the item keeps its own place.
+    /// </summary>
+    /// <param name="node">Item node.</param>
+    /// <returns>Index and node, or null.</returns>
+    public (int Index, ViewNode Node)? Host(ItemNode node)
+    {
+        if (node.Anchor is not { } anchor) { return null; }
+        if (_hosts.TryGetValue(node.Id, out var known)) { return known; }
+
+        (int, ViewNode)? host = null;
+        if (Source.VisibleItem(anchor.SourceId) is { } anchorItem && SeasonExists(anchorItem, anchor.Season))
+        {
+            for (var i = 0; i < View.Nodes.Count && host is null; i++)
+            {
+                switch (View.Nodes[i])
+                {
+                    case SeriesNode s when Source.VisibleItem(s.SourceId) == anchorItem && !IsHidden(s.Id, anchor.Season):
+                    case SeasonNode t when t.SeasonNumber == anchor.Season && Source.VisibleItem(t.SourceId) == anchorItem && !IsHidden(t.Id, null):
+                        host = (i, View.Nodes[i]);
+                        break;
+                }
+            }
+        }
+
+        _hosts[node.Id] = host;
+        return host;
+    }
+
+    /// <summary>Whether an item node sits among the episodes of a section for this user.</summary>
+    /// <param name="node">Item node.</param>
+    /// <returns>True if it has a host.</returns>
+    public bool IsHosted(ItemNode node) => Host(node) is not null;
+}
+
+/// <summary>
+/// Orders the entries of a view (D-033, D-034). The result is a strict total order that depends only on the document
+/// and the library data: every comparison ends with the item ID. Seasons are compared as numbers, never folded into a
+/// decimal, so any season number (a year, for instance) orders correctly.
 /// </summary>
 public sealed class TimelineEngine
 {
-    private const decimal UnnumberedBase = 0.9995m;
+    private const long UnnumberedBase = 1L << 20;
+    private const long NodeSpan = 10_000_000;
 
     /// <summary>
     /// Season keys: a numbered season is its number; unnumbered seasons are -1, -2, ... in Jellyfin's order.
@@ -111,19 +255,25 @@ public sealed class TimelineEngine
         return keys;
     }
 
-    /// <summary>The order offset of a season key: numbered seasons by number, unnumbered ones after them.</summary>
+    /// <summary>The place of a season key in the order of seasons: numbered seasons by number, then unnumbered ones in Jellyfin's order.</summary>
     /// <param name="key">Season key.</param>
-    /// <returns>Offset below 1.</returns>
-    public static decimal Offset(int key) => key >= 0 ? key / 1000m : UnnumberedBase + (-key / 1_000_000m);
+    /// <returns>An order that compares as an integer.</returns>
+    public static long SeasonOrder(int key) => key >= 0 ? key : UnnumberedBase + -(long)key;
 
     /// <summary>Builds the ordered, de-duplicated entries of a view.</summary>
     /// <param name="view">View.</param>
     /// <param name="order">Order.</param>
     /// <param name="source">Library access.</param>
     /// <returns>Entries.</returns>
-    public IReadOnlyList<TimelineEntry> Build(FranchiseView view, TimelineOrder order, ITimelineSource source)
+    public IReadOnlyList<TimelineEntry> Build(FranchiseView view, TimelineOrder order, ITimelineSource source) => Build(new ViewContext(view, source), order);
+
+    /// <summary>Builds the ordered, de-duplicated entries of a view.</summary>
+    /// <param name="context">View context.</param>
+    /// <param name="order">Order.</param>
+    /// <returns>Entries.</returns>
+    public IReadOnlyList<TimelineEntry> Build(ViewContext context, TimelineOrder order)
     {
-        var drafts = Collect(view, source);
+        var drafts = Collect(context);
         if (order == TimelineOrder.Chronological)
         {
             FillDates(drafts);
@@ -143,58 +293,66 @@ public sealed class TimelineEngine
     private static int Manual(Draft a, Draft b)
     {
         var c = a.Rank.CompareTo(b.Rank);
-        c = c != 0 ? c : a.NodeIndex.CompareTo(b.NodeIndex);
-        c = c != 0 ? c : Offset(a.SeasonKey ?? 0).CompareTo(Offset(b.SeasonKey ?? 0));
-        c = c != 0 ? c : a.Sub.CompareTo(b.Sub);
-        c = c != 0 ? c : a.OwnIndex.CompareTo(b.OwnIndex);
-        return c != 0 ? c : a.ItemId.CompareTo(b.ItemId);
+        return c != 0 ? c : Structure(a, b);
     }
 
     private static int Chronological(Draft a, Draft b)
     {
         var c = (a.Date is null).CompareTo(b.Date is null);
         c = c != 0 || a.Date is null ? c : a.Date.Value.CompareTo(b.Date!.Value);
-        c = c != 0 ? c : a.NodeIndex.CompareTo(b.NodeIndex);
-        c = c != 0 ? c : Offset(a.SeasonKey ?? 0).CompareTo(Offset(b.SeasonKey ?? 0));
+        return c != 0 ? c : Structure(a, b);
+    }
+
+    // Node, season, place among the episodes, then Jellyfin's own order within the node, then the ID.
+    private static int Structure(Draft a, Draft b)
+    {
+        var c = a.NodeIndex.CompareTo(b.NodeIndex);
+        c = c != 0 ? c : SeasonOrder(a.SeasonKey ?? 0).CompareTo(SeasonOrder(b.SeasonKey ?? 0));
         c = c != 0 ? c : a.Sub.CompareTo(b.Sub);
         c = c != 0 ? c : a.OwnIndex.CompareTo(b.OwnIndex);
         return c != 0 ? c : a.ItemId.CompareTo(b.ItemId);
     }
 
-    private static List<Draft> Collect(FranchiseView view, ITimelineSource src)
+    /// <summary>
+    /// The override that applies to an episode file. A file covering several numbers is addressed by any of them; the
+    /// override on its first number wins, otherwise the one on the lowest number it covers. One override applies whole.
+    /// </summary>
+    /// <param name="overrides">Overrides by key.</param>
+    /// <param name="node">Node.</param>
+    /// <param name="season">Season key.</param>
+    /// <param name="episode">The file.</param>
+    /// <returns>The override, if any.</returns>
+    public static EntryOverride? OverrideOf(IReadOnlyDictionary<EntryKey, EntryOverride> overrides, Guid node, int season, EpisodeKey episode)
     {
-        var drafts = new List<Draft>();
-        var sectionHidden = view.SectionOverrides.Where(o => o.Hidden).Select(o => o.Key).ToHashSet();
-        var positions = view.SectionOverrides.Where(o => o.Position is not null).ToDictionary(o => o.Key, o => (decimal)o.Position!.Value);
-        var entries = view.EntryOverrides.ToDictionary(o => o.Key);
-        var episodesOf = new Dictionary<Guid, (IReadOnlyList<EpisodeKey> Episodes, Dictionary<Guid, int> Keys)>();
-
-        (IReadOnlyList<EpisodeKey> Episodes, Dictionary<Guid, int> Keys) Series(Guid item)
+        if (episode.Episode is not { } first) { return null; }
+        var last = Math.Min(episode.Last ?? first, first + 1000);
+        for (var n = first; n <= last; n++)
         {
-            if (!episodesOf.TryGetValue(item, out var found))
-            {
-                found = (src.Episodes(item), SeasonKeys(src.Seasons(item)));
-                episodesOf[item] = found;
-            }
-
-            return found;
+            if (overrides.TryGetValue(new EntryKey(node, season, n), out var found)) { return found; }
         }
 
-        int KeyOf(EpisodeKey e, Dictionary<Guid, int> keys) => keys.TryGetValue(e.SeasonId, out var k) ? k : e.Season ?? -1;
+        return null;
+    }
+
+    private static List<Draft> Collect(ViewContext ctx)
+    {
+        var view = ctx.View;
+        var src = ctx.Source;
+        var drafts = new List<Draft>();
+        var positions = view.SectionOverrides.Where(o => o.Position is not null).ToDictionary(o => o.Key, o => (decimal)o.Position!.Value);
+        var entries = view.EntryOverrides.ToDictionary(o => o.Key);
 
         decimal Rank(Guid node, int? season, decimal fallback)
             => positions.TryGetValue(new SectionKey(node, season), out var p) ? p : fallback;
 
-        bool Hidden(Guid node, int? season) => sectionHidden.Contains(new SectionKey(node, season)) || sectionHidden.Contains(new SectionKey(node, null));
-
-        Draft Episode(EpisodeKey e, Guid node, int index, int key, decimal rank)
+        Draft? Episode(EpisodeKey e, Guid node, Guid series, int index, int ordinal, int key, decimal rank)
         {
-            entries.TryGetValue(new EntryKey(node, key, e.Episode), out var over);
-            return over?.Hidden == true ? null! : new Draft
+            var over = OverrideOf(entries, node, key, e);
+            return over?.Hidden == true ? null : new Draft
             {
                 ItemId = e.Id, NodeId = node, SectionNodeId = node, NodeIndex = index, SeasonKey = key, Episode = e.Episode, Kind = EntryKind.Episode, Rank = rank,
-                Sub = (e.Episode ?? 99999) * 2m, OwnIndex = index, Date = over?.Date ?? e.Date, Source = over?.Date is not null ? DateSource.Override : e.Date is not null ? DateSource.Jellyfin : DateSource.None,
-                Stream = node
+                Sub = (e.Episode ?? 99999) * 2m, OwnIndex = (index * NodeSpan) + ordinal, Date = over?.Date ?? e.Date, Source = over?.Date is not null ? DateSource.Override : e.Date is not null ? DateSource.Jellyfin : DateSource.None,
+                Stream = series
             };
         }
 
@@ -203,30 +361,31 @@ public sealed class TimelineEngine
             switch (view.Nodes[i])
             {
                 case SeriesNode series when src.VisibleItem(series.SourceId) is { } item:
-                    var (episodes, keys) = Series(item);
-                    foreach (var e in episodes)
+                    var episodes = ctx.Series(item).Episodes;
+                    for (var n = 0; n < episodes.Count; n++)
                     {
-                        var key = KeyOf(e, keys);
-                        if (Hidden(series.Id, key)) { continue; }
-                        if (Episode(e, series.Id, i, key, Rank(series.Id, key, i + Offset(key))) is { } d) { drafts.Add(d); }
+                        var key = ctx.SeasonKeyOf(item, episodes[n]);
+                        if (ctx.IsHidden(series.Id, key)) { continue; }
+                        if (Episode(episodes[n], series.Id, item, i, n, key, Rank(series.Id, key, i)) is { } d) { drafts.Add(d); }
                     }
 
                     break;
-                case SeasonNode season when src.VisibleItem(season.SourceId) is { } item && !Hidden(season.Id, null):
-                    var (seasonEpisodes, seasonKeys) = Series(item);
-                    foreach (var e in seasonEpisodes.Where(e => KeyOf(e, seasonKeys) == season.SeasonNumber))
+                case SeasonNode season when src.VisibleItem(season.SourceId) is { } item && !ctx.IsHidden(season.Id, null):
+                    var seasonEpisodes = ctx.Series(item).Episodes;
+                    for (var n = 0; n < seasonEpisodes.Count; n++)
                     {
-                        if (Episode(e, season.Id, i, season.SeasonNumber, Rank(season.Id, null, i)) is { } d) { drafts.Add(d); }
+                        if (ctx.SeasonKeyOf(item, seasonEpisodes[n]) != season.SeasonNumber) { continue; }
+                        if (Episode(seasonEpisodes[n], season.Id, item, i, n, season.SeasonNumber, Rank(season.Id, null, i)) is { } d) { drafts.Add(d); }
                     }
 
                     break;
-                case ItemNode itemNode when !Hidden(itemNode.Id, null):
+                case ItemNode itemNode when !ctx.IsHidden(itemNode.Id, null):
                     AddItem(itemNode, i, null, 0);
                     break;
-                case GroupNode group when !Hidden(group.Id, null):
+                case GroupNode group when !ctx.IsHidden(group.Id, null):
                     for (var c = 0; c < group.Children.Count; c++)
                     {
-                        if (!Hidden(group.Children[c].Id, null)) { AddItem(group.Children[c], i, group, c); }
+                        if (!ctx.IsHidden(group.Children[c].Id, null)) { AddItem(group.Children[c], i, group, c); }
                     }
 
                     break;
@@ -235,31 +394,34 @@ public sealed class TimelineEngine
 
         void AddItem(ItemNode node, int index, GroupNode? group, int child)
         {
-            if (src.VisibleItem(node.SourceId) is not { } id) { return; }
+            if (src.VisibleItem(node.SourceId) is not { } id || ctx.IsDuplicate(node)) { return; }
             entries.TryGetValue(new EntryKey(node.Id, null, null), out var over);
             if (over?.Hidden == true) { return; }
 
             var draft = new Draft
             {
-                ItemId = id, NodeId = node.Id, SectionNodeId = group?.Id ?? node.Id, NodeIndex = index, Kind = EntryKind.Item, OwnIndex = index * 10_000 + child, Sub = child,
+                ItemId = id, NodeId = node.Id, SectionNodeId = group?.Id ?? node.Id, NodeIndex = index, Kind = EntryKind.Item, OwnIndex = (index * NodeSpan) + child, Sub = child,
                 Rank = Rank(group?.Id ?? node.Id, null, index), Date = over?.Date ?? src.DateOf(id), Stream = node.Id
             };
             draft.Source = over?.Date is not null ? DateSource.Override : draft.Date is not null ? DateSource.Jellyfin : DateSource.None;
 
-            // Anchored: join the stream of the first node that shows that series, at the anchor's place.
-            if (node.Anchor is { } anchor && group is null)
+            // Anchored: join the stream of the host the user can see, at the anchor's place. Without one it keeps its own place.
+            if (group is null && node.Anchor is { } anchor && ctx.Host(node) is { } host)
             {
-                var host = Host(view, node, anchor);
-                if (host is null) { drafts.Add(draft); return; }
-                var (hostIndex, hostNode) = host.Value;
-                if (Hidden(hostNode.Id, hostNode is SeriesNode ? anchor.Season : null)) { return; }
+                var (hostIndex, hostNode) = host;
+                var hostItem = src.VisibleItem(ViewNodes.SourceOf(hostNode)!.Value)!.Value;
+                var seriesNode = hostNode is SeriesNode;
                 draft.SectionNodeId = hostNode.Id;
                 draft.NodeIndex = hostIndex;
                 draft.SeasonKey = anchor.Season;
-                draft.Stream = hostNode.Id;
-                draft.Rank = Rank(hostNode.Id, hostNode is SeriesNode ? anchor.Season : null, hostNode is SeriesNode ? hostIndex + Offset(anchor.Season) : hostIndex);
+                draft.Stream = hostItem;
+                draft.Rank = Rank(hostNode.Id, seriesNode ? anchor.Season : null, hostIndex);
                 draft.Episode = anchor.Episode;
-                draft.Sub = (anchor.Episode * 2m) + (anchor.Placement == AnchorPlacement.After ? 1m : -1m);
+
+                // A multi-episode file is one playable item: "before N" goes before the file that covers N, "after N" after it.
+                var file = ctx.Series(hostItem).Episodes.Where(e => ctx.SeasonKeyOf(hostItem, e) == anchor.Season && e.Covers(anchor.Episode)).OrderBy(e => e.Episode).FirstOrDefault();
+                var at = file?.Episode ?? anchor.Episode;
+                draft.Sub = (at * 2m) + (anchor.Placement == AnchorPlacement.After ? 1m : -1m);
             }
 
             drafts.Add(draft);
@@ -268,33 +430,13 @@ public sealed class TimelineEngine
         return drafts;
     }
 
-    /// <summary>The node whose section an anchored item joins, if the view shows that series.</summary>
-    /// <param name="view">View.</param>
-    /// <param name="node">Item node.</param>
-    /// <param name="anchor">Anchor.</param>
-    /// <returns>Index and node, or null.</returns>
-    public static (int Index, ViewNode Node)? Host(FranchiseView view, ItemNode node, EpisodeAnchor anchor)
-    {
-        for (var i = 0; i < view.Nodes.Count; i++)
-        {
-            if (view.Nodes[i] is SeriesNode s && s.SourceId == anchor.SourceId) { return (i, s); }
-        }
-
-        for (var i = 0; i < view.Nodes.Count; i++)
-        {
-            if (view.Nodes[i] is SeasonNode s && s.SourceId == anchor.SourceId && s.SeasonNumber == anchor.Season) { return (i, s); }
-        }
-
-        _ = node;
-        return null;
-    }
-
-    // Undated episodes take the date of the entry before them in the same series (the first dated one, if they lead).
+    // Undated episodes take the date of the entry before them in the same series, across every node that shows it
+    // (the first dated one, if they lead).
     private static void FillDates(List<Draft> drafts)
     {
         foreach (var stream in drafts.Where(d => d.Kind == EntryKind.Episode || d.SectionNodeId != d.NodeId).GroupBy(d => d.Stream))
         {
-            var ordered = stream.OrderBy(d => Offset(d.SeasonKey ?? 0)).ThenBy(d => d.Sub).ThenBy(d => d.OwnIndex).ThenBy(d => d.ItemId).ToList();
+            var ordered = stream.OrderBy(d => SeasonOrder(d.SeasonKey ?? 0)).ThenBy(d => d.Sub).ThenBy(d => d.NodeIndex).ThenBy(d => d.OwnIndex).ThenBy(d => d.ItemId).ToList();
             DateTime? last = null;
             foreach (var d in ordered)
             {
@@ -336,7 +478,7 @@ public sealed class TimelineEngine
 
         public decimal Sub { get; set; }
 
-        public int OwnIndex { get; init; }
+        public long OwnIndex { get; init; }
 
         public DateTime? Date { get; set; }
 

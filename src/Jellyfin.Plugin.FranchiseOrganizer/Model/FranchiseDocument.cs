@@ -5,7 +5,7 @@ namespace Jellyfin.Plugin.FranchiseOrganizer.Model;
 /// <summary>One franchise as persisted (schema v1). The plugin stores references, never media metadata.</summary>
 public sealed record FranchiseDocument
 {
-    /// <summary>The schema version this build writes. Older files are still read and are rewritten as 3 by their first edit.</summary>
+    /// <summary>The newest schema version this build reads and can write. A file is written with the lowest version its content needs (<see cref="RequiredSchema"/>).</summary>
     public const int CurrentSchemaVersion = 3;
 
     /// <summary>The oldest schema version this build reads.</summary>
@@ -13,6 +13,23 @@ public sealed record FranchiseDocument
 
     /// <summary>Gets the schema version.</summary>
     public required int SchemaVersion { get; init; }
+
+    /// <summary>
+    /// The lowest schema version that can hold this content: 1 for series sources with series nodes only, 2 once a view uses
+    /// season, item or group nodes or episode sources, 3 once it uses anchors, entry overrides or a chronological default.
+    /// </summary>
+    /// <param name="doc">Document.</param>
+    /// <returns>1, 2 or 3.</returns>
+    public static int RequiredSchema(FranchiseDocument doc)
+    {
+        var views = doc.Views ?? [];
+        if (views.Any(v => v.Ordering != ViewOrdering.Manual || v.EntryOverrides.Count > 0 || v.All().OfType<ItemNode>().Any(i => i.Anchor is not null)))
+        {
+            return 3;
+        }
+
+        return views.Any(v => v.All().Any(n => n is not SeriesNode)) || (doc.Sources ?? []).Any(s => s.Ref.Kind == MediaKind.Episode) ? 2 : 1;
+    }
 
     /// <summary>Gets the franchise ID, which is also the file name.</summary>
     public required Guid Id { get; init; }

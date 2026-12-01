@@ -36,9 +36,10 @@ public class ViewsController : ControllerBase
     /// <param name="presentation">grouped or flat; the view's default if omitted.</param>
     /// <param name="startIndex">Offset.</param>
     /// <param name="limit">Page size.</param>
+    /// <param name="ifRevision">The <c>revision</c> of the first page; if the franchise or library changed since, the answer is 412 and the client starts again.</param>
     /// <returns>Page of sections.</returns>
     [HttpGet("{viewId}/Sections")]
-    public async Task<ActionResult<Page<SectionDto>>> Sections(Guid id, Guid viewId, [FromQuery] string? presentation = null, [FromQuery] int startIndex = 0, [FromQuery] int limit = 50)
+    public async Task<ActionResult<Page<SectionDto>>> Sections(Guid id, Guid viewId, [FromQuery] string? presentation = null, [FromQuery] int startIndex = 0, [FromQuery] int limit = 50, [FromQuery] string? ifRevision = null)
     {
         ApiRequest.CheckPaging(startIndex, limit);
         if (ApiRequest.UserId(User) is not { } user) { return Forbid(); }
@@ -49,7 +50,7 @@ public class ViewsController : ControllerBase
             var p when p.Equals("grouped", StringComparison.OrdinalIgnoreCase) => false,
             _ => throw new Services.FranchiseException(Services.FranchiseError.Invalid, "presentation must be grouped or flat.")
         };
-        return await _browser.SectionsAsync(user, id, viewId, flat, startIndex, limit).ConfigureAwait(false);
+        return await _browser.SectionsAsync(user, id, viewId, flat, startIndex, limit, ifRevision).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -61,12 +62,13 @@ public class ViewsController : ControllerBase
     /// <param name="order">manual or chronological; the view's default if omitted.</param>
     /// <param name="startIndex">Offset.</param>
     /// <param name="limit">Page size.</param>
+    /// <param name="ifRevision">The <c>revision</c> of the first page; if the franchise or library changed since, the answer is 412 and the client starts again.</param>
     /// <returns>Page of entries.</returns>
     [HttpGet("{viewId}/Timeline")]
-    public async Task<ActionResult<Page<TimelineEntryDto>>> Timeline(Guid id, Guid viewId, [FromQuery] string? order = null, [FromQuery] int startIndex = 0, [FromQuery] int limit = 50)
+    public async Task<ActionResult<Page<TimelineEntryDto>>> Timeline(Guid id, Guid viewId, [FromQuery] string? order = null, [FromQuery] int startIndex = 0, [FromQuery] int limit = 50, [FromQuery] string? ifRevision = null)
     {
         ApiRequest.CheckPaging(startIndex, limit);
-        return ApiRequest.UserId(User) is not { } user ? Forbid() : await _browser.TimelineAsync(user, id, viewId, Order(order), startIndex, limit).ConfigureAwait(false);
+        return ApiRequest.UserId(User) is not { } user ? Forbid() : await _browser.TimelineAsync(user, id, viewId, Order(order), startIndex, limit, ifRevision).ConfigureAwait(false);
     }
 
     /// <summary>The first entry the user has not played, in timeline order, with its place in the timeline.</summary>

@@ -90,15 +90,15 @@ public sealed class ViewTests : IDisposable
         var f = await Franchise();
         var view = f.Document.Views[0];
         var (kaiNode, superNode) = (view.Nodes[0].Id, view.Nodes[1].Id);
-        f = await Edit(f, d => _w.Views.SetOverride(d, view.Id, new SetOverrideRequest(superNode, 1, "Resurrection of F", 8, 0.0025, null)));
+        f = await Edit(f, d => _w.Views.SetOverride(d, view.Id, new SetOverrideRequest(superNode, 1, "Resurrection of F", 8, 0.5, null)));
         f = await Edit(f, d => _w.Views.SetOverride(d, view.Id, new SetOverrideRequest(kaiNode, 7, null, null, null, true)));
 
         var sections = await Sections(f, flat: true);
 
         Assert.Equal(11, sections.Count);
-        var moved = sections[2];
+        var moved = sections[6]; // After Kai's remaining six seasons (all at rank 0), before Super's other seasons (rank 1).
         Assert.Equal((superNode, 1, "Resurrection of F", "Season 1", 8), (moved.NodeId, moved.SeasonNumber, moved.Name, moved.NativeName, moved.Number));
-        Assert.Equal(new[] { "Season 1", "Season 2", "Resurrection of F", "Season 3" }, Names(sections.Take(4)));
+        Assert.Equal(new[] { "Season 5", "Season 6", "Resurrection of F", "Season 2" }, Names(sections.Skip(4).Take(4)));
         Assert.DoesNotContain(sections, s => s.NodeId == kaiNode && s.SeasonNumber == 7);
         Assert.Equal("Season 1", _w.Users.SeasonsOf[_super.Id][0].Name); // Jellyfin's data is not touched.
     }
@@ -274,30 +274,33 @@ public sealed class ViewTests : IDisposable
         Assert.Equal([typeof(SeriesNode), typeof(SeriesNode), typeof(SeasonNode), typeof(ItemNode), typeof(GroupNode)], loaded.Document.Views[0].Nodes.Select(n => n.GetType()).ToArray());
         Assert.Equal(EntryCategory.Featurette, ((ItemNode)loaded.Document.Views[0].Nodes[3]).Category);
         Assert.Equal(f.Document.Views[0].SectionOverrides, loaded.Document.Views[0].SectionOverrides);
-        Assert.Equal(FranchiseDocument.CurrentSchemaVersion, loaded.Document.SchemaVersion);
+        Assert.Equal(2, loaded.Document.SchemaVersion); // Season, item and group nodes need 2; nothing here needs 3.
     }
 
     /// <summary>The migration: a version 1 file keeps loading, and its first edit writes version 2.</summary>
     [Fact]
-    public async Task VersionOneFilesLoadUnchangedAndMigrateOnTheFirstEdit()
+    public async Task VersionOneFilesLoadUnchangedAndStayVersionOneUntilAnEditNeedsMore()
     {
         var f = await Franchise();
         var file = _w.MainFile(f.Document.Id);
-        var v1 = File.ReadAllText(file).Replace("\"schemaVersion\": 3", "\"schemaVersion\": 1");
-        File.WriteAllText(file, v1);
+        Assert.Equal(1, f.Document.SchemaVersion); // Series only: the lowest schema.
+        Assert.DoesNotContain("\"ordering\"", File.ReadAllText(file)); // Builds that predate schema 3 reject unknown members.
+        Assert.DoesNotContain("\"entryOverrides\"", File.ReadAllText(file));
+        var v1 = File.ReadAllText(file);
         Directory.Delete(Path.Combine(_w.Root, "backups"), true);
 
         var loaded = (await _w.NewStore().GetAsync(f.Document.Id))!;
         Assert.Equal(1, loaded.Document.SchemaVersion);
         Assert.Equal(v1, File.ReadAllText(file)); // Reading changes nothing.
-        Assert.Equal(2, (await _w.Projector.SyncAsync(f.Document.Id) is { } ? (await _w.Store.GetAsync(f.Document.Id))!.Document.Sources.Count : 0));
         Assert.Equal(ProjectionStatus.InSync, (await _w.Reconciler.RunAsync()).Franchises[0].Status);
 
-        var edited = await _w.Store.UpdateAsync(f.Document.Id, (await _w.Store.GetAsync(f.Document.Id))!.ETag, d => d with { Name = "Dragon Ball 2" });
+        var renamed = await _w.Store.UpdateAsync(f.Document.Id, (await _w.Store.GetAsync(f.Document.Id))!.ETag, d => d with { Name = "Dragon Ball 2" });
+        Assert.Equal(1, renamed.Document.SchemaVersion);
 
-        Assert.Equal(3, edited.Document.SchemaVersion);
-        Assert.Contains("\"schemaVersion\": 3", File.ReadAllText(file));
-        Assert.True(File.ReadAllText(Directory.GetFiles(Path.Combine(_w.Root, "backups", f.Document.Id.ToString("N")))[0]).Contains("\"schemaVersion\": 3", StringComparison.Ordinal));
+        var movie = Movie();
+        var edited = await Edit(renamed, d => _w.Views.AddNode(d, d.Views[0].Id, new AddNodeRequest("item", movie.Id, null, null, null, null, null, null), _ => true));
+        Assert.Equal(2, edited.Document.SchemaVersion);
+        Assert.Contains("\"schemaVersion\": 2", File.ReadAllText(file));
     }
 
     [Fact]

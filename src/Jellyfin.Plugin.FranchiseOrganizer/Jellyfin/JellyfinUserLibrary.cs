@@ -1,3 +1,4 @@
+using Jellyfin.Data;
 using Jellyfin.Data.Enums;
 using Jellyfin.Database.Implementations.Enums;
 using Jellyfin.Plugin.FranchiseOrganizer.Library;
@@ -38,10 +39,34 @@ public sealed class JellyfinUserLibrary : IUserLibrary
         libraryManager.ItemAdded += Changed;
         libraryManager.ItemRemoved += Changed;
         libraryManager.ItemUpdated += Changed;
+
+        // An account change (policy, allowed folders, parental rating) may hide episodes the cache still holds.
+        userManager.OnUserUpdated += (_, _) => Interlocked.Increment(ref _libraryVersion);
     }
 
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<(Guid User, Guid Series), (long Version, DateTime At, IReadOnlyList<EpisodeKey> Episodes)> _indexes = new();
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<(Guid User, Guid Series), (string Version, DateTime At, IReadOnlyList<EpisodeKey> Episodes)> _indexes = new();
     private long _libraryVersion;
+
+    /// <inheritdoc />
+    public string IndexRevision(Guid userId) => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{Interlocked.Read(ref _libraryVersion)}.{(User(userId) is { } user ? AccessOf(user) : "x")}");
+
+    // What decides which episodes a user may see. Events can be missed (a policy change need not raise one), so the cache
+    // also checks this fingerprint of the account's access settings on every use.
+    private static string AccessOf(User user)
+    {
+        static string List<T>(IEnumerable<T> values) => string.Join(',', values.Select(v => v?.ToString()).OrderBy(v => v, StringComparer.Ordinal));
+        var text = string.Join(
+            '|',
+            user.HasPermission(PermissionKind.IsDisabled),
+            user.HasPermission(PermissionKind.EnableAllFolders),
+            user.MaxParentalRatingScore,
+            user.MaxParentalRatingSubScore,
+            List(user.GetPreferenceValues<Guid>(PreferenceKind.EnabledFolders)),
+            List(user.GetPreferenceValues<string>(PreferenceKind.BlockedTags)),
+            List(user.GetPreferenceValues<string>(PreferenceKind.AllowedTags)),
+            List(user.GetPreferenceValues<UnratedItem>(PreferenceKind.BlockUnratedItems)));
+        return Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)).AsSpan(0, 6));
+    }
 
     private static DtoOptions Options => new() { Fields = [ItemFields.Overview, ItemFields.PrimaryImageAspectRatio, ItemFields.ProviderIds] };
 
@@ -79,7 +104,7 @@ public sealed class JellyfinUserLibrary : IUserLibrary
             return [];
         }
 
-        var version = Interlocked.Read(ref _libraryVersion);
+        var version = IndexRevision(userId);
         if (_indexes.TryGetValue((userId, seriesId), out var cached) && cached.Version == version && DateTime.UtcNow - cached.At < TimeSpan.FromMinutes(10))
         {
             return cached.Episodes;
@@ -90,7 +115,7 @@ public sealed class JellyfinUserLibrary : IUserLibrary
         query.EnableTotalRecordCount = false;
         query.DtoOptions = new DtoOptions(false) { EnableImages = false, EnableUserData = false };
         IReadOnlyList<EpisodeKey> index = _libraryManager.GetItemList(query).OfType<Episode>()
-            .Select(e => new EpisodeKey(e.Id, e.SeasonId, e.ParentIndexNumber, e.IndexNumber, e.PremiereDate))
+            .Select(e => new EpisodeKey(e.Id, e.SeasonId, e.ParentIndexNumber, e.IndexNumber, e.PremiereDate, e.IndexNumberEnd))
             .ToList();
         if (_indexes.Count > 256) { _indexes.Clear(); }
         _indexes[(userId, seriesId)] = (version, DateTime.UtcNow, index);

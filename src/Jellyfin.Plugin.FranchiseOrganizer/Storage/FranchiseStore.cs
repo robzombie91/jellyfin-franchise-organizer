@@ -266,15 +266,15 @@ public sealed class FranchiseStore
 
     private StoredFranchise Write(FranchiseDocument document)
     {
-        document = document with { SchemaVersion = FranchiseDocument.CurrentSchemaVersion };
+        // The lowest schema the content needs (D-034): reconciliation and restoration never migrate a file, so an older
+        // build can still read what it could read before. Only an edit that uses a newer feature raises the version.
+        document = document with { SchemaVersion = FranchiseDocument.RequiredSchema(document) };
         if (DocumentValidator.Validate(document, document.Id) is { } problem)
         {
             throw new FranchiseException(FranchiseError.Invalid, problem);
         }
 
-        // Always the current schema, so a version 1 file is migrated by its first edit. Its backups stay version 1.
-        document = document with { SchemaVersion = FranchiseDocument.CurrentSchemaVersion };
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(document, Json);
+        var bytes = Serialize(document);
         WriteAtomic(MainPath(document.Id), bytes);
         try
         {
@@ -292,6 +292,24 @@ public sealed class FranchiseStore
         }
 
         return new StoredFranchise(document, ETagOf(document.Revision, bytes));
+    }
+
+    // Builds that predate schema 3 reject unknown members, so a file below 3 must not carry its newer (default) members.
+    private static byte[] Serialize(FranchiseDocument document)
+    {
+        if (document.SchemaVersion >= 3)
+        {
+            return JsonSerializer.SerializeToUtf8Bytes(document, Json);
+        }
+
+        var root = JsonSerializer.SerializeToNode(document, Json)!.AsObject();
+        foreach (var view in root["views"]!.AsArray())
+        {
+            view!.AsObject().Remove("ordering");
+            view.AsObject().Remove("entryOverrides");
+        }
+
+        return System.Text.Encoding.UTF8.GetBytes(root.ToJsonString(Json));
     }
 
     private StoredFranchise? Load(Guid id)

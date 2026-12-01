@@ -141,14 +141,15 @@ public sealed class OrganizingPhase5Tests : IDisposable
         Assert.Equal(3, season2.TotalRecordCount); // untouched seasons keep the direct Jellyfin listing
     }
 
-    /// <summary>Schema 2 files (no ordering, anchors or entry overrides) keep loading and migrate on their first edit.</summary>
+    /// <summary>Schema 2 files (no ordering, anchors or entry overrides) keep loading; only content that needs schema 3 raises the version.</summary>
     [Fact]
-    public async Task VersionTwoFilesLoadAndMigrateToThree()
+    public async Task VersionTwoFilesLoadAndOnlyAFeatureThatNeedsThreeMigratesThem()
     {
         var f = await _w.Create("F", _kai);
+        f = await Edit(f, d => _w.Views.AddNode(d, d.Views[0].Id, new AddNodeRequest("season", _kai.Id, 1, null, null, null, null, null), _ => true));
         var file = _w.MainFile(f.Document.Id);
+        Assert.Equal(2, f.Document.SchemaVersion);
         var json = JsonNode.Parse(File.ReadAllText(file))!;
-        json["schemaVersion"] = 2;
         foreach (var view in json["views"]!.AsArray())
         {
             view!.AsObject().Remove("ordering");
@@ -161,8 +162,12 @@ public sealed class OrganizingPhase5Tests : IDisposable
         var loaded = (await _w.NewStore().GetAsync(f.Document.Id))!;
         Assert.Equal((2, ViewOrdering.Manual, 0), (loaded.Document.SchemaVersion, loaded.Document.Views[0].Ordering, loaded.Document.Views[0].EntryOverrides.Count));
         Assert.Equal(6, (await _w.Browser.TimelineAsync(User, f.Document.Id, loaded.Document.Views[0].Id, null, 0, 50)).TotalRecordCount);
-        var edited = await _w.Store.UpdateAsync(f.Document.Id, loaded.ETag, d => _w.Views.UpdateView(d, d.Views[0].Id, new UpdateViewRequest("Renamed", null)));
-        Assert.Equal(3, edited.Document.SchemaVersion);
+        var renamed = await _w.Store.UpdateAsync(f.Document.Id, loaded.ETag, d => _w.Views.UpdateView(d, d.Views[0].Id, new UpdateViewRequest("Renamed", null)));
+        Assert.Equal(2, renamed.Document.SchemaVersion);
+        Assert.DoesNotContain("\"ordering\"", File.ReadAllText(file));
+
+        var chronological = await Edit(renamed, d => _w.Views.UpdateView(d, d.Views[0].Id, new UpdateViewRequest(null, null, ViewOrdering.Chronological)));
+        Assert.Equal(3, chronological.Document.SchemaVersion);
         Assert.Contains("\"ordering\"", File.ReadAllText(file));
     }
 

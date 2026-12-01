@@ -41,6 +41,25 @@ internal sealed class Lib : ITimelineSource
         return (item, Source(item), ids);
     }
 
+    /// <summary>Makes an episode a multi-episode file covering up to <paramref name="end"/>.</summary>
+    public void Widen(Guid item, Guid episode, int end)
+    {
+        var list = _episodes[item];
+        var at = list.FindIndex(e => e.Id == episode);
+        list[at] = list[at] with { EpisodeEnd = end };
+    }
+
+    /// <summary>Removes an episode (the one a multi-episode file absorbed).</summary>
+    public void Remove(Guid item, Guid episode) => _episodes[item].RemoveAll(e => e.Id == episode);
+
+    /// <summary>Adds an episode at the end of the index, as Jellyfin's sort would return it.</summary>
+    public Guid Append(Guid item, int? season, int episode)
+    {
+        var id = Guid.NewGuid();
+        _episodes[item].Add(new EpisodeKey(id, _seasons[item].First(s => s.Number == season).Id, season, episode, null));
+        return id;
+    }
+
     public Guid Item(DateTime? date)
     {
         var id = Guid.NewGuid();
@@ -249,7 +268,7 @@ public sealed class TimelineTests
     }
 
     [Fact]
-    public void HiddenSectionsHideTheirAnchoredItemsAndItemsWithoutAHostStandAlone()
+    public void ItemsWithoutAnEligibleHostStandAlone()
     {
         var lib = new Lib();
         var a = lib.Series(Seasons((1, 2), (2, 2)), Weekly);
@@ -259,7 +278,8 @@ public sealed class TimelineTests
         var item = Single(lib.Source(movie), new EpisodeAnchor(a.Source, 2, 1, AnchorPlacement.After));
         var hidden = View(series, item) with { SectionOverrides = [new SectionOverride { Key = new SectionKey(series.Id, 2), Hidden = true }] };
 
-        Assert.DoesNotContain(movie, Ids(Engine.Build(hidden, TimelineOrder.Manual, lib)));
+        // The only node that shows season 2 hides it: no eligible host, so the item keeps its own place (P5-M-3).
+        Assert.Equal([a.Ids[(1, 1)], a.Ids[(1, 2)], movie], Ids(Engine.Build(hidden, TimelineOrder.Manual, lib)));
 
         // The anchor's series is not shown in this view: the item keeps its own position.
         var standalone = View(Node(other.Source), item);
@@ -277,8 +297,8 @@ public sealed class TimelineTests
 
         FranchiseView With(params SectionOverride[] overrides) => View(kaiNode, superNode) with { SectionOverrides = overrides };
 
-        // Super S1 at exactly Kai S3's default rank (0 + 3/1000): a tie, so the earlier node (Kai) comes first.
-        var tie = Engine.Build(With(new SectionOverride { Key = new SectionKey(superNode.Id, 1), Position = 0.003 }), TimelineOrder.Manual, lib);
+        // Seasons of a node share its index as their rank, so Super S1 at 0 ties with every Kai season: the earlier node (Kai) comes first.
+        var tie = Engine.Build(With(new SectionOverride { Key = new SectionKey(superNode.Id, 1), Position = 0.0 }), TimelineOrder.Manual, lib);
         Assert.Equal([kai.Ids[(1, 1)], kai.Ids[(2, 1)], kai.Ids[(3, 1)], super.Ids[(1, 1)], super.Ids[(2, 1)]], Ids(tie));
 
         // 0.1 + 0.2 is not 0.3 in floating point; as decimals the position is exactly 0.3 and ties with 0.3.
@@ -289,9 +309,9 @@ public sealed class TimelineTests
 
         // Overrides that sit at the very same position order by season.
         var same = Engine.Build(With(
-            new SectionOverride { Key = new SectionKey(superNode.Id, 2), Position = 0.0015 },
-            new SectionOverride { Key = new SectionKey(superNode.Id, 1), Position = 0.0015 }), TimelineOrder.Manual, lib);
-        Assert.Equal([kai.Ids[(1, 1)], super.Ids[(1, 1)], super.Ids[(2, 1)], kai.Ids[(2, 1)], kai.Ids[(3, 1)]], Ids(same));
+            new SectionOverride { Key = new SectionKey(superNode.Id, 2), Position = -0.5 },
+            new SectionOverride { Key = new SectionKey(superNode.Id, 1), Position = -0.5 }), TimelineOrder.Manual, lib);
+        Assert.Equal([super.Ids[(1, 1)], super.Ids[(2, 1)], kai.Ids[(1, 1)], kai.Ids[(2, 1)], kai.Ids[(3, 1)]], Ids(same));
     }
 
     [Fact]
@@ -306,7 +326,7 @@ public sealed class TimelineTests
         Assert.Equal([a.Ids[(0, 1)], a.Ids[(1, 1)], a.Ids[(null, 1)], a.Ids[(null, 2)]], Ids(entries));
         Assert.Equal([0, 1, -1, -1], entries.Select(e => e.SeasonKey!.Value).ToArray());
         Assert.Equal(-1, TimelineEngine.SeasonKeys([new SeasonInfo(Guid.NewGuid(), null), new SeasonInfo(Guid.NewGuid(), 3)]).Values.First());
-        Assert.True(TimelineEngine.Offset(999) < TimelineEngine.Offset(-1) && TimelineEngine.Offset(-1) < TimelineEngine.Offset(-2) && TimelineEngine.Offset(-2) < 1);
+        Assert.True(TimelineEngine.SeasonOrder(9999) < TimelineEngine.SeasonOrder(-1) && TimelineEngine.SeasonOrder(-1) < TimelineEngine.SeasonOrder(-2));
     }
 
     [Fact]

@@ -13,6 +13,14 @@ public interface IUserLibrary
     /// <returns>True if visible. False for unknown users or items.</returns>
     bool CanSee(Guid userId, Guid itemId);
 
+    /// <summary>
+    /// A token for the state of the user's library index: it changes when episodes, seasons or series change and when the
+    /// user's access changes. Pages built before and after a change cannot be mixed (D-034).
+    /// </summary>
+    /// <param name="userId">User.</param>
+    /// <returns>An opaque string.</returns>
+    string IndexRevision(Guid userId);
+
     /// <summary>Native item DTOs, including user data, for the visible items only.</summary>
     /// <param name="userId">User.</param>
     /// <param name="itemIds">Items.</param>

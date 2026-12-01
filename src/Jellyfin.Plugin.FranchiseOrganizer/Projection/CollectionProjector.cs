@@ -281,13 +281,18 @@ public sealed class CollectionProjector : IDisposable
     private async Task<ProjectionResult> SyncLockedAsync(FranchiseDocument document, Run run)
     {
         var desired = new List<Guid>();
+
+        // A series that is only the target of an anchor is not part of the franchise: an item sits among its episodes,
+        // but the series itself is not a member of the collection (D-034). It is still resolved and reported if missing.
+        var listed = document.Views.SelectMany(v => v.All()).Select(ViewNodes.SourceOf).OfType<Guid>().ToHashSet();
+        var anchorOnly = document.Views.SelectMany(v => v.All()).Select(ViewNodes.AnchorSourceOf).OfType<Guid>().Where(id => !listed.Contains(id)).ToHashSet();
         foreach (var source in document.Sources)
         {
             var resolution = _resolver.Resolve(source.Ref);
             if (resolution.Item is { } item)
             {
                 // Only top-level members: an episode (a special or OVA) is listed by the franchise view, not the collection.
-                if (source.Ref.Kind != MediaKind.Episode)
+                if (source.Ref.Kind != MediaKind.Episode && !anchorOnly.Contains(source.Id))
                 {
                     desired.Add(item.Id);
                 }

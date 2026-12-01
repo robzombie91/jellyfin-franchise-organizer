@@ -170,6 +170,11 @@ internal sealed class FakeUserLibrary : IUserLibrary
 
     public bool CanSee(Guid userId, Guid itemId) => Visible.Contains(itemId);
 
+    /// <summary>Changes the revision, as an item or account change would.</summary>
+    public int LibraryChanges { get; set; }
+
+    public string IndexRevision(Guid userId) => $"t{LibraryChanges}";
+
     public IReadOnlyList<BaseItemDto> Describe(Guid userId, IReadOnlyList<Guid> itemIds)
         => itemIds.Where(Visible.Contains).Select(i => new BaseItemDto
         {
@@ -238,7 +243,7 @@ internal sealed class World : IDisposable
         Store = NewStore();
         Resolver = new ReferenceResolver(Library);
         Editor = new FranchiseEditor(Library, Resolver);
-        Views = new ViewEditor(Library);
+        Views = new ViewEditor(Library, Resolver);
         Browser = new ViewBrowser(Store, Resolver, Users);
         Switch = new ProjectionSwitch(Root);
         Probe = new LocationProbe(Library, TimeSpan.FromSeconds(5), NullLogger<LocationProbe>.Instance);

@@ -1,5 +1,6 @@
 using Jellyfin.Plugin.FranchiseOrganizer.Library;
 using Jellyfin.Plugin.FranchiseOrganizer.Model;
+using Jellyfin.Plugin.FranchiseOrganizer.Resolution;
 
 namespace Jellyfin.Plugin.FranchiseOrganizer.Services;
 
@@ -68,12 +69,22 @@ public record UpdateViewRequest(string? Name, Presentation? Presentation, ViewOr
 public sealed class ViewEditor
 {
     private readonly ILibraryGateway _library;
+    private readonly ReferenceResolver? _resolver;
 
     /// <summary>Initializes a new instance of the <see cref="ViewEditor"/> class.</summary>
     /// <param name="library">Library lookups.</param>
-    public ViewEditor(ILibraryGateway library)
+    /// <param name="resolver">Resolves sources to items, so that two sources for one item count as one. Without it, sources compare by ID.</param>
+    public ViewEditor(ILibraryGateway library, ReferenceResolver? resolver = null)
     {
         _library = library;
+        _resolver = resolver;
+    }
+
+    private const string UnnumberedSeason = "Unnumbered seasons (negative keys) are identified by their position, which changes when seasons are added or renamed, so they cannot be referenced by season entries, anchors or overrides. Existing references keep working but cannot be changed.";
+
+    private static void RequireNumbered(int? season)
+    {
+        if (season is < 0) { throw Invalid(UnnumberedSeason); }
     }
 
     /// <summary>The node that lists a source, as when a source is added to a franchise.</summary>
@@ -202,6 +213,7 @@ public sealed class ViewEditor
             case "season":
                 (doc, var seasonSource) = EnsureSource(doc, request.ItemId, MediaKind.Series, canSee);
                 if (request.SeasonNumber is not { } number) { throw Invalid("A season number is required."); }
+                RequireNumbered(number);
                 if (request.ParentGroupId is not null) { throw Invalid("Only items can be placed in a group."); }
                 node = new SeasonNode { Id = Guid.NewGuid(), SourceId = seasonSource, SeasonNumber = number };
                 break;
@@ -210,10 +222,17 @@ public sealed class ViewEditor
                 var kind = doc.Sources.First(s => s.Id == itemSource).Ref.Kind;
                 if (kind == MediaKind.Series) { throw Invalid("A series is added with type \"series\" or \"season\"."); }
                 EpisodeAnchor? anchor = null;
-                if (request.AnchorSeriesItemId is not null || request.AnchorEpisode is not null)
+                if (request.AnchorSeriesItemId is not null || request.AnchorSeason is not null || request.AnchorEpisode is not null || request.AnchorPlacement is not null)
                 {
+                    // A partial anchor is refused, never ignored: the item would silently sit at its own place instead.
+                    if (request.AnchorSeriesItemId is null || request.AnchorSeason is null || request.AnchorEpisode is null)
+                    {
+                        throw Invalid("An anchor needs a series (anchorSeriesItemId), a season (anchorSeason) and an episode (anchorEpisode); the placement is optional.");
+                    }
+
+                    RequireNumbered(request.AnchorSeason);
                     (doc, var anchorSource) = EnsureSource(doc, request.AnchorSeriesItemId, MediaKind.Series, canSee);
-                    anchor = new EpisodeAnchor(anchorSource, request.AnchorSeason ?? throw Invalid("An anchor needs a season."), request.AnchorEpisode ?? throw Invalid("An anchor needs an episode."), request.AnchorPlacement ?? AnchorPlacement.After);
+                    anchor = new EpisodeAnchor(anchorSource, request.AnchorSeason.Value, request.AnchorEpisode.Value, request.AnchorPlacement ?? AnchorPlacement.After);
                 }
 
                 node = new ItemNode { Id = Guid.NewGuid(), SourceId = itemSource, Category = request.Category ?? (kind == MediaKind.Movie ? EntryCategory.Movie : EntryCategory.Other), Anchor = anchor };
@@ -223,7 +242,7 @@ public sealed class ViewEditor
         }
 
         view = Find(doc, viewId);
-        if (view.All().Any(n => n.GetType() == node.GetType() && Same(n, node))) { throw Invalid("This entry is already in the view."); }
+        if (view.All().Any(n => n.GetType() == node.GetType() && Same(doc, n, node))) { throw Invalid("This entry is already in the view."); }
         return Replace(doc, Insert(view, node, request.ParentGroupId, request.Index));
     }
 
@@ -267,6 +286,7 @@ public sealed class ViewEditor
         var name = string.IsNullOrWhiteSpace(request.DisplayName) ? null : request.DisplayName.Trim();
         if (name is not null || request.DisplayNumber is not null || request.Position is not null || request.Hidden == true)
         {
+            RequireNumbered(request.SeasonNumber);
             rest.Add(new SectionOverride { Key = key, DisplayName = name, DisplayNumber = request.DisplayNumber, Position = request.Position, Hidden = request.Hidden == true });
         }
 
@@ -284,6 +304,7 @@ public sealed class ViewEditor
     {
         var view = Find(doc, viewId);
         var item = FindItem(view, nodeId);
+        RequireNumbered(request.Season);
         (doc, var source) = EnsureSource(doc, request.SeriesItemId, MediaKind.Series, canSee);
         return WithItem(doc, viewId, item with { Anchor = new EpisodeAnchor(source, request.Season, request.Episode, request.Placement ?? AnchorPlacement.After) });
     }
@@ -308,6 +329,7 @@ public sealed class ViewEditor
         var rest = view.EntryOverrides.Where(o => o.Key != key).ToList();
         if (request.Date is not null || request.Hidden == true)
         {
+            RequireNumbered(request.Season);
             rest.Add(new EntryOverride { Key = key, Date = request.Date, Hidden = request.Hidden == true });
         }
 
@@ -330,13 +352,24 @@ public sealed class ViewEditor
     private static FranchiseDocument Replace(FranchiseDocument doc, FranchiseView view)
         => doc with { Views = doc.Views.Select(v => v.Id == view.Id ? view : v).ToList() };
 
-    private static bool Same(ViewNode a, ViewNode b) => (a, b) switch
+    // Two entries are the same when they show the same item (resolved identity), not merely the same source record.
+    private bool Same(FranchiseDocument doc, ViewNode a, ViewNode b) => (a, b) switch
     {
-        (SeriesNode x, SeriesNode y) => x.SourceId == y.SourceId,
-        (SeasonNode x, SeasonNode y) => x.SourceId == y.SourceId && x.SeasonNumber == y.SeasonNumber,
-        (ItemNode x, ItemNode y) => x.SourceId == y.SourceId,
+        (SeriesNode x, SeriesNode y) => SameItem(doc, x.SourceId, y.SourceId),
+        (SeasonNode x, SeasonNode y) => x.SeasonNumber == y.SeasonNumber && SameItem(doc, x.SourceId, y.SourceId),
+        (ItemNode x, ItemNode y) => SameItem(doc, x.SourceId, y.SourceId),
         _ => false
     };
+
+    private bool SameItem(FranchiseDocument doc, Guid first, Guid second)
+    {
+        if (first == second) { return true; }
+        var a = doc.Sources.FirstOrDefault(s => s.Id == first);
+        var b = doc.Sources.FirstOrDefault(s => s.Id == second);
+        return a is not null && b is not null && ItemOf(a) is { } item && item == ItemOf(b);
+    }
+
+    private Guid? ItemOf(FranchiseSource source) => _resolver?.Resolve(source.Ref).Item?.Id;
 
     private static FranchiseView Insert(FranchiseView view, ViewNode node, Guid? parentGroupId, int? index)
     {
@@ -371,7 +404,8 @@ public sealed class ViewEditor
             throw Invalid($"Item {id:N} is not an accessible {(kind?.ToString() ?? "series, movie or episode").ToLowerInvariant()}.");
         }
 
-        if (doc.Sources.FirstOrDefault(s => s.Ref.LastItemId == id && s.Ref.Kind == item.Kind) is { } existing)
+        // By resolved identity first: a source whose stored ID went stale after a rename still counts as this item.
+        if (doc.Sources.FirstOrDefault(s => s.Ref.Kind == item.Kind && (ItemOf(s) == id || (s.Ref.LastItemId == id && ItemOf(s) is null))) is { } existing)
         {
             return (doc, existing.Id);
         }
