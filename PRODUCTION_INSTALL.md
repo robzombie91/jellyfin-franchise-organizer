@@ -78,7 +78,7 @@ Disposable instance, synthetic video with copied Dragon Ball NFO text, NFO saver
 
 First run: install, refusals (no backup, wrong build, active savers, uninstall with collections), both rollbacks and all media comparisons passed. `verify` failed on membership and series counts. Cause: the script listed items without a user, and Jellyfin then shows collections in place of their members (SRC: `Folder.CollapseBoxSetItems`; RUN). The collection was correct. The plugin's own lookups do not use that path (SRC). The scripts now list as a user.
 
-The rerun with the corrected scripts was stopped before finishing. **A complete passing rehearsal is required before installing.**
+**Rerun with the corrected scripts, 2026-12-01: 44 checks passed, 0 failed.** That covers: the NFO saver positive control; refusals (no backup, untested build, active savers, uninstall with a collection present); creation, with exact membership, ownership marker and plugin-specific folder; unchanged metadata, playback info, watch states, resume positions and each user's visible series, movies and episode counts; unchanged item counts apart from one collection; a restart; no change to any media or NFO file (978 entries compared three times); rollback 1 (cleanup, uninstall) and rollback 2 (restore from backup) each returning to the pre-install state.
 
 ## Known limitations of the native collection
 - Shows the two series as two cards; there is no flattened season view (Phase 4/6) and no cross-series order.
@@ -88,4 +88,4 @@ The rerun with the corrected scripts was stopped before finishing. **A complete 
 - A renamed or moved series folder needs approval through the API.
 
 ## Installation results
-Not yet installed.
+Not yet installed. Next: the user runs `preflight` and supplies an admin API key (see Procedure steps 1 and 2).

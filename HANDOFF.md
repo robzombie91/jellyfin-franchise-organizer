@@ -7,13 +7,12 @@
 - Preparation is done as far as possible without root: see `PRODUCTION_INSTALL.md`. sudo needs the user's password; do not work around it (for example through Docker).
 - Release artifact: `~/jellyfin-unified-prod/artifact-70bf4b1/`; 304 runtime checks passed on it. Production media manifest: `~/jellyfin-unified-prod/media-before.json`.
 - `tools/production/` (install, API, media and rehearsal scripts) is **uncommitted**.
-- Rehearsal: first run passed except two checks that failed because of a flaw in the check script (fixed). **The corrected rerun was stopped at the user's request during its backup step, so the corrected `verify` has not passed end to end.**
+- Rehearsal: **passed, 44 of 44**, after fixing a flaw in my check script (see `PRODUCTION_INSTALL.md`).
 - The user asked that further half-hour test runs be postponed.
 
 ## Next steps
-1. Rerun `tools/production/rehearse.sh` (a few minutes) and record the result in `PRODUCTION_INSTALL.md`. Do not install before it passes.
-2. User runs `preflight` and provides an admin API key. Review metadata savers (likely enabled), then follow `PRODUCTION_INSTALL.md`.
-3. Phase 4 only after approval.
+1. User runs `preflight` and provides an admin API key. Review metadata savers (likely enabled), then follow `PRODUCTION_INSTALL.md`.
+2. Phase 4 only after approval.
 
 ## Open items
 - Automatic rename recovery is an open architectural question in `REVIEW_OPUS.md`.
