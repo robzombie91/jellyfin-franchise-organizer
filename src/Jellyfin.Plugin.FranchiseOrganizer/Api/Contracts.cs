@@ -53,7 +53,7 @@ public record CandidateInfo(Guid ItemId, string Name, string? Path, IReadOnlyDic
 /// <param name="Status">Resolution.</param>
 /// <param name="ItemId">Resolved item.</param>
 /// <param name="Reference">Stored reference; omitted when it resolves to an item the caller cannot see.</param>
-/// <param name="Candidates">Visible candidates when ambiguous.</param>
+/// <param name="Candidates">Visible candidates when ambiguous or awaiting approval.</param>
 public record AdminSource(Guid SourceId, ResolutionStatus Status, Guid? ItemId, MediaRef? Reference, IReadOnlyList<CandidateInfo> Candidates);
 
 /// <summary>Administrator view of a franchise.</summary>

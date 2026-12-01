@@ -21,6 +21,12 @@ public interface ICollectionGateway
     /// <returns>Matches.</returns>
     IReadOnlyList<CollectionState> FindByMarker(string marker);
 
+    /// <summary>The ID a BoxSet will have if created now, so ownership can be recorded before creation.</summary>
+    /// <param name="name">Display name.</param>
+    /// <param name="marker">Marker.</param>
+    /// <returns>ID.</returns>
+    Guid PlannedId(string name, string marker);
+
     /// <summary>Creates an empty, marked BoxSet in a folder no other collection can share.</summary>
     /// <param name="name">Display name.</param>
     /// <param name="marker">Marker.</param>

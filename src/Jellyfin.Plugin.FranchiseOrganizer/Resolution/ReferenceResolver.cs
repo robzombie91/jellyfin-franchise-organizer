@@ -13,16 +13,25 @@ public enum ResolutionStatus
     Ambiguous,
 
     /// <summary>No verifiable item.</summary>
-    Missing
+    Missing,
+
+    /// <summary>
+    /// One item shares the identity but is somewhere else. It may be the renamed original or another copy,
+    /// so it is used only after explicit approval (D-028).
+    /// </summary>
+    ReplacementCandidate
 }
 
 /// <summary>Result of resolving a reference.</summary>
 /// <param name="Status">Status.</param>
 /// <param name="Item">The item when resolved.</param>
-/// <param name="Candidates">Candidates when ambiguous.</param>
+/// <param name="Candidates">Candidates when ambiguous or awaiting approval.</param>
 public sealed record ResolveResult(ResolutionStatus Status, MediaItem? Item, IReadOnlyList<MediaItem> Candidates);
 
-/// <summary>Turns a durable reference into a current item: cached ID, then provider IDs, then path.</summary>
+/// <summary>
+/// Turns a durable reference into a current item: cached ID, then provider IDs, then path. Automatic
+/// resolution never moves a reference to a different path.
+/// </summary>
 public sealed class ReferenceResolver
 {
     private static readonly ResolveResult Missing = new(ResolutionStatus.Missing, null, []);
@@ -62,9 +71,16 @@ public sealed class ReferenceResolver
             if (matches.Count > 0)
             {
                 // Several candidates, or one whose other IDs disagree: stop, never pick.
-                return matches.Count == 1 && Verifies(reference, matches[0])
+                if (matches.Count != 1 || !Verifies(reference, matches[0]))
+                {
+                    return new ResolveResult(ResolutionStatus.Ambiguous, null, matches);
+                }
+
+                // Shared provider IDs identify the work, not the copy. Only the original location shows
+                // continuity: a new ID at the same path is the same media.
+                return IsAtStoredPath(reference, matches[0])
                     ? Found(matches[0])
-                    : new ResolveResult(ResolutionStatus.Ambiguous, null, matches);
+                    : new ResolveResult(ResolutionStatus.ReplacementCandidate, null, matches);
             }
         }
 
@@ -82,6 +98,9 @@ public sealed class ReferenceResolver
 
     private static ResolveResult Found(MediaItem item) => new(ResolutionStatus.Resolved, item, []);
 
+    private static bool IsAtStoredPath(MediaRef reference, MediaItem item)
+        => !string.IsNullOrEmpty(reference.Path) && string.Equals(reference.Path, item.Path, StringComparison.Ordinal);
+
     // With provider IDs: at least one in common and none in disagreement. Without any: the exact path.
     private static bool Verifies(MediaRef reference, MediaItem item)
     {
@@ -92,7 +111,7 @@ public sealed class ReferenceResolver
 
         if (reference.ProviderIds.Count == 0)
         {
-            return !string.IsNullOrEmpty(reference.Path) && string.Equals(reference.Path, item.Path, StringComparison.Ordinal);
+            return IsAtStoredPath(reference, item);
         }
 
         var common = 0;

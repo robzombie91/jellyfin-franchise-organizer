@@ -149,8 +149,15 @@ public sealed class CollectionProjectorTests : IDisposable
         _w.Collections.FailCreate = true;
         var created = await _w.Create("Dragon Ball", _w.Series("Kai", "1"));
 
-        Assert.Equal(ProjectionStatus.Failed, (await _w.Projector.SyncAsync(created.Document.Id)).Status);
-        Assert.Equal(created.ETag, (await _w.Store.GetAsync(created.Document.Id))!.ETag);
+        var result = await _w.Projector.SyncAsync(created.Document.Id);
+
+        Assert.Equal(ProjectionStatus.Failed, result.Status);
+        Assert.Equal(1, result.Writes);
+        var after = (await _w.Store.GetAsync(created.Document.Id))!;
+        Assert.Equal(created.Document.Sources.Select(s => (s.Id, s.Ref.LastItemId)), after.Document.Sources.Select(s => (s.Id, s.Ref.LastItemId)));
+        // The planned ID is recorded once; further failing attempts do not rewrite the file.
+        await _w.Projector.SyncAsync(created.Document.Id);
+        Assert.Equal(after.ETag, (await _w.Store.GetAsync(created.Document.Id))!.ETag);
     }
 
     [Theory]

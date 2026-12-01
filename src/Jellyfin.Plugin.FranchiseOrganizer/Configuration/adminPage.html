@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html>
+<head><title>Franchise Organizer</title></head>
+<body>
+<div id="franchiseOrganizerPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-button">
+  <div data-role="content">
+    <div class="content-primary">
+      <h2>Franchise Organizer</h2>
+      <p>Franchise collections are managed by the plugin. Changes made to their members by hand are not kept. A replacement candidate is not used until it is approved.</p>
+      <p id="foMessage" role="status"></p>
+      <p id="foSummary"></p>
+      <div id="foList"></div>
+      <p>
+        <button is="emby-button" type="button" id="foReconcile" class="raised button-submit"><span>Reconcile now</span></button>
+        <button is="emby-button" type="button" id="foExport" class="raised"><span>Export</span></button>
+        <button is="emby-button" type="button" id="foImportButton" class="raised"><span>Import</span></button>
+        <input type="file" id="foImport" accept="application/json,.json" hidden />
+      </p>
+      <h3>Before uninstalling</h3>
+      <p>Cleanup deletes the collections the plugin owns and stops creating them. Franchise definitions and media are kept.</p>
+      <p>
+        <button is="emby-button" type="button" id="foCleanup" class="raised button-delete"><span>Clean up collections</span></button>
+        <button is="emby-button" type="button" id="foResume" class="raised"><span>Resume</span></button>
+      </p>
+    </div>
+  </div>
+  <script>
+    (function () {
+      var page = document.querySelector('#franchiseOrganizerPage');
+      var el = function (id) { return page.querySelector('#' + id); };
+
+      function call(method, path, body) {
+        var request = { type: method, url: ApiClient.getUrl('FranchiseOrganizer/Admin/' + path), dataType: 'json' };
+        if (body !== undefined) {
+          request.data = body;
+          request.contentType = 'application/json';
+        }
+        return ApiClient.ajax(request);
+      }
+
+      // textContent only: names come from user input.
+      function line(parent, tag, text) {
+        var node = document.createElement(tag);
+        node.textContent = text;
+        parent.appendChild(node);
+        return node;
+      }
+
+      function render(status) {
+        var report = status.Report;
+        el('foSummary').textContent = (status.Suspended ? 'Collections are suspended. ' : '')
+          + (report ? 'Last reconciled ' + new Date(report.CompletedAt).toLocaleString() + '.' : 'Not reconciled yet.');
+        var list = el('foList');
+        list.textContent = '';
+        (report ? report.Franchises : []).forEach(function (f) {
+          line(list, 'h3', f.Name + ': ' + f.Status);
+          if (f.Detail) { line(list, 'p', f.Detail); }
+          var ul = line(list, 'ul', '');
+          f.Unresolved.forEach(function (u) {
+            line(ul, 'li', u.Reason + ' source ' + u.SourceId + ' since ' + new Date(u.Since).toLocaleString());
+          });
+        });
+        (report ? report.Unreadable : []).forEach(function (id) { line(list, 'p', 'Unreadable franchise file: ' + id); });
+      }
+
+      function run(work, done) {
+        el('foMessage').textContent = 'Working…';
+        return work.then(function (result) {
+          el('foMessage').textContent = done ? done(result) : '';
+          return call('GET', 'Reconciliation').then(render);
+        }).catch(function (response) {
+          el('foMessage').textContent = 'Request failed' + (response && response.status ? ' (' + response.status + ')' : '') + '.';
+        });
+      }
+
+      page.addEventListener('pageshow', function () { run(Promise.resolve()); });
+      el('foReconcile').addEventListener('click', function () { run(call('POST', 'Reconciliation'), function () { return 'Reconciled.'; }); });
+      el('foResume').addEventListener('click', function () { run(call('POST', 'Resume'), function () { return 'Resumed.'; }); });
+
+      el('foCleanup').addEventListener('click', function () {
+        if (window.confirm('Delete all collections owned by Franchise Organizer and stop creating them?')) {
+          run(call('POST', 'Cleanup', JSON.stringify({ Confirm: true })), function (results) {
+            return results.map(function (r) { return r.FranchiseId + ': ' + r.Outcome; }).join('; ') || 'Nothing to clean up.';
+          });
+        }
+      });
+
+      el('foExport').addEventListener('click', function () {
+        run(ApiClient.ajax({ type: 'GET', url: ApiClient.getUrl('FranchiseOrganizer/Admin/Export'), dataType: 'text' }).then(function (text) {
+          var link = document.createElement('a');
+          link.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+          link.download = 'franchise-organizer-export.json';
+          link.click();
+          URL.revokeObjectURL(link.href);
+        }), function () { return 'Export downloaded.'; });
+      });
+
+      el('foImportButton').addEventListener('click', function () { el('foImport').click(); });
+      el('foImport').addEventListener('change', function () {
+        var file = this.files[0];
+        this.value = '';
+        if (file) {
+          run(file.text().then(function (text) { return call('POST', 'Import', text); }), function (r) {
+            return 'Restored ' + r.Restored.length + ', skipped ' + r.Skipped.length + ' existing.';
+          });
+        }
+      });
+    })();
+  </script>
+</div>
+</body>
+</html>

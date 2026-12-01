@@ -49,7 +49,7 @@ All playback uses the **original item IDs**. This is option 4 from the brief, im
     - `dateWindow(sourceRefs[], from, to)` for WWE,
     - `specials(series ref)`.
   - **Placement override**, for example "insert ref X after ref Y". Overrides hold only the exceptions, such as Pokémon movies.
-- **Durable reference (`Ref`)**: `{ kind, lastItemId, path, providerIds, seriesProviderIds, season, episode, title, year }`. The resolver tries the ID first, then provider IDs, then the path. A cached ID is verified against type and identity before use (D-010), and an ambiguous provider-ID match is never selected automatically (D-011). These steps rely on I1–I5.
+- **Durable reference (`Ref`)**: `{ kind, lastItemId, path, providerIds, seriesProviderIds, season, episode, title, year }`. The resolver tries the ID first, then provider IDs, then the path. A cached ID is verified against type and identity before use (D-010), an ambiguous provider-ID match is never selected automatically (D-011), and a match at a different path is only offered for approval (D-028). These steps rely on I1–I5.
 - **No custom `BaseItem` types** (I7), **no channels** (§3 of FEASIBILITY), **no direct database access**.
 
 ### Grouped and flattened presentation
@@ -68,6 +68,22 @@ All playback uses the **original item IDs**. This is option 4 from the brief, im
 | `GET Franchises`, `Franchises/{id}`, `…/Sources`, `…/Sources/{sourceId}/Seasons`, `…/Seasons/{seasonId}/Episodes` | a signed-in user, filtered to what they can see (API keys get 403) |
 | `GET/POST Admin/Franchises`, `GET/PUT/DELETE Admin/Franchises/{id}`, `POST …/{id}/Sync` | elevation; `PUT` and `DELETE` need `If-Match` |
 
+| `GET/POST Admin/Reconciliation`, `GET Admin/Export`, `POST Admin/Import`, `POST Admin/Cleanup`, `POST Admin/Resume` | elevation |
+
+An admin page in the dashboard uses the Admin routes.
+
+### Reconciliation (Phase 3)
+
+```
+scheduled task (start, daily) ─┐
+library post-scan task ────────┤
+series/movie/collection events ┼─► Reconciler ─► CollectionProjector ─► BoxSet
+verification after a write ────┤   (single flight)   (one at a time; only owned BoxSets)
+admin request ─────────────────┘        └─► status.json (diagnostics only)
+```
+
+Rules are in D-022, D-025 and D-026. Files under `PluginConfigurationsPath/FranchiseOrganizer/`: `franchises/`, `backups/`, `quarantine/`, `deleted/`, `status.json`, `projection-suspended`.
+
 Source and list routes take `startIndex` and `limit` (1–200). Seasons and episodes are queried live.
 
 ## 4. Why this shape
@@ -78,7 +94,7 @@ Source and list routes take `startIndex` and `limit` (1–200). Seasons and epis
 | Hide originals without deleting them | The optional server setting `EnableGroupingShowsIntoCollections`/`Movies` (global, user decision) | C4 |
 | Virtual seasons, categories, timelines and mixed media | The ViewEngine plus an injected web browser. This works in the web client only. | W1, W2 |
 | Watched state and resume | Original item IDs, with no synchronisation | P1, I4 |
-| Survives rescans and renames | Durable refs plus a Reconciler that re-adds BoxSet links lost through I5 | I2–I5 |
+| Survives rescans and renames | Durable refs plus a Reconciler that re-adds BoxSet links lost through I5. Renames to a new path need approval (D-028) | I2–I5 |
 | WWE scale | Rule-based nodes resolved by paged SQL queries, plus a BoxSet holding only top-level members | §8 |
 | Safe removal | The plugin's own JSON and BoxSets are the only artefacts. BoxSets are optionally removed by an explicit "uninstall cleanup" action. Without File Transformation the web client is stock. | C2, W1 |
 | Next Up per franchise | Computed by the plugin as the first unplayed item in view order | P3 |
@@ -123,4 +139,5 @@ Scores run from 1 (poor) to 5 (good).
 | Reject stale concurrent edits | FranchiseStore, REST API | D-014 | SG-5, R-5 |
 | Stock web client survives File Transformation failure | WebClient | D-015 | SG-6 |
 | Rename recovery tested before routine production use | Reconciler | D-016 | SG-7, R-1…R-6 |
+| No silent substitution of another copy | ReferenceResolver | D-028 | SG-9 |
 | One BoxSet per franchise | CollectionProjector | D-017 | SG-8 |

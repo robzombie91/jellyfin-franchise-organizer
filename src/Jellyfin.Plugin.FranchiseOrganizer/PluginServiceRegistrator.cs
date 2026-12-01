@@ -1,11 +1,13 @@
 using Jellyfin.Plugin.FranchiseOrganizer.Jellyfin;
 using Jellyfin.Plugin.FranchiseOrganizer.Library;
 using Jellyfin.Plugin.FranchiseOrganizer.Projection;
+using Jellyfin.Plugin.FranchiseOrganizer.Reconciliation;
 using Jellyfin.Plugin.FranchiseOrganizer.Resolution;
 using Jellyfin.Plugin.FranchiseOrganizer.Services;
 using Jellyfin.Plugin.FranchiseOrganizer.Storage;
 using MediaBrowser.Common.Configuration;
 using MediaBrowser.Controller;
+using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Plugins;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -18,9 +20,28 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
     /// <inheritdoc />
     public void RegisterServices(IServiceCollection serviceCollection, IServerApplicationHost applicationHost)
     {
-        serviceCollection.AddSingleton(provider => new FranchiseStore(
-            Path.Combine(provider.GetRequiredService<IApplicationPaths>().PluginConfigurationsPath, "FranchiseOrganizer"),
-            provider.GetRequiredService<ILogger<FranchiseStore>>()));
+        static string Root(IServiceProvider provider)
+            => Path.Combine(provider.GetRequiredService<IApplicationPaths>().PluginConfigurationsPath, "FranchiseOrganizer");
+
+        serviceCollection.AddSingleton(provider => new FranchiseStore(Root(provider), provider.GetRequiredService<ILogger<FranchiseStore>>()));
+        serviceCollection.AddSingleton(provider => new ProjectionSwitch(Root(provider)));
+        serviceCollection.AddSingleton(provider => new Reconciler(
+            provider.GetRequiredService<FranchiseStore>(),
+            provider.GetRequiredService<CollectionProjector>(),
+            Root(provider),
+            provider.GetRequiredService<ILogger<Reconciler>>()));
+        serviceCollection.AddSingleton(provider =>
+        {
+            var libraryManager = provider.GetRequiredService<ILibraryManager>();
+            return new ReconcileScheduler(
+                provider.GetRequiredService<Reconciler>(),
+                provider.GetRequiredService<CollectionProjector>(),
+                () => libraryManager.IsScanRunning,
+                () => TimeSpan.FromSeconds(Math.Clamp(Plugin.Instance?.Configuration.ReconcileDelaySeconds ?? 30, 1, 3600)),
+                provider.GetRequiredService<ILogger<ReconcileScheduler>>());
+        });
+        serviceCollection.AddSingleton<BackupService>();
+        serviceCollection.AddHostedService<LibraryEventListener>();
         serviceCollection.AddSingleton<ILibraryGateway, JellyfinLibraryGateway>();
         serviceCollection.AddSingleton<IUserLibrary, JellyfinUserLibrary>();
         serviceCollection.AddSingleton<ICollectionGateway, JellyfinCollectionGateway>();

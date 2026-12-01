@@ -29,6 +29,29 @@ node browser.mjs $JF <boxset id> <output dir>
 | SG-3, skeleton part: Health returns 401 without a valid token, 200 for admin and non-admin | Passed. Write authorization and library filtering do not exist yet (Phase 2). |
 | SG-6, skeleton part: File Transformation absent, corrupted, throwing, returning null | Passed with the probe plugin. Must be repeated for the real callback in Phase 6. |
 
+## Phase 3 results (run 2026-11-30)
+```
+./build.sh                                                            # 111 unit tests passed
+research/phase0/run_all.sh <DBZ Kai dir> <DBZ Super dir> <shots dir>  # every runtime suite, resets the instance
+research/phase0/run_phase3.sh                                         # Phase 3 only; synthetic media, about 10 minutes
+```
+| Suite | Result |
+|---|---|
+| `phase3.py`: reconciliation, recovery, substitution, access, backup, cleanup | 105 passed |
+| `phase2.py` regression | 65 passed |
+| `admin_page.mjs` (headless Firefox) | 10 passed |
+| Phase 1 checks (`smoke.py`, `browser.mjs`) | 18 passed, probe loaded |
+
+| ID | Result |
+|---|---|
+| R-1 | Passed for what exists: a renamed episode is listed under its new ID with watched state, and the series collection is unaffected. Stored **episode** references do not exist yet (Phase 4). |
+| R-2 | Passed (episode and series) |
+| R-3 | Passed: replaced files are listed under the same series |
+| R-4, R-5, R-6 | Passed |
+| SG-3 (library, parental rating, blocked tags, maintenance routes), SG-4, SG-7, SG-9 | Passed |
+
+Limits of these results are listed in `REVIEW_OPUS.md`.
+
 ## Phase 2 results (run 2026-11-30)
 ```
 ./build.sh                                                     # 69 unit tests passed
@@ -57,15 +80,15 @@ Not covered at runtime: parental-rating limits (library access and blocked tags 
 | F-1 | 4 | A flat listing shows every season of every source directly under the franchise, paged, including newly discovered seasons. Grouped listing shows series then seasons |
 | F-2 | 4 | Virtual name, number, position and hidden flag apply per section. Jellyfin metadata and NFOs are unchanged |
 | F-3 | 4 | A movie, specials section or category can be positioned between season sections |
-| F-4 | 4 | Overrides still apply after a series folder is renamed and re-resolved |
+| F-4 | 4 | Overrides still apply after a renamed series folder is approved as the replacement (D-028) |
 | F-5 | 6 | The web browser offers both presentations without an extra series layer in flat mode |
 
 ## Resilience (Phase 3)
 | ID | Scenario | Expected |
 |---|---|---|
-| R-1 | Rename an episode file, then rescan | The reference resolves to the new ID through provider IDs, and BoxSet membership is restored (I3, I5) |
+| R-1 | Rename an episode file, then rescan | The episode is listed under its new ID with watched state; the series collection is unaffected. Stored episode references arrive in Phase 4. A renamed **series** folder follows SG-9 |
 | R-2 | Delete an episode | It is reported as missing and hidden from views. The reference is kept, and it is restored if the file returns. |
-| R-3 | Replace a series folder with re-encoded files | The resolver re-resolves through series provider IDs and `SxxEyy` |
+| R-3 | Replace the files in a series folder with re-encoded ones | The series stays resolved at its path and the new files are listed by season and episode. At a different path, SG-9 applies |
 | R-4 | Metadata refresh with "replace all" | No change to franchise data |
 | R-5 | Concurrent API edits | The first write succeeds. An edit based on the old version is rejected (412), and the file is never corrupted (D-014) |
 | R-6 | Export, wipe and import | The franchise is restored identically |
@@ -80,6 +103,7 @@ Not covered at runtime: parental-rating limits (library access and blocked tags 
 | SG-5 | 2 | Update or delete without `If-Match` returns 428, and with a stale value 412. Parallel writers produce exactly one success |
 | SG-6 | 1, 6 | With File Transformation absent, or with a callback that throws or returns null, `/web/` serves the stock client and the server API still answers |
 | SG-7 | 3 | R-1…R-6 pass before routine production use is recommended |
+| SG-9 | 3 | A provider-ID match at a different path (copy, rename, relocation) is reported as a replacement candidate: not browsed, not projected, reference unchanged, across runs and restarts. The original recovers automatically. Only a version-checked approval re-points it (D-028) |
 | SG-8 | 2, 4 | A franchise with several views and groups owns exactly one BoxSet |
 
 ## Performance (Phase 8, baseline in `research/phase0/scale.out`)

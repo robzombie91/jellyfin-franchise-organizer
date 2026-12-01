@@ -44,14 +44,54 @@ public sealed class ReferenceResolverTests
         AssertResolves(item.ToRef(), item);
     }
 
-    [Fact]
-    public void RenamedItemResolvesThroughProviderIds()
+    private void AssertNeedsApproval(MediaRef reference, MediaItem candidate)
     {
-        var old = Add("Kai", "/media/old", ("Tvdb", "1"));
-        var reference = old.ToRef();
+        var result = Resolve(reference);
+        Assert.Equal(ResolutionStatus.ReplacementCandidate, result.Status);
+        Assert.Null(result.Item);
+        Assert.Equal(candidate.Id, Assert.Single(result.Candidates).Id);
+    }
+
+    /// <summary>SG-9: an independent copy never silently replaces the selected series.</summary>
+    [Fact]
+    public void ExistingCopyIsOnlyOfferedWhenTheOriginalDisappears()
+    {
+        var original = Add("Kai", "/media/tv/Kai", ("Tvdb", "1"));
+        var copy = Add("Kai", "/media/other/Kai", ("Tvdb", "1"));
+        var reference = original.ToRef();
+        AssertResolves(reference, original);
+
+        _library.Items.Remove(original);
+        AssertNeedsApproval(reference, copy);
+
+        _library.Items.Add(original);
+        AssertResolves(reference, original);
+    }
+
+    [Fact]
+    public void RenamedItemNeedsApproval()
+    {
+        var reference = Add("Kai", "/media/old", ("Tvdb", "1")).ToRef();
         _library.Items.Clear();
-        var renamed = Add("Kai", "/media/new", ("Tvdb", "1"));
-        AssertResolves(reference, renamed);
+        AssertNeedsApproval(reference, Add("Kai", "/media/new", ("Tvdb", "1")));
+    }
+
+    [Fact]
+    public void NewIdAtTheOriginalPathIsRecoveredAutomatically()
+    {
+        var reference = Add("Kai", "/media/Kai", ("Tvdb", "1")).ToRef();
+        _library.Items.Clear();
+        AssertResolves(reference, Add("Kai", "/media/Kai", ("Tvdb", "1")));
+    }
+
+    [Theory]
+    [InlineData("/media/kai")]
+    [InlineData("/media/Kai/")]
+    [InlineData(null)]
+    public void AnyOtherPathNeedsApproval(string? storedPath)
+    {
+        var item = Add("Kai", "/media/Kai", ("Tvdb", "1"));
+        AssertNeedsApproval(item.ToRef() with { LastItemId = Guid.NewGuid(), Path = storedPath }, item);
     }
 
     [Fact]
@@ -65,13 +105,12 @@ public sealed class ReferenceResolverTests
     }
 
     [Fact]
-    public void RejectedCachedIdFallsThroughToProviderIds()
+    public void RejectedCachedIdFallsThroughToProviderIdsWithoutSubstituting()
     {
         var item = Add("Kai", ids: ("Tvdb", "1"));
         var reference = item.ToRef();
         _library.Items[0] = item with { ProviderIds = new Dictionary<string, string> { ["Tvdb"] = "999" } };
-        var moved = Add("Kai moved", ids: ("Tvdb", "1"));
-        AssertResolves(reference, moved);
+        AssertNeedsApproval(reference, Add("Kai moved", ids: ("Tvdb", "1")));
     }
 
     [Fact]

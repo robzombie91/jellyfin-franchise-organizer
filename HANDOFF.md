@@ -1,31 +1,33 @@
 # Handoff
 
-**Updated:** 2026-11-30 by Sonnet 5.5 (Phase 2).
+**Updated:** 2026-11-30 by Sonnet 5.5 (Phase 3 and D-028).
 
 ## Current state
-- Phase 2 is **complete and stopped at GATE 2**. Do not start Phase 3 or install on production without approval.
-- Built: FranchiseStore v1, resolver, `series()` nodes, one owned BoxSet per franchise, paged browse and admin API. Design: `ARCHITECTURE.md`; new decisions D-019…D-023; findings C9–C12, I8.
-- Tests: 69 unit and 64 runtime checks passed (`TEST_PLAN.md`).
-- **Phase 2 work is uncommitted.** Commit only when asked.
+- Phase 3 is **complete and stopped at its boundary**. Do not install on production or start Phase 4 without approval.
+- Built: reconciler and triggers, recovery of interrupted writes, export/import, uninstall cleanup, dashboard page. Design: `ARCHITECTURE.md`; results: `TEST_PLAN.md`.
+- Phases 2 and 3 are committed. Commit only when asked.
+- D-025…D-028 are approved or user-directed. **D-028:** a series at a different path waits for approval; approval is a `PUT` with `If-Match` (no dashboard control).
+- The repository is ready for the targeted Opus review.
 - Production server and media were not modified.
 
-## Open items
-- GATE 2: permission for a limited, supervised production install (D-016).
-- The Opus review of data-integrity code listed in `ROADMAP.md` has not been done. Recommended before production: `Storage/`, `Resolution/`, `Projection/`, `Jellyfin/JellyfinCollectionGateway.cs`.
-- Flat presentation and section overrides are stored and preserved but have no API to set or apply them (Phase 4).
-- Browsing resolves live; the BoxSet changes only on create, update or `Sync` (Phase 3 adds the reconciler).
-- Specials are listed only under season 0, never interleaved. A series split across several folders shows only the referenced folder.
-- Administrators see the stored title and path of missing sources, and all franchise names.
-- Atomic writes flush the file but not the directory. The store assumes one server process.
-- Old stopped container `jf-phase0` and its network still exist.
+## Next steps, in order
+1. Targeted Opus review using `REVIEW_OPUS.md` only (D-024).
+2. Fix findings, rerun `./build.sh` and `research/phase0/run_all.sh`.
+3. Ask the user for GATE 2 (limited, supervised production install).
+4. Phase 4 only after approval: flat and grouped section listing, overrides, groups, `items()`, `specials()` (F-1…F-4).
 
-## Next task (after approval): Phase 3
-Reconciler (post-scan task and events), missing-media reporting, export/import, admin config page, uninstall cleanup. Acceptance: R-1…R-6, SG-4, SG-7.
-- The reconciler must write through `FranchiseStore` with revision checks and `CollectionProjector`.
+## Open items
+- Automatic rename recovery is an open architectural question in `REVIEW_OPUS.md`.
+- Known limitations: `REVIEW_OPUS.md`.
+- The delay before delayed reconciliation is the plugin setting `ReconcileDelaySeconds` (default 30); the dashboard page does not expose it.
+- Specials are listed only under season 0. A series split across folders shows only the referenced folder.
+- Old stopped container `jf-phase0` and its network still exist.
 
 ## Pitfalls
 - Never create a collection by plain name (C9). Never look up identity with grouping on (I8).
-- Jellyfin omits null properties from JSON responses.
-- After a restart, wait for `/health` to return `Healthy`.
-- `harness.sh reset` deletes the test server state; `run_phase2.sh` also deletes `.data/media`.
+- The first-ever collection can lose a concurrent add (C13): wait for the scan, then verify.
+- Do not run `./build.sh` while a runtime suite runs: it replaces the mounted `dist/` folder.
+- `run_phase3.sh` takes about 10 minutes, longer than a foreground command limit.
+- Jellyfin omits null properties from JSON responses. After a restart, wait for `/health`.
+- `harness.sh reset` deletes the test server state; the run scripts also delete `.data/media`.
 - Test credentials in the scripts are throwaway and for the test instance only.

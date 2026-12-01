@@ -1,3 +1,4 @@
+using Jellyfin.Plugin.FranchiseOrganizer.Library;
 using Jellyfin.Plugin.FranchiseOrganizer.Model;
 using Jellyfin.Plugin.FranchiseOrganizer.Resolution;
 using Jellyfin.Plugin.FranchiseOrganizer.Services;
@@ -18,66 +19,143 @@ public enum ProjectionStatus
     /// <summary>Ownership could not be established, so nothing was modified.</summary>
     Conflict,
 
-    /// <summary>A write failed or could not be verified. Retry with Sync.</summary>
-    Failed
+    /// <summary>A write failed or could not be verified. It is retried by reconciliation.</summary>
+    Failed,
+
+    /// <summary>Projection is suspended after uninstall cleanup.</summary>
+    Suspended
 }
+
+/// <summary>Why a source is unresolved.</summary>
+public enum UnresolvedReason
+{
+    /// <summary>No verifiable item. The media may have been removed.</summary>
+    Missing,
+
+    /// <summary>The library location is not readable; the media is probably only temporarily gone.</summary>
+    LocationUnavailable,
+
+    /// <summary>Several candidates, or conflicting provider IDs. An administrator must choose.</summary>
+    Ambiguous,
+
+    /// <summary>The same work was found at another path. An administrator must approve it.</summary>
+    ReplacementCandidate
+}
+
+/// <summary>A source that does not resolve.</summary>
+/// <param name="SourceId">Source.</param>
+/// <param name="Reason">Reason.</param>
+public sealed record UnresolvedSource(Guid SourceId, UnresolvedReason Reason);
 
 /// <summary>Result of a projection.</summary>
 /// <param name="Status">Status.</param>
-/// <param name="Detail">Explanation for administrators.</param>
-public sealed record ProjectionResult(ProjectionStatus Status, string? Detail = null);
+/// <param name="Detail">Explanation for administrators. Contains no media titles or paths.</param>
+/// <param name="Writes">Number of collection writes attempted.</param>
+/// <param name="Unresolved">Unresolved sources.</param>
+public sealed record ProjectionResult(ProjectionStatus Status, string? Detail, int Writes, IReadOnlyList<UnresolvedSource> Unresolved);
 
-/// <summary>Projects each franchise into exactly one BoxSet that it owns (D-002, D-013, D-017).</summary>
+/// <summary>What cleanup did with one franchise's collection.</summary>
+public enum CleanupOutcome
+{
+    /// <summary>The owned collection was deleted.</summary>
+    Removed,
+
+    /// <summary>There was no collection.</summary>
+    NothingToRemove,
+
+    /// <summary>A related collection exists but ownership is not established, so it was kept.</summary>
+    NotOwned,
+
+    /// <summary>Deletion failed.</summary>
+    Failed
+}
+
+/// <summary>Cleanup result for one franchise.</summary>
+/// <param name="FranchiseId">Franchise.</param>
+/// <param name="Outcome">Outcome.</param>
+public sealed record CleanupResult(Guid FranchiseId, CleanupOutcome Outcome);
+
+/// <summary>
+/// Projects each franchise into exactly one BoxSet that it owns (D-002, D-013, D-017). The only component
+/// that writes to collections; one operation runs at a time, each against the latest stored document.
+/// </summary>
 public sealed class CollectionProjector : IDisposable
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly FranchiseStore _store;
     private readonly ReferenceResolver _resolver;
+    private readonly ILibraryGateway _library;
     private readonly ICollectionGateway _collections;
+    private readonly ProjectionSwitch _switch;
     private readonly ILogger<CollectionProjector> _logger;
 
     /// <summary>Initializes a new instance of the <see cref="CollectionProjector"/> class.</summary>
     /// <param name="store">Store.</param>
     /// <param name="resolver">Resolver.</param>
+    /// <param name="library">Library lookups.</param>
     /// <param name="collections">BoxSet operations.</param>
+    /// <param name="projectionSwitch">Suspension flag.</param>
     /// <param name="logger">Logger.</param>
-    public CollectionProjector(FranchiseStore store, ReferenceResolver resolver, ICollectionGateway collections, ILogger<CollectionProjector> logger)
+    public CollectionProjector(
+        FranchiseStore store,
+        ReferenceResolver resolver,
+        ILibraryGateway library,
+        ICollectionGateway collections,
+        ProjectionSwitch projectionSwitch,
+        ILogger<CollectionProjector> logger)
     {
         _store = store;
         _resolver = resolver;
+        _library = library;
         _collections = collections;
+        _switch = projectionSwitch;
         _logger = logger;
     }
+
+    /// <summary>Raised after a projection wrote something or failed, so it can be verified later.</summary>
+    public event EventHandler? NeedsVerification;
+
+    /// <summary>Gets a value indicating whether projection is suspended.</summary>
+    public bool IsSuspended => _switch.IsSuspended;
 
     /// <summary>The ownership marker of a franchise.</summary>
     /// <param name="franchiseId">Franchise ID.</param>
     /// <returns>Marker value.</returns>
     public static string MarkerFor(Guid franchiseId) => franchiseId.ToString("N");
 
-    /// <summary>Creates or updates the franchise's BoxSet.</summary>
+    /// <summary>Creates or updates the franchise's BoxSet. Idempotent.</summary>
     /// <param name="franchiseId">Franchise ID.</param>
     /// <returns>Result.</returns>
     public async Task<ProjectionResult> SyncAsync(Guid franchiseId)
     {
+        ProjectionResult result;
         await _gate.WaitAsync().ConfigureAwait(false);
         try
         {
             var stored = await _store.GetAsync(franchiseId).ConfigureAwait(false)
                 ?? throw new FranchiseException(FranchiseError.NotFound, "Franchise not found.");
+            var run = new Run();
             try
             {
-                return await SyncLockedAsync(stored.Document).ConfigureAwait(false);
+                result = await SyncLockedAsync(stored.Document, run).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Projection of franchise {Id} failed", franchiseId);
-                return new ProjectionResult(ProjectionStatus.Failed, "The collection could not be written; see the server log.");
+                result = run.Result(ProjectionStatus.Failed, $"The collection could not be written ({ex.GetType().Name}); see the server log.");
             }
         }
         finally
         {
             _gate.Release();
         }
+
+        if (result.Writes > 0 || result.Status == ProjectionStatus.Failed)
+        {
+            NeedsVerification?.Invoke(this, EventArgs.Empty);
+        }
+
+        return result;
     }
 
     /// <summary>Deletes a franchise and, if requested and owned, its BoxSet.</summary>
@@ -111,6 +189,48 @@ public sealed class CollectionProjector : IDisposable
         }
     }
 
+    /// <summary>Suspends projection and deletes every owned collection. Franchise definitions are kept.</summary>
+    /// <returns>One result per franchise. Unreadable franchises are reported as failed.</returns>
+    public async Task<IReadOnlyList<CleanupResult>> CleanupAsync()
+    {
+        await _gate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            // Suspend first, so an interrupted cleanup is not undone by the next reconciliation.
+            _switch.Suspend();
+            var results = new List<CleanupResult>();
+            var (franchises, unreadable) = await _store.ScanAsync().ConfigureAwait(false);
+            foreach (var franchise in franchises)
+            {
+                results.Add(new CleanupResult(franchise.Document.Id, await CleanupOneAsync(franchise.Document).ConfigureAwait(false)));
+            }
+
+            // Ownership cannot be established without the recorded ID, so nothing is deleted for these.
+            results.AddRange(unreadable.Select(id => new CleanupResult(id, CleanupOutcome.Failed)));
+
+            return results;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>Allows projection again.</summary>
+    /// <returns>A task.</returns>
+    public async Task ResumeAsync()
+    {
+        await _gate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            _switch.Resume();
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     /// <inheritdoc />
     public void Dispose() => _gate.Dispose();
 
@@ -119,16 +239,61 @@ public sealed class CollectionProjector : IDisposable
             && document.CollectionId == state.Id
             && string.Equals(state.Marker, MarkerFor(document.Id), StringComparison.Ordinal);
 
-    private async Task<ProjectionResult> SyncLockedAsync(FranchiseDocument document)
+    private async Task<CleanupOutcome> CleanupOneAsync(FranchiseDocument document)
     {
-        var resolutions = document.Sources.Select(s => _resolver.Resolve(s.Ref)).ToList();
-        var desired = resolutions.Where(r => r.Item is not null).Select(r => r.Item!.Id).Distinct().ToList();
-        var unresolved = resolutions.Count(r => r.Status != ResolutionStatus.Resolved);
+        try
+        {
+            var state = document.CollectionId is { } id ? _collections.Get(id) : null;
+            var removed = false;
+            if (state is not null && Owns(document, state))
+            {
+                await _collections.DeleteAsync(state.Id).ConfigureAwait(false);
+                removed = true;
+                state = null;
+            }
+
+            if (state is not null || _collections.FindByMarker(MarkerFor(document.Id)).Any(c => !removed || c.Id != document.CollectionId))
+            {
+                return CleanupOutcome.NotOwned;
+            }
+
+            return removed ? CleanupOutcome.Removed : CleanupOutcome.NothingToRemove;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Cleanup of franchise {Id} failed", document.Id);
+            return CleanupOutcome.Failed;
+        }
+    }
+
+    private async Task<ProjectionResult> SyncLockedAsync(FranchiseDocument document, Run run)
+    {
+        var desired = new List<Guid>();
+        foreach (var source in document.Sources)
+        {
+            var resolution = _resolver.Resolve(source.Ref);
+            if (resolution.Item is { } item)
+            {
+                desired.Add(item.Id);
+            }
+            else
+            {
+                run.Unresolved.Add(new UnresolvedSource(source.Id, Reason(source.Ref, resolution.Status)));
+            }
+        }
+
+        desired = desired.Distinct().ToList();
+        var complete = run.Unresolved.Count == 0;
+
+        if (_switch.IsSuspended)
+        {
+            return run.Result(ProjectionStatus.Suspended, "Projection is suspended.");
+        }
 
         var state = document.CollectionId is { } recorded ? _collections.Get(recorded) : null;
         if (state is not null && !Owns(document, state))
         {
-            return new ProjectionResult(ProjectionStatus.Conflict, "The recorded collection does not carry this franchise's marker. It was not modified.");
+            return run.Result(ProjectionStatus.Conflict, "The recorded collection does not carry this franchise's marker. It was not modified.");
         }
 
         if (state is null)
@@ -136,60 +301,84 @@ public sealed class CollectionProjector : IDisposable
             var marker = MarkerFor(document.Id);
             if (_collections.FindByMarker(marker).Count > 0)
             {
-                return new ProjectionResult(ProjectionStatus.Conflict, "A collection carries this franchise's marker but is not the recorded one. It was not modified; delete it manually, then sync.");
+                return run.Result(ProjectionStatus.Conflict, "A collection carries this franchise's marker but is not the recorded one. It was not modified; delete it manually, then sync.");
             }
 
             if (desired.Count == 0)
             {
-                return new ProjectionResult(ProjectionStatus.Partial, "No source resolves, so no collection was created.");
+                return run.Result(ProjectionStatus.Partial, "No source resolves, so no collection was created.");
             }
 
+            // Record the ID before creating, so an interruption cannot leave a collection that is not recorded.
+            document = await RecordAsync(document, _collections.PlannedId(document.Name, marker)).ConfigureAwait(false);
+            run.Writes++;
             var created = await _collections.CreateAsync(document.Name, marker).ConfigureAwait(false);
-            document = (await _store.SetCollectionIdAsync(document.Id, created).ConfigureAwait(false)).Document;
+            document = await RecordAsync(document, created).ConfigureAwait(false);
             state = _collections.Get(created);
             if (state is null || !Owns(document, state))
             {
-                return new ProjectionResult(ProjectionStatus.Failed, "The new collection could not be verified.");
+                return run.Result(ProjectionStatus.Failed, "The new collection could not be verified.");
             }
         }
 
         // A write can silently do nothing (C6), so verify and retry once.
-        for (var attempt = 0; attempt < 2; attempt++)
+        for (var attempt = 0; ; attempt++)
         {
             var add = desired.Except(state.MemberIds).ToList();
 
-            // While anything is unresolved, remove nothing: absence may be temporary.
-            var remove = unresolved == 0 ? state.MemberIds.Except(desired).ToList() : [];
+            // While anything is unresolved, remove nothing: absence may be temporary (D-022).
+            var remove = complete ? state.MemberIds.Except(desired).ToList() : [];
             var rename = !string.Equals(state.Name, document.Name, StringComparison.Ordinal);
             if (add.Count == 0 && remove.Count == 0 && !rename)
             {
-                return unresolved == 0
-                    ? new ProjectionResult(ProjectionStatus.InSync)
-                    : new ProjectionResult(ProjectionStatus.Partial, $"{unresolved} source(s) unresolved.");
+                return complete
+                    ? run.Result(ProjectionStatus.InSync, null)
+                    : run.Result(ProjectionStatus.Partial, $"{run.Unresolved.Count} source(s) unresolved.");
             }
 
-            if (add.Count > 0) { await _collections.AddAsync(state.Id, add).ConfigureAwait(false); }
-            if (remove.Count > 0) { await _collections.RemoveAsync(state.Id, remove).ConfigureAwait(false); }
-            if (rename) { await _collections.RenameAsync(state.Id, document.Name).ConfigureAwait(false); }
+            if (attempt == 2)
+            {
+                return run.Result(ProjectionStatus.Failed, $"The collection did not reach the expected state ({add.Count} to add, {remove.Count} to remove{(rename ? ", rename" : string.Empty)}).");
+            }
+
+            if (add.Count > 0) { run.Writes++; await _collections.AddAsync(state.Id, add).ConfigureAwait(false); }
+            if (remove.Count > 0) { run.Writes++; await _collections.RemoveAsync(state.Id, remove).ConfigureAwait(false); }
+            if (rename) { run.Writes++; await _collections.RenameAsync(state.Id, document.Name).ConfigureAwait(false); }
 
             state = _collections.Get(state.Id);
             if (state is null || !Owns(document, state))
             {
-                break;
+                return run.Result(ProjectionStatus.Failed, "The collection disappeared or changed owner during the write.");
             }
         }
+    }
 
-        var done = state is not null
-            && !desired.Except(state.MemberIds).Any()
-            && (unresolved > 0 || !state.MemberIds.Except(desired).Any())
-            && state.Name == document.Name;
-        if (!done)
+    private async Task<FranchiseDocument> RecordAsync(FranchiseDocument document, Guid collectionId)
+        => document.CollectionId == collectionId
+            ? document
+            : (await _store.SetCollectionIdAsync(document.Id, collectionId).ConfigureAwait(false)).Document;
+
+    private UnresolvedReason Reason(MediaRef reference, ResolutionStatus status)
+    {
+        switch (status)
         {
-            return new ProjectionResult(ProjectionStatus.Failed, "The collection did not reach the expected state.");
+            case ResolutionStatus.Ambiguous:
+                return UnresolvedReason.Ambiguous;
+            case ResolutionStatus.ReplacementCandidate:
+                return UnresolvedReason.ReplacementCandidate;
         }
 
-        return unresolved == 0
-            ? new ProjectionResult(ProjectionStatus.InSync)
-            : new ProjectionResult(ProjectionStatus.Partial, $"{unresolved} source(s) unresolved.");
+        return reference.Path is { } path && _library.GetLocationState(path) == LocationState.Unavailable
+            ? UnresolvedReason.LocationUnavailable
+            : UnresolvedReason.Missing;
+    }
+
+    private sealed class Run
+    {
+        public int Writes { get; set; }
+
+        public List<UnresolvedSource> Unresolved { get; } = [];
+
+        public ProjectionResult Result(ProjectionStatus status, string? detail) => new(status, detail, Writes, Unresolved);
     }
 }

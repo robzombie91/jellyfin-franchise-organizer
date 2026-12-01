@@ -91,6 +91,8 @@ Native collections can serve as a projection of the plugin's model, but they can
 | C10 | `DeleteItem` on a collections-folder BoxSet removes its folder and not its linked items (`GetRecursiveChildren(false)`). A legacy BoxSet located in a media library has real children, so the plugin must never delete one. | SRC; linked items surviving is also RUN |
 | C11 | A custom provider ID on a BoxSet is re-read from `collection.xml` only if registered through `IExternalId`. With registration it survived scan, replace-all refresh, restart, and plugin removal and reinstall. | SRC + RUN |
 | C12 | Jellyfin logged one `collection.xml` sharing violation when a collection was created and immediately given items through the stock API. Not seen on a plugin collection. | RUN (once) |
+| C13 | Creating the first collection on a server adds the Collections library and starts a scan; items added during it can be lost although the request succeeded (the C6 behaviour, seen again in Phase 3). Delayed verification covers this. | RUN (twice, intermittent); cause HYP from `EnsureLibraryFolder` calling `AddVirtualFolder(..., refreshLibrary: true)` |
+| C14 | With a library location absent, or present but empty, a scan kept that library's items (`inaccessible or empty, skipping`). | RUN (test instance) |
 
 ## 5. Playback, user data and Next Up
 

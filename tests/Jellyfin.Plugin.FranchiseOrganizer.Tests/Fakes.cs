@@ -1,6 +1,9 @@
+using System.Security.Cryptography;
+using System.Text;
 using Jellyfin.Plugin.FranchiseOrganizer.Library;
 using Jellyfin.Plugin.FranchiseOrganizer.Model;
 using Jellyfin.Plugin.FranchiseOrganizer.Projection;
+using Jellyfin.Plugin.FranchiseOrganizer.Reconciliation;
 using Jellyfin.Plugin.FranchiseOrganizer.Resolution;
 using Jellyfin.Plugin.FranchiseOrganizer.Services;
 using Jellyfin.Plugin.FranchiseOrganizer.Storage;
@@ -22,12 +25,26 @@ internal sealed class FakeLibrary : ILibraryGateway
         return item;
     }
 
+    /// <summary>Provider-ID and path lookups, the queries that must not run for healthy references.</summary>
+    public int Searches { get; private set; }
+
+    public LocationState Location { get; set; } = LocationState.Available;
+
+    public LocationState GetLocationState(string path) => Location;
+
     public MediaItem? GetById(Guid id) => Items.FirstOrDefault(i => i.Id == id);
 
     public IReadOnlyList<MediaItem> FindByProviderIds(MediaKind kind, IReadOnlyDictionary<string, string> providerIds)
-        => Items.Where(i => i.Kind == kind && providerIds.Any(p => i.ProviderIds.TryGetValue(p.Key, out var v) && v == p.Value)).ToList();
+    {
+        Searches++;
+        return Items.Where(i => i.Kind == kind && providerIds.Any(p => i.ProviderIds.TryGetValue(p.Key, out var v) && v == p.Value)).ToList();
+    }
 
-    public IReadOnlyList<MediaItem> FindByPath(MediaKind kind, string path) => Items.Where(i => i.Kind == kind && i.Path == path).ToList();
+    public IReadOnlyList<MediaItem> FindByPath(MediaKind kind, string path)
+    {
+        Searches++;
+        return Items.Where(i => i.Kind == kind && i.Path == path).ToList();
+    }
 }
 
 internal sealed class FakeCollections : ICollectionGateway
@@ -41,6 +58,16 @@ internal sealed class FakeCollections : ICollectionGateway
 
     public bool FailCreate { get; set; }
 
+    /// <summary>Simulates an interruption right after the collection exists.</summary>
+    public bool CrashAfterCreate { get; set; }
+
+    /// <summary>When set, Add waits for it, holding a projection open.</summary>
+    public TaskCompletionSource? HoldAdd { get; set; }
+
+    public TaskCompletionSource AddStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    public int MarkerSearches { get; private set; }
+
     public CollectionState Put(string name, string? marker, bool managed = true, params Guid[] members)
     {
         var state = new CollectionState(Guid.NewGuid(), name, marker, managed, members);
@@ -50,21 +77,34 @@ internal sealed class FakeCollections : ICollectionGateway
 
     public CollectionState? Get(Guid id) => Sets.GetValueOrDefault(id);
 
-    public IReadOnlyList<CollectionState> FindByMarker(string marker) => Sets.Values.Where(s => s.Marker == marker).ToList();
+    public IReadOnlyList<CollectionState> FindByMarker(string marker)
+    {
+        MarkerSearches++;
+        return Sets.Values.Where(s => s.Marker == marker).ToList();
+    }
+
+    public Guid PlannedId(string name, string marker) => new(MD5.HashData(Encoding.UTF8.GetBytes(marker + name)));
 
     public Task<Guid> CreateAsync(string name, string marker)
     {
         if (FailCreate) { throw new IOException("disk full"); }
         Writes.Add("create");
-        return Task.FromResult(Put(name, marker).Id);
+        var id = PlannedId(name, marker);
+        Sets[id] = new CollectionState(id, name, marker, true, []);
+        return CrashAfterCreate ? throw new IOException("interrupted") : Task.FromResult(id);
     }
 
-    public Task AddAsync(Guid id, IReadOnlyList<Guid> itemIds)
+    public async Task AddAsync(Guid id, IReadOnlyList<Guid> itemIds)
     {
         Writes.Add("add");
-        if (IgnoredAdds > 0) { IgnoredAdds--; return Task.CompletedTask; }
+        if (HoldAdd is { } hold)
+        {
+            AddStarted.TrySetResult();
+            await hold.Task;
+        }
+
+        if (IgnoredAdds > 0) { IgnoredAdds--; return; }
         Sets[id] = Sets[id] with { MemberIds = [.. Sets[id].MemberIds, .. itemIds] };
-        return Task.CompletedTask;
     }
 
     public Task RemoveAsync(Guid id, IReadOnlyList<Guid> itemIds)
@@ -118,8 +158,16 @@ internal sealed class World : IDisposable
         Store = NewStore();
         Resolver = new ReferenceResolver(Library);
         Editor = new FranchiseEditor(Library, Resolver);
-        Projector = new CollectionProjector(Store, Resolver, Collections, NullLogger<CollectionProjector>.Instance);
+        Switch = new ProjectionSwitch(Root);
+        Projector = new CollectionProjector(Store, Resolver, Library, Collections, Switch, NullLogger<CollectionProjector>.Instance);
+        Reconciler = NewReconciler();
     }
+
+    public ProjectionSwitch Switch { get; }
+
+    public Reconciler Reconciler { get; }
+
+    public Reconciler NewReconciler() => new(Store, Projector, Root, NullLogger<Reconciler>.Instance);
 
     public string Root { get; } = Directory.CreateTempSubdirectory("fo-test-").FullName;
 
@@ -150,6 +198,7 @@ internal sealed class World : IDisposable
 
     public void Dispose()
     {
+        Reconciler.Dispose();
         Projector.Dispose();
         Directory.Delete(Root, true);
     }

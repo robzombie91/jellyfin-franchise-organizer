@@ -27,6 +27,16 @@ public sealed record MediaItem(Guid Id, MediaKind Kind, string Name, string? Pat
     };
 }
 
+/// <summary>Whether the library location that held a path can currently be read.</summary>
+public enum LocationState
+{
+    /// <summary>The location is readable, or the path belongs to no library.</summary>
+    Available,
+
+    /// <summary>The location is absent or empty, as when a drive is not mounted.</summary>
+    Unavailable
+}
+
 /// <summary>Server-wide library lookups, with no user filtering. Never expose results without a visibility check.</summary>
 public interface ILibraryGateway
 {
@@ -46,4 +56,9 @@ public interface ILibraryGateway
     /// <param name="path">Exact path.</param>
     /// <returns>All matches.</returns>
     IReadOnlyList<MediaItem> FindByPath(MediaKind kind, string path);
+
+    /// <summary>Checks the library location containing a path. For diagnostics only.</summary>
+    /// <param name="path">Stored path of a reference.</param>
+    /// <returns>State.</returns>
+    LocationState GetLocationState(string path);
 }

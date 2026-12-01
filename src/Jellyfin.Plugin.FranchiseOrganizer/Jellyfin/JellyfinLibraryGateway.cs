@@ -50,6 +50,30 @@ public sealed class JellyfinLibraryGateway : ILibraryGateway
         return Run(query);
     }
 
+    /// <inheritdoc />
+    public LocationState GetLocationState(string path)
+    {
+        var location = _libraryManager.GetVirtualFolders()
+            .SelectMany(f => f.Locations)
+            .FirstOrDefault(l => path.StartsWith(l.TrimEnd('/', '\\') + System.IO.Path.DirectorySeparatorChar, StringComparison.Ordinal));
+        if (location is null)
+        {
+            return LocationState.Available;
+        }
+
+        try
+        {
+            // Read-only check. Jellyfin likewise treats an empty library location as inaccessible.
+            return Directory.Exists(location) && Directory.EnumerateFileSystemEntries(location).Any()
+                ? LocationState.Available
+                : LocationState.Unavailable;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return LocationState.Unavailable;
+        }
+    }
+
     // Grouping must be off: by default Jellyfin collapses duplicates, which would hide an ambiguity (D-011).
     private static InternalItemsQuery Query(MediaKind kind) => new()
     {

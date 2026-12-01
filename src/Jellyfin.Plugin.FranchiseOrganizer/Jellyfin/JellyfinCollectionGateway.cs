@@ -53,12 +53,13 @@ public sealed class JellyfinCollectionGateway : ICollectionGateway
             .ToList();
 
     /// <inheritdoc />
+    public Guid PlannedId(string name, string marker) => _libraryManager.GetNewItemId(PlannedPath(name, marker), typeof(BoxSet));
+
+    /// <inheritdoc />
     public async Task<Guid> CreateAsync(string name, string marker)
     {
-        // Jellyfin derives a collection's folder, and so its ID, from the name. Creating a second collection
-        // with an existing name would overwrite that one, so the folder name carries the franchise ID.
-        var folderName = $"{Truncate(name)} [fo-{marker}]";
-        var path = Path.Combine(_collectionsPath, _fileSystem.GetValidFilename(folderName) + " [boxset]");
+        var folderName = FolderName(name, marker);
+        var path = PlannedPath(name, marker);
         if (_libraryManager.FindByPath(path, true) is not null)
         {
             throw new FranchiseException(FranchiseError.Conflict, "A collection already occupies the franchise's folder.");
@@ -104,6 +105,10 @@ public sealed class JellyfinCollectionGateway : ICollectionGateway
         return Task.CompletedTask;
     }
 
+    // Jellyfin derives a collection's folder, and so its ID, from the name. Creating a second collection
+    // with an existing name would overwrite that one, so the folder name carries the franchise ID.
+    private static string FolderName(string name, string marker) => $"{Truncate(name)} [fo-{marker}]";
+
     private static string Truncate(string name)
     {
         var builder = new StringBuilder();
@@ -121,6 +126,10 @@ public sealed class JellyfinCollectionGateway : ICollectionGateway
 
         return builder.ToString();
     }
+
+    // Mirrors CollectionManager.CreateCollectionAsync.
+    private string PlannedPath(string name, string marker)
+        => Path.Combine(_collectionsPath, _fileSystem.GetValidFilename(FolderName(name, marker)) + " [boxset]");
 
     private BoxSet Require(Guid id)
         => _libraryManager.GetItemById(id) as BoxSet ?? throw new FranchiseException(FranchiseError.Conflict, "The collection no longer exists.");

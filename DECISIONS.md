@@ -97,16 +97,42 @@ Format: ID · status · decision · rationale (evidence IDs from `FEASIBILITY.md
 ## D-020 · ACCEPTED · Flat presentation uses stable season sections (supports the added requirement)
 - Section key `(nodeId, seasonNumber)` with sparse overrides, stored in the view (ARCHITECTURE §3). Season item IDs and series-folder structure are not part of the key.
 
-## D-021 · ACCEPTED (Phase 2 implementation; review welcome) · Collection folders are unique per franchise
+## D-021 · ACCEPTED · Collection folders are unique per franchise
 - The BoxSet is created as `<name> [fo-<franchiseId>]` and renamed afterwards, because creating by plain name would reuse an existing collection's folder and ID (C9).
 - Creation is refused if the folder is occupied, or if any BoxSet already carries the marker. Deletion additionally requires the BoxSet to sit directly in the server's collections folder (C10).
 
-## D-022 · ACCEPTED (Phase 2 implementation; review welcome) · Conservative projection
+## D-022 · ACCEPTED · Conservative projection
 - While any source is unresolved, sync adds members and removes none.
 - When all sources resolve, the owned BoxSet is made to match the model, so members added to it by hand are removed.
 - Writes are read back and retried once. Deleting a franchise keeps its BoxSet unless `deleteCollection=true`.
 
-## D-023 · ACCEPTED (Phase 2 implementation; review welcome) · Resolver and store details
+- **Approved clarification:** plugin-owned collections are managed projections of the franchise configuration. Manual changes to their membership are not authoritative.
+
+## D-023 · ACCEPTED · Resolver and store details
 - A reference with provider IDs needs at least one shared ID and no disagreement. A series re-identified with entirely new IDs becomes Missing until an administrator re-points it.
 - Episode references are not resolved yet (they report Missing). Resolution never rewrites stored references.
 - The ETag is the revision plus a content hash. The last 10 revisions are backed up. A file with a newer `schemaVersion` is left untouched. Unknown properties count as corruption, so they are never silently dropped.
+
+## D-024 · ACCEPTED · GATE 2 deferred (amends D-016)
+- No production installation until Phase 3 is complete **and** a targeted Opus review of the data-integrity code (`REVIEW_OPUS.md`) is done. Then the user is asked.
+
+## D-025 · ACCEPTED · Reconciliation
+- Triggers: server start and daily (a dashboard scheduled task), library scan completion, a delayed run after series, movies or collections are added or removed (deferred while a scan runs), a delayed verification after any collection write or failure (at most three without a quiet run), and on request.
+- Runs never overlap; requests made during a run share the next one. Reconciliation writes no franchise configuration except the projected collection ID, and never rewrites references (D-023).
+- Unresolved sources are classed as Missing, LocationUnavailable or Ambiguous. References are never deleted automatically.
+
+## D-026 · ACCEPTED · Record the collection ID before creating (refines D-021)
+- The BoxSet ID follows from its path, so it is saved first. An interruption then cannot leave an unrecorded plugin collection. Ownership still requires the marker (D-013).
+
+## D-027 · ACCEPTED · Backup and cleanup
+- Import restores only franchises that are absent or damaged beyond recovery; it never overwrites a readable one. The whole file is validated before any write.
+- Uninstall cleanup deletes owned collections, keeps definitions, and suspends projection until an administrator resumes it.
+- Uninstalling through Jellyfin triggers no automatic deletion.
+
+## D-028 · ACCEPTED · A different location is a replacement candidate, never an automatic substitute (amends D-003, D-010, D-011)
+- **User direction:** a separately existing copy must not silently replace the selected series because it shares provider IDs. Where continuity cannot be established confidently, keep the original reference and require explicit approval. Keep automatic recovery when the original returns.
+- **Rule:** provider IDs identify the work, not the copy. A provider-ID match is used automatically only at the **stored path** (the verified cached ID, or a new ID at the same path). A single match anywhere else, including a missing stored path, is a **replacement candidate**. Several or contradicting matches remain Ambiguous. Paths compare exactly.
+- **Effect:** while unapproved, the source is hidden from browsing, nothing is removed from or added to the collection for it, and the reference is unchanged. If the original returns to its path it resolves again with no action.
+- **Approval:** `PUT Admin/Franchises/{id}` with `If-Match`, giving the source's `sourceId` and the candidate's `itemId`. Approval replaces the reference, so a later return of the old original does not switch back.
+- **Cost:** renaming or relocating a series folder, remapping a media mount, or importing onto a server with different paths now needs approval for each affected source.
+- Automatic recovery of renames is **not** attempted: no reliable evidence of continuity is available without a design change (open question in `REVIEW_OPUS.md`).

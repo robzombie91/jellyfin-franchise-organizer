@@ -23,7 +23,8 @@ public sealed class FranchiseStore
     /// <summary>Number of backups kept per franchise.</summary>
     public const int BackupsKept = 10;
 
-    private static readonly JsonSerializerOptions Json = new()
+    /// <summary>Serialization used for stored and exported documents.</summary>
+    internal static readonly JsonSerializerOptions Json = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         WriteIndented = true,
@@ -43,42 +44,94 @@ public sealed class FranchiseStore
     {
         _root = root;
         _logger = logger;
+        RemoveInterruptedWrites();
     }
 
     private string MainDir => Path.Combine(_root, "franchises");
 
+    /// <summary>The IDs of all franchises, including any whose main file was lost but has backups.</summary>
+    /// <returns>IDs.</returns>
+    public IReadOnlyList<Guid> ListIds()
+    {
+        var files = Directory.Exists(MainDir) ? Directory.EnumerateFiles(MainDir, "*.json").Select(Path.GetFileNameWithoutExtension) : [];
+        var backupRoot = Path.Combine(_root, "backups");
+        var backups = Directory.Exists(backupRoot) ? Directory.EnumerateDirectories(backupRoot).Select(Path.GetFileName) : [];
+        return files.Concat(backups)
+            .Select(n => Guid.TryParseExact(n, "N", out var id) ? id : Guid.Empty)
+            .Where(id => id != Guid.Empty)
+            .Distinct()
+            .Order()
+            .ToList();
+    }
+
     /// <summary>Loads every readable franchise. Unreadable ones are logged and skipped.</summary>
     /// <returns>Franchises ordered by name.</returns>
-    public async Task<IReadOnlyList<StoredFranchise>> ListAsync()
+    public async Task<IReadOnlyList<StoredFranchise>> ListAsync() => (await ScanAsync().ConfigureAwait(false)).Franchises;
+
+    /// <summary>Loads every franchise and reports those that cannot be read.</summary>
+    /// <returns>Readable franchises ordered by name, and the IDs of unreadable ones.</returns>
+    public async Task<(IReadOnlyList<StoredFranchise> Franchises, IReadOnlyList<Guid> Unreadable)> ScanAsync()
     {
         var result = new List<StoredFranchise>();
-        if (!Directory.Exists(MainDir))
+        var unreadable = new List<Guid>();
+        foreach (var id in ListIds())
         {
-            return result;
-        }
-
-        foreach (var file in Directory.EnumerateFiles(MainDir, "*.json"))
-        {
-            if (!Guid.TryParseExact(Path.GetFileNameWithoutExtension(file), "N", out var id))
-            {
-                continue;
-            }
-
             try
             {
-                if (await GetAsync(id).ConfigureAwait(false) is { } stored)
+                // Checked under the lock, so a deletion since the listing is not mistaken for damage.
+                var (existed, stored) = await LockedAsync(id, () => Task.FromResult((Exists(id), Load(id)))).ConfigureAwait(false);
+                if (stored is not null)
                 {
                     result.Add(stored);
+                }
+                else if (existed)
+                {
+                    unreadable.Add(id);
                 }
             }
             catch (Exception ex) when (ex is FranchiseException or IOException or UnauthorizedAccessException)
             {
                 _logger.LogError(ex, "Franchise {Id} could not be loaded", id);
+                unreadable.Add(id);
             }
         }
 
-        return result.OrderBy(s => s.Document.Name, StringComparer.OrdinalIgnoreCase).ThenBy(s => s.Document.Id).ToList();
+        return (result.OrderBy(s => s.Document.Name, StringComparer.OrdinalIgnoreCase).ThenBy(s => s.Document.Id).ToList(), unreadable);
     }
+
+    /// <summary>
+    /// Writes an imported franchise, keeping its revision. Never replaces a readable one, or one with a newer
+    /// schema. Unusable remains of a damaged franchise are moved to quarantine.
+    /// </summary>
+    /// <param name="document">Document.</param>
+    /// <returns>False if the franchise already exists.</returns>
+    public Task<bool> RestoreAsync(FranchiseDocument document) => LockedAsync(document.Id, () =>
+    {
+        try
+        {
+            if (Load(document.Id) is not null)
+            {
+                return Task.FromResult(false);
+            }
+        }
+        catch (FranchiseException)
+        {
+            return Task.FromResult(false);
+        }
+
+        // Left in place, unusable backups with higher revisions would push the new one out of retention.
+        var backups = BackupDir(document.Id);
+        if (Directory.Exists(backups))
+        {
+            foreach (var unusable in Directory.GetFiles(backups))
+            {
+                MoveAside(unusable, "quarantine", document.Id);
+            }
+        }
+
+        Write(document);
+        return Task.FromResult(true);
+    });
 
     /// <summary>Loads one franchise.</summary>
     /// <param name="id">Franchise ID.</param>
@@ -90,7 +143,7 @@ public sealed class FranchiseStore
     /// <returns>The stored franchise.</returns>
     public Task<StoredFranchise> CreateAsync(FranchiseDocument document) => LockedAsync(document.Id, () =>
     {
-        if (File.Exists(MainPath(document.Id)))
+        if (Exists(document.Id))
         {
             throw new FranchiseException(FranchiseError.Conflict, "Franchise already exists.");
         }
@@ -135,12 +188,15 @@ public sealed class FranchiseStore
                 await beforeDelete(current.Document).ConfigureAwait(false);
             }
 
-            MoveAside(MainPath(id), "deleted", id);
+            // Backups go first: a main file without backups is intact, whereas backups without a main
+            // file would be treated as a lost file and restored.
             var backups = BackupDir(id);
             if (Directory.Exists(backups))
             {
                 Directory.Delete(backups, true);
             }
+
+            MoveAside(MainPath(id), "deleted", id);
 
             return true;
         });
@@ -150,7 +206,10 @@ public sealed class FranchiseStore
     private static string ETagOf(long revision, byte[] bytes)
         => string.Create(CultureInfo.InvariantCulture, $"\"r{revision}-{Convert.ToHexStringLower(SHA256.HashData(bytes).AsSpan(0, 8))}\"");
 
-    private static void WriteAtomic(string path, byte[] bytes)
+    /// <summary>Replaces a file so that readers see either the old or the new content.</summary>
+    /// <param name="path">Target.</param>
+    /// <param name="bytes">Content.</param>
+    internal static void WriteAtomic(string path, byte[] bytes)
     {
         var directory = Path.GetDirectoryName(path)!;
         Directory.CreateDirectory(directory);
@@ -168,6 +227,23 @@ public sealed class FranchiseStore
         finally
         {
             File.Delete(temp); // No-op after a successful move.
+        }
+    }
+
+    private bool Exists(Guid id) => File.Exists(MainPath(id)) || Directory.Exists(BackupDir(id));
+
+    // A crash during a write leaves only a temporary file; the target still holds the previous version.
+    private void RemoveInterruptedWrites()
+    {
+        if (!Directory.Exists(_root))
+        {
+            return;
+        }
+
+        foreach (var temp in Directory.EnumerateFiles(_root, ".*.tmp", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0 }))
+        {
+            _logger.LogWarning("Removing the remains of an interrupted write: {Path}", temp);
+            File.Delete(temp);
         }
     }
 
@@ -218,19 +294,21 @@ public sealed class FranchiseStore
     private StoredFranchise? Load(Guid id)
     {
         var path = MainPath(id);
-        if (!File.Exists(path))
+        if (File.Exists(path))
+        {
+            var bytes = File.ReadAllBytes(path);
+            if (TryParse(id, bytes, out var document, out var problem))
+            {
+                return new StoredFranchise(document!, ETagOf(document!.Revision, bytes));
+            }
+
+            var quarantined = MoveAside(path, "quarantine", id);
+            _logger.LogError("Franchise {Id} is corrupt ({Problem}); moved to {Path}", id, problem, quarantined);
+        }
+        else if (!Directory.Exists(BackupDir(id)))
         {
             return null;
         }
-
-        var bytes = File.ReadAllBytes(path);
-        if (TryParse(id, bytes, out var document, out var problem))
-        {
-            return new StoredFranchise(document!, ETagOf(document!.Revision, bytes));
-        }
-
-        var quarantined = MoveAside(path, "quarantine", id);
-        _logger.LogError("Franchise {Id} is corrupt ({Problem}); moved to {Path}", id, problem, quarantined);
 
         var backups = BackupDir(id);
         foreach (var backup in Directory.Exists(backups) ? Directory.GetFiles(backups, "*.json").OrderDescending(StringComparer.Ordinal).ToArray() : [])
@@ -244,6 +322,8 @@ public sealed class FranchiseStore
             }
         }
 
+        // The empty folder keeps the franchise listed as unreadable until it is restored by an import.
+        Directory.CreateDirectory(BackupDir(id));
         _logger.LogError("Franchise {Id} has no usable backup", id);
         return null;
     }

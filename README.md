@@ -3,7 +3,7 @@
 A personal-use Jellyfin **12.4** plugin, in early development. It presents existing TV series, movies and specials as unified **franchises**, with virtual seasons, categories, timelines and custom viewing orders. It never moves, duplicates or modifies the underlying media or metadata. Playback, watched state and resume all use Jellyfin's original items.
 
 ## Status
-**Phase 2 (two-series franchise, server side) is complete in the test instance. Awaiting GATE 2.** Franchises can be created and browsed through the REST API (see `ARCHITECTURE.md`) and appear as one native collection each. There is no web interface yet. The plugin is not installed on any production server, and routine use is not recommended before Phase 3 (D-016).
+**Phase 3 (reconciliation, recovery, backup, cleanup) is complete in the test instance. Awaiting a targeted review (`REVIEW_OPUS.md`), then GATE 2.** Franchises are created and browsed through the REST API (see `ARCHITECTURE.md`), appear as one native collection each, and are repaired automatically after library changes. A series found at a different path (renamed, relocated or another copy) is used only after approval. A dashboard page offers status, reconcile, export, import and cleanup. There is no franchise browsing interface yet. The plugin is not installed on any production server (D-024).
 
 ## Build
 Requires Docker only. The .NET 10 SDK image is pinned by digest.
@@ -23,6 +23,7 @@ Test instance commands are in `TEST_PLAN.md`.
 | `ROADMAP.md` | Phases and approval gates |
 | `TEST_PLAN.md` | Acceptance and regression tests |
 | `HANDOFF.md` | Current state and next task |
+| `REVIEW_OPUS.md` | Scope for the targeted review before production |
 | `CLAUDE.md` | Standing instructions for Claude sessions |
 | `research/phase0/` | Isolated test harness, Phase 0 probes and scale results |
 | `src/`, `tests/` | Plugin and xUnit tests |

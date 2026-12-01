@@ -136,6 +136,9 @@ public sealed class FranchiseStoreTests : IDisposable
 
         Assert.Null(await _w.Store.GetAsync(stored.Document.Id));
         Assert.Single(Directory.GetFiles(Path.Combine(_w.Root, "quarantine")));
+        // Still reported on later scans and after a restart.
+        Assert.Equal([stored.Document.Id], (await _w.NewStore().ScanAsync()).Unreadable);
+        Assert.Equal([stored.Document.Id], (await _w.NewStore().ScanAsync()).Unreadable);
     }
 
     [Fact]
