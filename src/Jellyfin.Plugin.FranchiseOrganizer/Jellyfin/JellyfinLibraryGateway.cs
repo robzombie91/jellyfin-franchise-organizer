@@ -51,26 +51,22 @@ public sealed class JellyfinLibraryGateway : ILibraryGateway
     }
 
     /// <inheritdoc />
-    public LocationState GetLocationState(string path)
-    {
-        var location = _libraryManager.GetVirtualFolders()
+    public string? FindLocation(string path)
+        => _libraryManager.GetVirtualFolders()
             .SelectMany(f => f.Locations)
             .FirstOrDefault(l => path.StartsWith(l.TrimEnd('/', '\\') + System.IO.Path.DirectorySeparatorChar, StringComparison.Ordinal));
-        if (location is null)
-        {
-            return LocationState.Available;
-        }
 
+    /// <inheritdoc />
+    public bool IsLocationReadable(string location)
+    {
         try
         {
             // Read-only check. Jellyfin likewise treats an empty library location as inaccessible.
-            return Directory.Exists(location) && Directory.EnumerateFileSystemEntries(location).Any()
-                ? LocationState.Available
-                : LocationState.Unavailable;
+            return Directory.Exists(location) && Directory.EnumerateFileSystemEntries(location).Any();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return LocationState.Unavailable;
+            return false;
         }
     }
 

@@ -137,3 +137,9 @@ Format: ID · status · decision · rationale (evidence IDs from `FEASIBILITY.md
 - **Approval:** `PUT Admin/Franchises/{id}` with `If-Match`, giving the source's `sourceId` and the candidate's `itemId`. Approval replaces the reference, so a later return of the old original does not switch back.
 - **Cost:** renaming or relocating a series folder, remapping a media mount, or importing onto a server with different paths now needs approval for each affected source.
 - Automatic recovery of renames is **not** attempted: no reliable evidence of continuity is available without a design change (open question in `REVIEW_OPUS.md`).
+
+## D-029 · PROPOSED (remediation of review M-2) · Bounded storage checks
+- The only plugin code that reads media storage is the "is this library location readable" diagnostic. It runs after the collection lock is released.
+- Each check runs on its own thread, is waited for at most 5 seconds, and then counts as `LocationUnavailable`. At most one check per location and four in total can be outstanding; a check already overdue is not waited for again.
+- A stuck thread cannot be cancelled. It ends when the filesystem call returns or the server stops.
+- This bounds the plugin only. Jellyfin's own scans and requests may still block on the same mount.

@@ -30,7 +30,27 @@ internal sealed class FakeLibrary : ILibraryGateway
 
     public LocationState Location { get; set; } = LocationState.Available;
 
-    public LocationState GetLocationState(string path) => Location;
+    /// <summary>Locations whose storage check blocks until the event is set, as on a hung mount.</summary>
+    public Dictionary<string, ManualResetEventSlim> Hung { get; } = [];
+
+    private int _checks;
+
+    /// <summary>Storage checks started.</summary>
+    public int Checks => _checks;
+
+    // The location is the parent directory.
+    public string? FindLocation(string path) => Path.GetDirectoryName(path);
+
+    public bool IsLocationReadable(string location)
+    {
+        Interlocked.Increment(ref _checks);
+        if (Hung.TryGetValue(location, out var released))
+        {
+            released.Wait(TimeSpan.FromSeconds(30));
+        }
+
+        return Location == LocationState.Available;
+    }
 
     public MediaItem? GetById(Guid id) => Items.FirstOrDefault(i => i.Id == id);
 
@@ -159,13 +179,19 @@ internal sealed class World : IDisposable
         Resolver = new ReferenceResolver(Library);
         Editor = new FranchiseEditor(Library, Resolver);
         Switch = new ProjectionSwitch(Root);
-        Projector = new CollectionProjector(Store, Resolver, Library, Collections, Switch, NullLogger<CollectionProjector>.Instance);
+        Probe = new LocationProbe(Library, TimeSpan.FromSeconds(5), NullLogger<LocationProbe>.Instance);
+        Projector = NewProjector(Probe);
         Reconciler = NewReconciler();
     }
 
     public ProjectionSwitch Switch { get; }
 
     public Reconciler Reconciler { get; }
+
+    public LocationProbe Probe { get; }
+
+    public CollectionProjector NewProjector(LocationProbe probe)
+        => new(Store, Resolver, probe, Collections, Switch, NullLogger<CollectionProjector>.Instance);
 
     public Reconciler NewReconciler() => new(Store, Projector, Root, NullLogger<Reconciler>.Instance);
 

@@ -84,7 +84,7 @@ public sealed class CollectionProjector : IDisposable
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly FranchiseStore _store;
     private readonly ReferenceResolver _resolver;
-    private readonly ILibraryGateway _library;
+    private readonly LocationProbe _locations;
     private readonly ICollectionGateway _collections;
     private readonly ProjectionSwitch _switch;
     private readonly ILogger<CollectionProjector> _logger;
@@ -92,21 +92,21 @@ public sealed class CollectionProjector : IDisposable
     /// <summary>Initializes a new instance of the <see cref="CollectionProjector"/> class.</summary>
     /// <param name="store">Store.</param>
     /// <param name="resolver">Resolver.</param>
-    /// <param name="library">Library lookups.</param>
+    /// <param name="locations">Bounded storage checks.</param>
     /// <param name="collections">BoxSet operations.</param>
     /// <param name="projectionSwitch">Suspension flag.</param>
     /// <param name="logger">Logger.</param>
     public CollectionProjector(
         FranchiseStore store,
         ReferenceResolver resolver,
-        ILibraryGateway library,
+        LocationProbe locations,
         ICollectionGateway collections,
         ProjectionSwitch projectionSwitch,
         ILogger<CollectionProjector> logger)
     {
         _store = store;
         _resolver = resolver;
-        _library = library;
+        _locations = locations;
         _collections = collections;
         _switch = projectionSwitch;
         _logger = logger;
@@ -129,12 +129,12 @@ public sealed class CollectionProjector : IDisposable
     public async Task<ProjectionResult> SyncAsync(Guid franchiseId)
     {
         ProjectionResult result;
+        var run = new Run();
         await _gate.WaitAsync().ConfigureAwait(false);
         try
         {
             var stored = await _store.GetAsync(franchiseId).ConfigureAwait(false)
                 ?? throw new FranchiseException(FranchiseError.NotFound, "Franchise not found.");
-            var run = new Run();
             try
             {
                 result = await SyncLockedAsync(stored.Document, run).ConfigureAwait(false);
@@ -155,7 +155,8 @@ public sealed class CollectionProjector : IDisposable
             NeedsVerification?.Invoke(this, EventArgs.Empty);
         }
 
-        return result;
+        // Storage is examined only after the lock is released: a hung mount must not delay other operations.
+        return result with { Unresolved = await DiagnoseAsync(run).ConfigureAwait(false) };
     }
 
     /// <summary>Deletes a franchise and, if requested and owned, its BoxSet.</summary>
@@ -278,7 +279,11 @@ public sealed class CollectionProjector : IDisposable
             }
             else
             {
-                run.Unresolved.Add(new UnresolvedSource(source.Id, Reason(source.Ref, resolution.Status)));
+                run.Unresolved.Add(new UnresolvedSource(source.Id, Reason(resolution.Status)));
+                if (resolution.Status == ResolutionStatus.Missing && source.Ref.Path is { } path)
+                {
+                    run.MissingPaths[source.Id] = path;
+                }
             }
         }
 
@@ -358,26 +363,28 @@ public sealed class CollectionProjector : IDisposable
             ? document
             : (await _store.SetCollectionIdAsync(document.Id, collectionId).ConfigureAwait(false)).Document;
 
-    private UnresolvedReason Reason(MediaRef reference, ResolutionStatus status)
+    private static UnresolvedReason Reason(ResolutionStatus status) => status switch
     {
-        switch (status)
-        {
-            case ResolutionStatus.Ambiguous:
-                return UnresolvedReason.Ambiguous;
-            case ResolutionStatus.ReplacementCandidate:
-                return UnresolvedReason.ReplacementCandidate;
-        }
+        ResolutionStatus.Ambiguous => UnresolvedReason.Ambiguous,
+        ResolutionStatus.ReplacementCandidate => UnresolvedReason.ReplacementCandidate,
+        _ => UnresolvedReason.Missing
+    };
 
-        return reference.Path is { } path && _library.GetLocationState(path) == LocationState.Unavailable
-            ? UnresolvedReason.LocationUnavailable
-            : UnresolvedReason.Missing;
-    }
+    // Distinguishes removed media from unreadable storage. Checks run together, so the wait is one timeout.
+    private async Task<IReadOnlyList<UnresolvedSource>> DiagnoseAsync(Run run)
+        => await Task.WhenAll(run.Unresolved.Select(async source =>
+            run.MissingPaths.TryGetValue(source.SourceId, out var path)
+                && await _locations.CheckAsync(path).ConfigureAwait(false) == LocationState.Unavailable
+                    ? source with { Reason = UnresolvedReason.LocationUnavailable }
+                    : source)).ConfigureAwait(false);
 
     private sealed class Run
     {
         public int Writes { get; set; }
 
         public List<UnresolvedSource> Unresolved { get; } = [];
+
+        public Dictionary<Guid, string> MissingPaths { get; } = [];
 
         public ProjectionResult Result(ProjectionStatus status, string? detail) => new(status, detail, Writes, Unresolved);
     }

@@ -27,16 +27,6 @@ public sealed record MediaItem(Guid Id, MediaKind Kind, string Name, string? Pat
     };
 }
 
-/// <summary>Whether the library location that held a path can currently be read.</summary>
-public enum LocationState
-{
-    /// <summary>The location is readable, or the path belongs to no library.</summary>
-    Available,
-
-    /// <summary>The location is absent or empty, as when a drive is not mounted.</summary>
-    Unavailable
-}
-
 /// <summary>Server-wide library lookups, with no user filtering. Never expose results without a visibility check.</summary>
 public interface ILibraryGateway
 {
@@ -57,8 +47,16 @@ public interface ILibraryGateway
     /// <returns>All matches.</returns>
     IReadOnlyList<MediaItem> FindByPath(MediaKind kind, string path);
 
-    /// <summary>Checks the library location containing a path. For diagnostics only.</summary>
-    /// <param name="path">Stored path of a reference.</param>
-    /// <returns>State.</returns>
-    LocationState GetLocationState(string path);
+    /// <summary>The library location containing a path, from server configuration only. Touches no media.</summary>
+    /// <param name="path">Path.</param>
+    /// <returns>Location, or null if no library contains the path.</returns>
+    string? FindLocation(string path);
+
+    /// <summary>
+    /// Whether a library location exists and is not empty. Reads storage and may block indefinitely on a
+    /// hung mount, so call it only through <see cref="LocationProbe"/>.
+    /// </summary>
+    /// <param name="location">Library location.</param>
+    /// <returns>True if readable.</returns>
+    bool IsLocationReadable(string location);
 }
