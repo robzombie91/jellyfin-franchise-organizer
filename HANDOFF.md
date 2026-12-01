@@ -1,20 +1,20 @@
 # Handoff
 
-**Updated:** 2026-12-01 by Sonnet 5.5 (production preparation).
+**Updated:** 2026-12-01 by Sonnet 5.5 (Phase 4).
 
 ## Current state
-- **Installed on production (2026-12-01)** and validated, with one franchise; see `PRODUCTION_INSTALL.md`. Awaiting the user's manual client checks. Rollback is documented and rehearsed.
-- Preparation is done as far as possible without root: see `PRODUCTION_INSTALL.md`. sudo needs the user's password; do not work around it (for example through Docker).
-- Release artifact: `~/jellyfin-unified-prod/artifact-70bf4b1/`; 304 runtime checks passed on it. Production media manifest: `~/jellyfin-unified-prod/media-before.json`.
-- `tools/production/` (install, API, media and rehearsal scripts) is **uncommitted**.
-- Rehearsals passed (44, and 42 production-like with no Collections library and NFO saver on). Production preflight reviewed; see `PRODUCTION_INSTALL.md`.
-- The user should delete the production API key after their checks.
-- The user asked that further half-hour test runs be postponed.
+- **Phase 4 is complete in the isolated instance and stopped at its gate.** Production still runs 0.1.0.0 with one franchise; Phase 4 is **not deployed** and needs approval.
+- Production manual acceptance (client playback, Home Screen Sections rows, deleting the API key) is **still outstanding** with the user and is separate from Phase 4.
+- Phase 4: schema v2 with season, item and group entries, flat and grouped section listing, view editing API, overrides, episode and movie sources. Design: D-032, `ARCHITECTURE.md`. Plugin version 0.2.0.0.
+- Tests: 148 unit; `phase4.py` 50 checks; Phase 2 65 and Phase 3 105 (regression); the earlier first-collection and production rehearsal suites were not rerun.
+- Production tooling (`tools/production/`) still pins the 0.1.0.0 artifact; upgrading needs a new artifact, pins, a rehearsal, and the user's approval.
 
 ## Next steps
-1. The user's manual validation; then decide on further franchises (not before the user agrees) or Phase 4.
+1. User decides: manual production acceptance; approval of D-032; Phase 5 (ordering and chronological timelines).
+2. Before any production upgrade: rehearse upgrade from 0.1.0.0 (the migration was tested at runtime against the installed build's artifact) and rollback.
 
 ## Open items
+- Phase 4 limits: no web interface yet; sections list all seasons of a series in memory (up to 200); a series season without a number is skipped; episode references match by their own provider IDs or path only; groups hold items, not seasons, and do not nest; the deferred review items (L-2, M-3, L-3) are unchanged.
 - Automatic rename recovery is an open architectural question in `REVIEW_OPUS.md`.
 - Known limitations: `REVIEW_OPUS.md` and `CODE_REVIEW.md`.
 - The delay before delayed reconciliation is the plugin setting `ReconcileDelaySeconds` (default 30); the dashboard page does not expose it.

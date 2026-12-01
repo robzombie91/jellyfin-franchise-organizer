@@ -38,7 +38,7 @@ def api():
         code, _ = fetch(path, headers)
         check(f"health rejects {label}", code == 401, code)
     code, body = fetch(path, auth(jf.token()))
-    check("health as admin", code == 200 and json.loads(body) == {"Status": "ok", "Version": "0.1.0.0"}, f"{code} {body!r}")
+    check("health as admin", code == 200 and json.loads(body) == {"Status": "ok", "Version": "0.2.0.0"}, f"{code} {body!r}")
 
     users, _ = jf.call("GET", "/Users")
     if not any(u["Name"] == "viewer" for u in users):

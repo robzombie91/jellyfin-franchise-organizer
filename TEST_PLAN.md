@@ -29,6 +29,20 @@ node browser.mjs $JF <boxset id> <output dir>
 | SG-3, skeleton part: Health returns 401 without a valid token, 200 for admin and non-admin | Passed. Write authorization and library filtering do not exist yet (Phase 2). |
 | SG-6, skeleton part: File Transformation absent, corrupted, throwing, returning null | Passed with the probe plugin. Must be repeated for the real callback in Phase 6. |
 
+## Phase 4 results (2026-12-01)
+| Suite | Result |
+|---|---|
+| `./build.sh` | 148 unit tests passed |
+| `research/phase0/run_phase4.sh <Kai dir> <Super dir>` | 50 checks passed (51 as run; one was a placeholder, since removed), 0 failed |
+| Phase 2 and Phase 3 suites, regression | 65 and 105 passed |
+
+Covered: both series as flat season entries in Jellyfin's own order, grouped listing, paging, position, name, number and hidden overrides without changing Jellyfin's data, a movie, a special episode, an OVA, a group and a single season of another series, collection membership (series and movies only), reorder and move, copying and deleting views, 400 and 428 and 412 handling, parallel edits, anonymous and non-admin refusal, a user without the Movies library, persistence across restart, a renamed series and a renamed movie (candidates, approval keeps the nodes and overrides, the original recovers by itself), unchanged watch state, and migration of a version 1 file written by the installed build.
+
+| ID | Result |
+|---|---|
+| F-0, F-1, F-2, F-3 | Passed |
+| F-4 | Passed with approval (D-028): overrides survive approval of a renamed series |
+
 ## N-1 results (run 2026-11-30, final build)
 | Suite | Result |
 |---|---|

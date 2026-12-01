@@ -154,3 +154,12 @@ Format: ID · status · decision · rationale (evidence IDs from `FEASIBILITY.md
 - The test mirrors Jellyfin's listing rule: some library from `GetCollectionFolders(boxSet)` must have the BoxSet's top folder in `PhysicalFolderIds`. Path containment alone missed a variant (C15).
 - Membership is still maintained as usual. For this condition itself the plugin writes nothing: it does not recreate or delete the collection, start a scan, or call Jellyfin initialisation methods.
 - The dashboard page shows instructions to run "Scan All Libraries". The status clears at the next reconciliation after a scan, which the post-scan task runs automatically.
+
+## D-032 · PROPOSED (Phase 4) · Entries, groups and schema version 2
+- A view is a tree of nodes: `series` (all seasons of a series, discovered at run time), `season` (one season of a series), `item` (one movie or episode, with a label: Movie, Special, Ova, Short, Featurette, Other), and `group` (a named container of items, one level deep: category, arc, era or virtual season). Nodes reference franchise sources; items and series are never copied.
+- Sources may now be series, movies or episodes. Episode references resolve by the same rules as series (D-010, D-011, D-028); matching uses the episode's own provider IDs or its path.
+- Schema version 2 adds the new node types. Version 1 files load unchanged, are never rewritten by reading, and are migrated by their first edit; their backups stay version 1. A build older than this one treats version 2 as newer and leaves it untouched (D-014 gate), so rolling back to 0.1.0.0 is safe.
+- The collection still holds one BoxSet per franchise (D-017) with series and movie sources only (D-002). Episode sources, such as specials, are listed by the franchise view, not the collection.
+- Order is the node order, plus `Position` overrides in the same space: a node's index, plus the season number divided by 1000 for the seasons of a series node. Phase 5 builds chronological ordering on this.
+- Flat presentation lists every season of every series node directly; grouped lists the series. Names, numbers and artwork come from Jellyfin; overrides add a virtual name, number, position or hidden flag.
+- Limits: 500 nodes per view, 20 views, 100 sources.

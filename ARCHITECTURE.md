@@ -72,6 +72,20 @@ All playback uses the **original item IDs**. This is option 4 from the brief, im
 
 An admin page in the dashboard uses the Admin routes.
 
+### Organization API (Phase 4)
+
+Browse (any signed-in user, filtered to what they can see), under `/FranchiseOrganizer/Franchises/{id}/Views`:
+
+| Route | Purpose |
+|---|---|
+| `GET Views` | the franchise's views |
+| `GET {viewId}/Sections?presentation=flat\|grouped&startIndex&limit` | ordered entries; flat lists every season of every series directly |
+| `GET {viewId}/Sections/{nodeId}/Items?season=&startIndex&limit` | episodes of a season, the seasons of a series, an item, or a group's items |
+
+Manage (administrators, `If-Match` required), under `/FranchiseOrganizer/Admin/Franchises/{id}/Views`: `POST` (create or copy a view), `PUT {viewId}`, `DELETE {viewId}`, `POST {viewId}/Nodes` (add series, season, item or group), `DELETE {viewId}/Nodes/{nodeId}`, `POST {viewId}/Nodes/{nodeId}/Move`, `PUT {viewId}/Overrides`. `PUT Admin/Franchises/{id}` now also accepts movie and episode sources. Entries reference Jellyfin items; names, numbers and artwork come from Jellyfin. Model and rules: D-032.
+
+Example, the Dragon Ball franchise in a flat view: Kai S1-S2, *Super S1 (named "Resurrection of F", position 0.0025)*, Kai S3-S6 (S7 hidden), the movie entry, Super S2-S5, an "Extras" group (a special and an OVA), and one season of another series.
+
 ### Reconciliation (Phase 3)
 
 ```
