@@ -255,7 +255,9 @@ def verify():
     result("other collections unchanged", not found, found[:20])
     expected = {**base["counts"], "BoxSet": base["counts"]["BoxSet"] + 1}
     result("item counts unchanged except one collection (no duplicate playable items)", now["counts"] == expected, (base["counts"], now["counts"]))
-    result("library saver settings unchanged", {f["Name"]: saver_summary(f) for f in libraries()} == base["libraries"])
+    after = {f["Name"]: saver_summary(f) for f in libraries()}
+    result("saver settings of the existing libraries unchanged", {k: after.get(k) for k in base["libraries"]} == base["libraries"])
+    print("INFO libraries added since the baseline:", sorted(set(after) - set(base["libraries"])) or "none")
     save("verify.json", {"passed": ok, "at": time.time(), "franchise": detail})
     sys.exit(0 if ok else 1)
 

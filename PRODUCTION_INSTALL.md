@@ -2,6 +2,17 @@
 
 **Status (2026-12-01): prepared, NOT installed.** Production is unchanged. Gate: GATE 2 granted by the user for a limited, supervised installation.
 
+## Production preflight (2026-12-01, run by the user)
+- Libraries: `Anime` (`/mnt/disk1/Anime`, where both series live): NFO saver **on**, SaveLocalMetadata off, real-time monitor on. `Movies` and `Shows`: no savers. "Save watched state in NFO" is off.
+- **No Collections library and no collections exist.** The plugin will create the first one; Jellyfin then registers the Collections library and starts one of its own library scans. This cannot be avoided. Possible outcome: "Library scan required" (finding N-1), cleared by running "Scan All Libraries".
+- Grouping off; no Franchise Organizer present; 2.4 GB data directory, 1.6 TB free.
+- Baseline (read-only): 304 items for the two series, 1 user, **no watched or resume state on these series** (so that part of the check is weak), 142 series, 12,543 episodes, 0 collections.
+- Extra safety copy of the 304 NFO files of the two series: `~/jellyfin-unified-prod/nfo-backup.tar.gz` (not in git).
+
+## Production-like rehearsal (2026-12-01)
+Same configuration as above (NFO saver on in the series library, no Collections library, real-time monitor on), after letting the test library settle with extra scans: 42 checks passed, 0 differences in 666 media entries across creation, restart, both rollbacks.
+An earlier run on an **unsettled** test library failed: the scan triggered by the first collection made Jellyfin rewrite 12 `season.nfo` files (season dates recomputed). Production's 12 equivalent files have kept their pre-Jellyfin timestamps through days of scans with the saver on, so they appear settled. `jfu-media.py compare` will show it if that is wrong; the NFO copy above allows manual restoration (the user's action, never mine).
+
 ## Preparation findings (read-only, without root)
 | Item | Finding |
 |---|---|

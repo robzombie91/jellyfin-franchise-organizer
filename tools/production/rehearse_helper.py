@@ -64,6 +64,13 @@ def setup():
     print("PASS rehearsal positive control: the NFO saver writes to media here")
     time.sleep(20)
     jf.wait_scan()
+    if prod_like:
+        # A long-running server has been scanned many times; let this library settle the same way, so that the
+        # scan caused by the first collection is judged against a settled library.
+        for _ in range(3):
+            jf.call("POST", "/Library/Refresh")
+            jf.wait_scan()
+            time.sleep(15)
 
 
 def wait():

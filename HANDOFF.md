@@ -7,7 +7,8 @@
 - Preparation is done as far as possible without root: see `PRODUCTION_INSTALL.md`. sudo needs the user's password; do not work around it (for example through Docker).
 - Release artifact: `~/jellyfin-unified-prod/artifact-70bf4b1/`; 304 runtime checks passed on it. Production media manifest: `~/jellyfin-unified-prod/media-before.json`.
 - `tools/production/` (install, API, media and rehearsal scripts) is **uncommitted**.
-- Rehearsal: **passed, 44 of 44**, after fixing a flaw in my check script (see `PRODUCTION_INSTALL.md`).
+- Rehearsals passed (44, and 42 production-like with no Collections library and NFO saver on). Production preflight reviewed; see `PRODUCTION_INSTALL.md`.
+- Next: the user runs backup and install (sudo); I then create the franchise and verify.
 - The user asked that further half-hour test runs be postponed.
 
 ## Next steps
