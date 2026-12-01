@@ -25,3 +25,11 @@ This roadmap was revised from the brief using the Phase 0 findings. Each **gate*
 | L-4 | Surface failed backup writes in the reconciliation status | Phase 4 |
 
 **Moved earlier than in the brief:** WWE-scale performance was validated in Phase 0 (§8), and the rule-based design accounts for it from Phase 2 onwards.
+
+## Phase 6 requirements recorded at the P5-G review (approved, not implemented)
+- **Optional hiding of original items, per franchise.** Off by default. The switch and its state are stored separately from the franchise documents (plugin configuration), so turning it off or rolling back needs no schema change.
+- **Presentation only, reversible.** Originals are filtered out of Jellyfin's own listings at presentation time; nothing is moved, renamed, copied or written, and unticking the option restores them immediately.
+- **Efficient lookup.** A resolved-member lookup maintained by the reconciler (earlier L-3), not a resolution per listed item, and permission-aware: it never reveals a member to a user who cannot see it.
+- **Fail open.** If the unified replacement cannot be shown (unreadable or newer-schema franchise, unresolved sources, switch off, error), the originals stay visible.
+- **Unsupported schema for non-admins.** A newer-schema franchise answers a non-admin as if it did not exist (404) and exposes no internal configuration detail; administrators get the explanation (earlier L-2).
+

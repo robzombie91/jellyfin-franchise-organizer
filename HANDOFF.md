@@ -1,35 +1,33 @@
 # Handoff
 
-**Updated:** 2026-12-01 by Opus 5.5 (Phase 4–5 targeted review).
+**Updated:** 2026-12-01 by Sonnet 5.5 (Phase 4–5 remediation).
 
 ## Current state
-- **Phase 5 is complete in the isolated instance and stopped at its gate.** Production still runs 0.1.0.0 with one franchise; Phases 4 and 5 are **not deployed** and need approval. Production manual acceptance (client playback, Home Screen Sections rows, deleting the API key) is still outstanding with the user.
-- Phase 5 is accepted; D-032 and D-033 are approved. Phase 5: schema 3; manual and chronological timelines; anchors between episodes; entry date overrides; paged timeline and next-entry APIs.
-- **Remediation gate P5-G is open.** The Phase 4–5 targeted review (`CODE_REVIEW.md`, section "Phase 4–5 targeted review", IDs prefixed `P5-`) found 1 High, 6 Medium and 7 Low findings, from source reading only. Phase 6 has not started and must wait for P5-R-1 to P5-R-6.
-- Phase 4 follow-ups done: no season truncation, unnumbered seasons kept, decimal positions, downgrade limits documented (D-033).
-- Tests: 175 unit; `phase5.py` 59; regression `phase4.py` 50 and Phase 2 65. Phase 3 and the first-collection and production rehearsal suites were not rerun (reconciler, projector and install tooling are unchanged).
-- Performance (test instance): 3,120-entry timeline, first page 102 ms cold, warm median 30 ms, p95 39 ms.
-- Production tooling still pins the 0.1.0.0 artifact. A production upgrade needs a new artifact, pins, a rehearsal (including the downgrade limits) and approval.
+- **Remediation gate P5-G is complete and awaits your approval.** All P5- findings are resolved or documented (`CODE_REVIEW.md`, "Remediation of the Phase 4–5 review"); decision D-034. Phase 6 has not started.
+- Production still runs 0.1.0.0 with one franchise; Phases 4, 5 and this remediation are **not deployed**. Production manual acceptance is still outstanding with you.
+- Tests: 204 unit; runtime `run_phase5r.sh` 31 (new), Phase 3 105, Phase 4 50, Phase 5 59, all passing. Phase 4's four failed expectations were updated to the new semantics (default season position, lowest schema).
+- Regression tests were written alongside the fixes, not shown failing on the old code.
 
 ## Next steps
-1. Remediate gate P5-G in this order: P5-R-1 (P5-H-1, seasons numbered by year), P5-R-2 (P5-M-4, migration without an edit), P5-R-3 (P5-M-6, page revision), P5-R-4 (P5-M-2, P5-M-3, hidden and anchored sections), P5-R-5 (P5-L-1, Next with no item), P5-R-6 (check P5-Q-1). Unit tests for each; runtime checks in the isolated instance for P5-H-1 and P5-M-4. P5-R-7 can be scheduled later.
-2. Then Phase 6 (web browser), including the approved optional, reversible, presentation-only hiding of original franchise members (off by default). Keep its switch in plugin configuration, not in franchise documents, and plan a reconciler-maintained resolved-member cache (earlier L-3). Map newer-schema 409 to 404 for non-admins (earlier L-2).
-3. User decides: production manual acceptance. Before any production upgrade: rehearse upgrade and rollback with the newer build (after P5-M-4 is fixed).
+1. You: approve gate P5-G (and D-034), then Phase 6 (web browser) with the requirements in `ROADMAP.md` ("Phase 6 requirements recorded at the P5-G review": optional per-franchise hiding of originals, off by default, stored outside franchise documents, presentation-only, reconciler-maintained resolved-member lookup, fail open, 404 for non-admins on newer-schema franchises).
+2. Phase 6 clients must follow the paging contract (`Revision` / `ifRevision`, 412 restarts from page 0).
+3. Before any production upgrade: new artifact, pins, rehearsal of upgrade and rollback (a series-only franchise now stays schema 1 and readable by 0.1.0.0), approval.
 
 ## Open items
-- Limits: no web interface yet; a franchise-wide timeline is built in memory from a cached per-series index (fine at thousands of entries, not designed for hundreds of thousands); anchors need a series shown in the same view; section positions do not affect chronological order; episode references match by their own provider IDs or path only; groups hold items, not seasons, and do not nest. Deferred review items L-2, M-3, L-3 are unchanged.
+- Limits: revision changes during scans and when the reconciler records a collection ID; timeline `TotalRecordCount` is before the access filter; fingerprint covers the listed account settings only; unnumbered seasons cannot be referenced by new edits (no stable identity); entry overrides are keyed by episode number (P5-L-4); sections do not de-duplicate episodes shared by two series nodes; explicit season positions reorder siblings only if set on each.
+- Not confirmed from source: whether a policy change raises `IUserManager.OnUserUpdated` in 12.4 (no source clone was available; the event exists in the installed assemblies). The access fingerprint does not depend on it.
+- Deferred earlier findings (L-2, M-3, L-3, L-4 of the first review, D-030) are unchanged; earlier L-3 (resolution cost) and L-2 (409 to 404) are now Phase 6 requirements.
 - Automatic rename recovery is an open architectural question in `REVIEW_OPUS.md`.
-- Known limitations: `REVIEW_OPUS.md` and `CODE_REVIEW.md`.
-- The delay before delayed reconciliation is the plugin setting `ReconcileDelaySeconds` (default 30); the dashboard page does not expose it.
 - Specials are listed only under season 0. A series split across folders shows only the referenced folder.
 - Old stopped container `jf-phase0` and its network still exist.
 
 ## Pitfalls
+- Builds and tests run through `./build.sh <cmd>` (Docker); `dotnet` on the host has no SDK. Do not run `./build.sh` while a runtime suite runs: it replaces the mounted `dist/` folder.
 - `/Items` without a user (an API key) shows collections in place of their members. Name a user in checks.
 - Never create a collection by plain name (C9). Never look up identity with grouping on (I8).
+- The collection ID is deterministic: a deleted-and-recreated BoxSet has the same ID.
 - The first-ever collection can lose a concurrent add (C13): wait for the scan, then verify.
-- Do not run `./build.sh` while a runtime suite runs: it replaces the mounted `dist/` folder.
-- `run_all.sh` takes about 35 minutes; run it in the background. Keep its log under `research/phase0/.data/`.
+- Runtime suites take 5–15 minutes each; run in the background, logs under `research/phase0/.data/`. Run one at a time (shared instance).
 - Jellyfin omits null properties from JSON responses. After a restart, wait for `/health`.
 - `harness.sh reset` deletes the test server state; the run scripts also delete `.data/media`.
 - Test credentials in the scripts are throwaway and for the test instance only.

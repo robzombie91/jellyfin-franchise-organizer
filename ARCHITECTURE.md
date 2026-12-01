@@ -93,7 +93,9 @@ Under `/FranchiseOrganizer/Franchises/{id}/Views/{viewId}` (any signed-in user, 
 | Route | Purpose |
 |---|---|
 | `GET Timeline?order=manual\|chronological&startIndex&limit` | one paged stream of playable items with index, date, date source and the user's watch state |
-| `GET Timeline/Next?order=` | first unplayed entry in that order, with its index (204 if all played) |
+| `GET Timeline/Next?order=` | first unplayed entry in that order, with its index and the `Revision` it belongs to (204 if all played) |
+
+Paging contract (D-034): Sections and Timeline responses carry `Revision`. Send it back as `ifRevision` on the following pages; a franchise edit, a library change or a change of the user's access answers **412**, and the client restarts from page 0. Entries the user cannot see are left out of pages and Next. Season numbers up to 9999 are accepted; unnumbered seasons (negative keys) cannot be referenced by new season nodes, anchors or overrides. An anchor needs series, season and episode.
 
 Admin additions under `/FranchiseOrganizer/Admin/Franchises/{id}/Views`: `PUT {viewId}` and `POST` accept `Ordering`; `PUT {viewId}/Nodes/{nodeId}/Anchor` and `DELETE` (anchor an item between episodes by season and episode number); `PUT {viewId}/EntryOverrides` (a sort date, or hide one entry); `POST {viewId}/Nodes` accepts `AnchorSeriesItemId`, `AnchorSeason`, `AnchorEpisode`, `AnchorPlacement`. Ordering rules and the downgrade limits: D-033.
 

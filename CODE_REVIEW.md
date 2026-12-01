@@ -205,12 +205,39 @@ The order is fully deterministic. Decimal positions compare correctly. Hidden en
 
 | Item | Findings | Before Phase 6 | Status |
 |---|---|---|---|
-| P5-R-1 | P5-H-1 | yes | Open |
-| P5-R-2 | P5-M-4 | yes | Open |
-| P5-R-3 | P5-M-6 | yes | Open |
-| P5-R-4 | P5-M-2, P5-M-3 | yes | Open |
-| P5-R-5 | P5-L-1 | yes | Open |
-| P5-R-6 | P5-Q-1 (check only) | yes | Open |
-| P5-R-7 | P5-M-1, P5-M-5, P5-L-2 to P5-L-7 | no, schedule | Open |
+| P5-R-1 | P5-H-1 | yes | Done (see remediation below) |
+| P5-R-2 | P5-M-4 | yes | Done |
+| P5-R-3 | P5-M-6 | yes | Done |
+| P5-R-4 | P5-M-2, P5-M-3 | yes | Done |
+| P5-R-5 | P5-L-1 | yes | Done |
+| P5-R-6 | P5-Q-1 (check only) | yes | Done: confirmed and fixed |
+| P5-R-7 | P5-M-1, P5-M-5, P5-L-2 to P5-L-7 | no, schedule | Done early (P5-L-4 documented only) |
 
 Each correction needs unit tests, and runtime checks in the isolated instance where Jellyfin behaviour is involved (P5-H-1, P5-M-1, P5-M-4). Production stays on 0.1.0.0.
+
+---
+
+# Remediation of the Phase 4–5 review (Sonnet 5.5, 2026-12-01)
+
+Decision: D-034. Evidence kinds are kept apart: **Review** = what Opus found by reading source (above); **Unit** = xUnit regression test in `RemediationTests.cs` (or the amended older tests); **Runtime** = `research/phase0/run_phase5r.sh` (31 checks) in the isolated instance, [RUN]. None of the review findings had been reproduced at runtime before the fix, and the regression tests were written alongside the corrections, not run against the old code first; the old behaviour is therefore established by the review's source reading only. Identifiers keep the `P5-` prefix; the unprefixed `L-4`, `M-3`, `L-2`, `L-3` of the earlier review are unchanged and still deferred (D-030).
+
+| Finding | Resolution | Unit | Runtime |
+|---|---|---|---|
+| P5-H-1 | Season order compared as a number, not a decimal fraction; season range raised to 9999 for nodes, anchors and both override kinds | `SeasonsNumberedByYear…` (manual and chronological), `SeasonOrderIsStructured…`, `YearNumberedSeasonsOrder…` | seasons 2019 and 2020: flat order, timeline, anchor, section and entry overrides, season node |
+| P5-M-1 | `EpisodeKey` carries `IndexNumberEnd`; anchors and overrides address the file by range | `AnchorsAroundAMultiEpisodeFile…`, `AnOverrideOnAnyNumber…` | Jellyfin reads `S01E05-E06` as 5–6; before 6 and after 6 land around the file; override on 6 hides it |
+| P5-M-2 | One `ViewContext.IsHidden` for flat, grouped, item lists, group children, timeline | `SectionHiddenWithoutASeason…`, `HidingAWholeSeries…`, `HiddenGroupChildren…` | whole-series hide in all four places |
+| P5-M-3 | `ViewContext.Host`: first visible, existing, not-hidden node per user; otherwise the item keeps its place | `HostIsChosenPerUser…`, `AnItemAnchoredToA…` (3 tests), `ItemsWithoutAnEligibleHost…` | missing season; user without the series library |
+| P5-M-4 | Store stamps the lowest schema the content needs and omits schema-3-only members below 3; D-032/D-033 text corrected | `RecordingTheCollection…`, `ReconciliationRecreating…`, `ImportRestoresEach…`, `ARemovedFeatureLowers…`, `VersionOneFiles…`, `VersionTwoFiles…` | collection deleted and recreated, rename: schema 1 and no new members; adding an item: schema 2 |
+| P5-M-5 | New references to unnumbered seasons are refused; existing ones load and can be cleared. Stable identities not implemented | `UnnumberedSeasonsCannotBeReferenced…` | 400 with reason |
+| P5-M-6 | `Revision` on Sections and Timeline (document revision plus library-index state); `ifRevision` → 412; Next returns the revision | `APageFromBefore…`, `NextCarriesTheRevision…` | stale after an edit and after a policy change |
+| P5-L-1 | Entries without an item are left out of Timeline pages and Next | `EntriesTheUserCanNoLongerSee…` | no null items after a policy change; Next has an item |
+| P5-L-2 | Per-user index checked against an access fingerprint on every use; `OnUserUpdated` also invalidates. `OnUserUpdated` exists in 12.4 (installed assemblies); that a policy change raises it is **not** confirmed | not unit-testable (needs Jellyfin's `User`) | blocked-tag change effective on the next request |
+| P5-L-3 | Index order breaks ties before the item ID | `EqualEpisodeNumbersKeepJellyfinsOrder…` | none (unit only) |
+| P5-L-4 | Documented only (D-034) | none | none |
+| P5-L-5 | Duplicates by resolved item; editor reuses and refuses; first node in view order wins everywhere | `ItemNodesForOneItem…`, `AHiddenFirstNode…`, `TwoSourcesForOneItem…` | none (unit only) |
+| P5-L-6 | Date inheritance by series item across nodes | `MissingDatesAreInherited…` | none (unit only) |
+| P5-L-7 | Partial anchors refused | `PartialAnchorsAreRejected…` | 400 |
+| P5-Q-1 | **Confirmed by reading** the projector: every non-episode source was added, so an anchor-only series became a member. Fixed: anchor-only sources are resolved and reported but not added | `ASeriesThatIsOnlyAnAnchorTarget…`, `…AlsoListedStays…` | members are the listed series and movie only |
+
+**Limits that remain:** the revision also changes during scans and whenever the reconciler records a collection ID (conservative); `TotalRecordCount` of a timeline counts entries before the access filter; the fingerprint covers the account settings listed in D-034, not every possible access input; sections do not de-duplicate episodes that two series nodes share; explicit season positions only reorder siblings if they are set on the siblings.
+

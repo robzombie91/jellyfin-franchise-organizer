@@ -103,11 +103,12 @@ ok("playback state shown is the user's own and unchanged",
    {e["Id"]: (e["UserData"]["Played"], e["UserData"]["PlaybackPositionTicks"]) for e in eps[:2]} == state_before, state_before)
 
 # ---------------------------------------------------------------- overrides
-code, _, raw = edit(fid, "PUT", f"/Views/{vid}/Overrides", {"NodeId": node_sup, "SeasonNumber": 1, "DisplayName": "Resurrection of F", "DisplayNumber": 8, "Position": 0.0025})
+code, _, raw = edit(fid, "PUT", f"/Views/{vid}/Overrides", {"NodeId": node_sup, "SeasonNumber": 1, "DisplayName": "Resurrection of F", "DisplayNumber": 8, "Position": 0.5})
 flat = sections(fid, vid)
 names = [s.get("Name") for s in flat]
 moved = next(s for s in flat if s["NodeId"].replace("-", "") == node_sup and s.get("SeasonNumber") == 1)
-ok("position override places a Super season between Kai seasons", code == 200 and flat.index(moved) == 2 and moved["Number"] == 8, (code, names[:4], raw[:200]))
+kai_count = sum(1 for s in flat if s["NodeId"].replace("-", "") == node_kai)
+ok("position override places a Super season after Kai's seasons and before Super's others (D-034)", code == 200 and flat.index(moved) == kai_count and moved["Number"] == 8, (code, names[:4], raw[:200]))
 ok("virtual name and number are shown beside Jellyfin's own", moved["Name"] == "Resurrection of F" and moved["NativeName"] == sup_seasons[0]["Name"], moved)
 ok("Jellyfin's season is not renamed", get(f"/Items/{sup_seasons[0]['Id']}")["Name"] == sup_seasons[0]["Name"])
 code, _, _ = edit(fid, "PUT", f"/Views/{vid}/Overrides", {"NodeId": node_kai, "SeasonNumber": kai_seasons[-1]["IndexNumber"], "Hidden": True})
@@ -182,7 +183,7 @@ before = json.dumps([(s["NodeId"], s.get("SeasonNumber"), s["Name"], s.get("Numb
 restart(); settle()
 after = json.dumps([(s["NodeId"], s.get("SeasonNumber"), s["Name"], s.get("Number"), s["Item"]["Id"] if s.get("Item") else None) for s in sections(fid, vid)])
 ok("organization persists across a restart", before == after)
-ok("the document is the current schema version (3)", json.load(open(f"{STORE}/franchises/{n(fid)}.json"))["schemaVersion"] == 3)
+ok("the document has the lowest schema its content needs (2: item and group nodes)", json.load(open(f"{STORE}/franchises/{n(fid)}.json"))["schemaVersion"] == 2)
 
 # ---------------------------------------------------------------- reconciliation and recovery
 os.rename(f"{MEDIA}/tv/Dragon Ball Z Kai", f"{MEDIA}/tv/Dragon Ball Z Kai Moved")
@@ -233,9 +234,9 @@ lviews = get(f"{API}/Franchises/{lid}/Views")
 ok("and browses it", len(sections(lid, lviews[0]["Id"], flat=False)) == 2 and len(sections(lid, lviews[0]["Id"], flat=True)) > 2)
 code, _, _ = edit(lid, "PUT", f"/Views/{lviews[0]['Id']}", {"Name": "Migrated"})
 migrated = json.load(open(legacy_file))
-ok("the first edit migrates it to the current version with the old nodes intact", code == 200 and migrated["schemaVersion"] == 3 and migrated["views"][0]["nodes"] == legacy["views"][0]["nodes"])
+ok("an edit that needs nothing newer keeps it at version 1 with the old nodes intact (D-034)", code == 200 and migrated["schemaVersion"] == 1 and migrated["views"][0]["nodes"] == legacy["views"][0]["nodes"])
 backups = [json.load(open(p))["schemaVersion"] for p in sorted(__import__("glob").glob(f"{STORE}/backups/{n(lid)}/*.json"))]
-ok("the version 1 backup is kept", 1 in backups and 3 in backups, backups)
+ok("every backup stays version 1", backups and set(backups) == {1}, backups)
 ok("the reconciler keeps it in sync", all(f["Status"] == "InSync" for f in req("POST", f"{API}/Admin/Reconciliation")[1]["Report"]["Franchises"]))
 req("DELETE", f"{ADMIN}/{lid}?deleteCollection=true", headers={"If-Match": detail(lid)[1]})
 

@@ -182,3 +182,15 @@ Not covered at runtime: parental-rating limits (library access and blocked tags 
 2. Rerun PoC-1…7 and R-1.
 3. Confirm the File Transformation injection still loads, or degrades cleanly.
 4. Diff the plugin API's OpenAPI document.
+
+## Phase 4–5 remediation results (2026-12-01, gate P5-G)
+| Suite | Result |
+|---|---|
+| `./build.sh` | 204 unit tests passed (175 before: 29 more, and 7 existing tests amended for the corrected semantics) |
+| `research/phase0/run_phase5r.sh` | 31 checks passed, 0 failed (new, synthetic media) |
+| `research/phase0/run_phase3.sh` (reconciliation, schema persistence) | 105 passed, 0 failed |
+| `research/phase0/run_phase4.sh <Kai dir> <Super dir>` (regression) | 50 passed after 4 expectations were updated to D-034 (first run: 46 passed, 4 failed, all intended changes: season position default, schema stays 1 or 2) |
+| `research/phase0/run_phase5.sh <Kai dir> <Super dir>` (regression) | 59 passed, 0 failed |
+
+Covered by the new runtime suite: seasons numbered by year; a multi-episode file; whole-series hide; anchors to a missing season and for a user without the series library; schema stability through collection recreation; refusal of unnumbered-season references and partial anchors; anchor-only series not in the collection; stale pages after an edit and after a policy change; no null entries after a policy change.
+
