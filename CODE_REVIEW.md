@@ -5,6 +5,30 @@
 ## Verdict
 **Approved after specified corrections:** R-1 to R-3 below, then supervised production testing. No Critical or High findings. No path was found that modifies media, modifies a collection without established ownership, or exposes hidden items to a non-admin.
 
+## Remediation status (Sonnet 5.5, 2026-11-30)
+The findings below are as originally written; line numbers refer to `0b248c2`.
+
+| Item | Findings | Status | Commit and evidence |
+|---|---|---|---|
+| R-1 | M-1, L-5 | **Resolved** | `56b9c2f`; unit tests |
+| R-2 | M-2 | **Resolved** for the plugin's own check (D-029); a real hung mount is untested at runtime | `11fad70`; unit tests |
+| R-3 | M-4 | **Tested; one scenario fails** (new finding N-1) | `first_collection.py`: 50 passed, 1 failed |
+| R-3 | L-1 | **Partly resolved:** mismatch is logged and an unmarked result is never recorded. A mismatch plus an interruption still needs manual repair | unit tests |
+| — | L-6 | **Resolved:** marker conflict tested at runtime | `first_collection.py` `api` |
+| R-4 | L-2 | Deferred (D-030) | |
+| R-5 | M-3, M-5, L-3, L-4 | Deferred (D-030) | |
+
+### N-1 · Medium · Confirmed (runtime) · Interrupted first-collection setup leaves the collection hidden while reported InSync
+- **Where:** projection status in `Projection/CollectionProjector.cs`; cause is Jellyfin's registration of the Collections library (C15).
+- **Trigger:** the server is killed about 0.15 s into creating the first collection the server has ever had. Reproduced in every run at that delay, not at 0.05 s or 0.4 s.
+- **Consequence:** ownership and membership are correct and nothing is lost, but the collection and the Collections library are not shown until a library scan. Restarts do not help. The plugin reports InSync.
+- **Cannot occur** on a server where the Collections library is already registered.
+- **Options (not implemented; R-3 says stop and report):** (a) report it in diagnostics and ask for a library scan, no new side effects; (b) additionally call `ILibraryManager.ValidateTopLibraryFolders`, a server maintenance call that needs its own review and test; (c) accept, with the production precondition that a Collections library already exists.
+- **Regression test:** the `kill:0.15` scenario, currently failing by design.
+
+## Verdict after remediation
+R-1 and R-2 are complete. R-3 exposed N-1, so the condition "corrections R-1 to R-3" is **not fully met** until the user chooses an option for N-1.
+
 ## Invariants checked
 | Invariant | Result |
 |---|---|

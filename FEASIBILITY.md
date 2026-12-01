@@ -93,6 +93,7 @@ Native collections can serve as a projection of the plugin's model, but they can
 | C12 | Jellyfin logged one `collection.xml` sharing violation when a collection was created and immediately given items through the stock API. Not seen on a plugin collection. | RUN (once) |
 | C13 | Creating the first collection on a server adds the Collections library and starts a scan; items added during it can be lost although the request succeeded (the C6 behaviour, seen again in Phase 3). Delayed verification covers this. | RUN (twice, intermittent); cause HYP from `EnsureLibraryFolder` calling `AddVirtualFolder(..., refreshLibrary: true)` |
 | C14 | With a library location absent, or present but empty, a scan kept that library's items (`inaccessible or empty, skipping`). | RUN (test instance) |
+| C15 | If the server is killed while registering the first Collections library, the library definition and the collection can exist while the library item does not. Restarts do not fix it: the collection is hidden from library views and `Recursive` queries, although it is readable by ID with correct marker and members. One library scan registers it. `ILibraryManager.ValidateTopLibraryFolders` is the step that was interrupted (SRC); calling it as a repair is untested. | RUN (reproduced twice at a 0.15 s kill) |
 
 ## 5. Playback, user data and Next Up
 

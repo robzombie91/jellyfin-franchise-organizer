@@ -15,4 +15,14 @@ This roadmap was revised from the brief using the Phase 0 findings. Each **gate*
 | 8 | `dateWindow()` rules; grouping by year, month, era, promotion, show and event type; WWE validation | Timeline pages of 50 render in under 300 ms at ≥3k items | Opus designs facets, Sonnet implements |
 | 9 | Upgrade drill (12.x minor bump in the test instance), config migration tests, maintenance docs | Upgrade checklist is green | Sonnet |
 
+## Deferred review findings (`CODE_REVIEW.md`, D-030)
+| Finding | Work | When |
+|---|---|---|
+| L-2 (R-4) | Browse routes return 404 for newer-schema files; consider repairing only from admin routes and reconciliation | Phase 4 |
+| M-3 | Re-read the document after collection writes and project once more if it changed | Phase 4 |
+| M-5 | Verify writes against persisted state, once a suitable Jellyfin API is confirmed in source | Before routine use is recommended |
+| L-3 | Cache resolutions for browse lists | Phase 4 or 6 |
+| L-4 | Surface failed backup writes in the reconciliation status | Phase 4 |
+| C15 | Report, or repair, a Collections library left unregistered by an interruption (needs a user decision) | Open |
+
 **Moved earlier than in the brief:** WWE-scale performance was validated in Phase 0 (§8), and the rule-based design accounts for it from Phase 2 onwards.

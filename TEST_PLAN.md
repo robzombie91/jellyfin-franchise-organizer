@@ -29,6 +29,22 @@ node browser.mjs $JF <boxset id> <output dir>
 | SG-3, skeleton part: Health returns 401 without a valid token, 200 for admin and non-admin | Passed. Write authorization and library filtering do not exist yet (Phase 2). |
 | SG-6, skeleton part: File Transformation absent, corrupted, throwing, returning null | Passed with the probe plugin. Must be repeated for the real callback in Phase 6. |
 
+## Review remediation results (run 2026-11-30)
+| Suite | Result |
+|---|---|
+| `./build.sh` | 127 unit tests passed |
+| `phase3.py`, `phase2.py` | 105 and 65 passed |
+| `admin_page.mjs`, Phase 1 checks | 10 and 18 passed |
+| `run_first_collection.sh` (7 fresh instances) | 50 passed, **1 failed** (N-1, `kill:0.15`) |
+
+`run_all.sh` now includes the first-collection scenarios and exits 1 while N-1 is open.
+
+| ID | Phase | Acceptance criterion | Result |
+|---|---|---|---|
+| FC-1 | 3 | The plugin creates a server's first collection by API, at startup, after a scan and during the initial scan: one owned collection, right members, persists | Passed |
+| FC-2 | 3 | A kill during that creation converges without manual action | **Failed** at one of three delays (N-1) |
+| M-2 | 3 | A storage check that never returns does not block sync, edit, delete or cleanup | Unit tests only |
+
 ## Phase 3 results (run 2026-11-30)
 ```
 ./build.sh                                                            # 111 unit tests passed

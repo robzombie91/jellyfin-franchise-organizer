@@ -143,3 +143,8 @@ Format: ID · status · decision · rationale (evidence IDs from `FEASIBILITY.md
 - Each check runs on its own thread, is waited for at most 5 seconds, and then counts as `LocationUnavailable`. At most one check per location and four in total can be outstanding; a check already overdue is not waited for again.
 - A stuck thread cannot be cancelled. It ends when the filesystem call returns or the server stops.
 - This bounds the plugin only. Jellyfin's own scans and requests may still block on the same mount.
+
+## D-030 · ACCEPTED · Deferred review findings
+- **R-4** (L-2: newer-schema franchises should return 404 on browse routes; repair-on-read) is deferred, not required before supervised testing.
+- **R-5** (M-3, M-5, L-3, L-4) is deferred to Phase 4 or later.
+- Owners and phases are listed in `ROADMAP.md`.
