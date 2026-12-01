@@ -122,3 +122,95 @@ Do these in order. Run `./build.sh` after each step, and `research/phase0/run_al
 | R-5 | no | M-3, M-5, L-3, L-4, L-6 | Defer to Phase 4 or later; record in `HANDOFF.md`. |
 
 **Supervised production test, after R-1 to R-3:** export first, keep projection to one franchise, and confirm the Phase 3 log shows no Conflict or Failed status.
+
+---
+
+# Phase 4–5 targeted review
+
+**Reviewer:** Opus 5.5, 2026-12-01. **Scope:** commits `aa827bc`, `f3cde63`, `5fcae95` and `dbc36ad` only: ordering, anchors, multi-episode files, duplicates, paging, caching, access, schema migration and rollback, and the Next endpoint. **Method:** source reading only. No tests or runtime checks were run and no code was changed. Paths are under `src/Jellyfin.Plugin.FranchiseOrganizer/`. Line numbers refer to `dbc36ad`.
+
+**Identifiers:** findings from this review carry the prefix `P5-` (for example `P5-M-3`). They are separate from the unprefixed findings of the review above (for example `M-3`, `L-2`), which keep their meaning.
+
+**Verification status:** *Confirmed (source)* = the defect was traced in the code; nothing here was run. *Hypothetical* = the code path exists but needs a particular library state. *Design limit* = behaves as written, but the behaviour is a risk.
+
+## Verdict
+1 High, 6 Medium and 7 Low findings. Before Phase 6, fix P5-H-1, P5-M-4, P5-M-6, P5-M-2, P5-M-3 and P5-L-1 (gate P5-G below). The rest can be scheduled later.
+
+## Findings
+
+### High
+
+**P5-H-1 · Confirmed (source) · Seasons numbered by year break ordering, and an admin cannot correct it**
+- **Where:** `Views/TimelineEngine.cs:117` (`Offset = key / 1000m`); `Views/ViewBrowser.cs:291`; `Model/DocumentValidator.cs:65,66,73,87` cap season keys at 999.
+- **Defect:** season 2019 gets an offset of 2.019, which crosses into later nodes' positions. A series at node 0 with seasons 2019 and 2020 sorts after the items at nodes 1 and 2, in both the manual timeline and the flat sections. Because the validator rejects seasons above 999, season nodes, anchors and overrides cannot refer to these seasons, so an admin cannot fix the order.
+- **Correction:** stop folding the season into the decimal rank. Compare `(position or node index, node index, season order, …)` as a tuple, where season order is the season's place in the sorted list of seasons. Keep `Position` as "node index plus a fraction". Raise the validator's season range (for example to 9999). Test with seasons 2019 and 2020.
+
+### Medium
+
+**P5-M-1 · Confirmed (source) · An anchor before an episode inside a multi-episode file lands after that file**
+- **Where:** `Views/TimelineEngine.cs:47,196,262`; `Jellyfin/JellyfinUserLibrary.cs:93`. `EpisodeKey` has no `IndexNumberEnd`.
+- **Defect:** with a file covering E5–E6, an anchor "before E6" gets Sub 11 and the file gets Sub 10, so the anchored item plays after E6. Entry overrides also cannot address E6.
+- **Correction:** carry `IndexNumberEnd`. A "before N" anchor goes before the file whose range contains N; an "after N" anchor goes after that file. Test both placements.
+
+**P5-M-2 · Confirmed (source) · Hiding a whole series is not applied consistently**
+- **Where:** `Views/TimelineEngine.cs:188` treats an `(node, null)` hidden override as hiding every season. `Views/ViewBrowser.cs:326-328` (flat sections) and `:122` (`ItemsAsync`) match only an exact key.
+- **Defect:** the editor accepts `(series, null, Hidden)`. The grouped presentation and the timeline then hide the series; the flat presentation and the season item lists still show it.
+- **Correction:** one shared `IsHidden(view, node, season)` helper, used in all three places.
+
+**P5-M-3 · Confirmed (source) · Anchored items can disappear from sections, or be hidden wrongly**
+- **Where:** `Views/ViewBrowser.cs:304`; `Views/TimelineEngine.cs:276-290` (`Host`).
+- **Defect:** `Host` ignores the user's visibility, whether the season exists, and hidden state. It returns the first series node even when that series hides the season and a later season node shows it.
+- **Consequences:** a user who can see the movie library but not the series library gets the movie in the timeline but in no section. An anchor to a season that does not exist (removed or renumbered) leaves the item in no section. An item can be hidden even though its season is visible through another node.
+- **Correction:** choose the host per user: the first node that is visible to them, shows that season (not hidden) and whose season exists; otherwise the item keeps its own place. Use the same rule in the timeline and section builders.
+
+**P5-M-4 · Confirmed path (source), hypothetical frequency · Files migrate to schema 3 without an edit, which weakens rollback**
+- **Where:** `Storage/FranchiseStore.cs:269,276` sets the current schema on every write. That includes `SetCollectionIdAsync` (`:170-175`), called by `Projection/CollectionProjector.cs:393-396` when a collection is created or recreated, and `RestoreAsync` (`:132`), used by backup import.
+- **Defect:** contradicts D-032 and D-033 ("migrate on their first edit"). If the reconciler recreates a deleted collection after the upgrade, a schema 1 franchise becomes schema 3 and 0.1.0.0 can no longer read it. The D-033 downgrade recipe ("restore the v1 backup") also fails through import, which writes schema 3; only copying the file by hand works.
+- **Correction:** `SetCollectionIdAsync` and `RestoreAsync` keep the document's version; better, `Write` stamps the lowest schema the content needs. Add tests and correct the D-033 wording.
+
+**P5-M-5 · Hypothetical · Keys for unnumbered seasons depend on position**
+- **Where:** `Views/TimelineEngine.cs:102-112` (`SeasonKeys`) numbers unnumbered seasons -1, -2, … in Jellyfin's order.
+- **Defect:** if a new unnumbered season appears, or the seasons' sort names change, every season node, anchor, section override and entry override with a negative key silently points to a different season.
+- **Correction:** store an identity for unnumbered seasons (provider IDs, path or name), or refuse negative keys for anchors and overrides and document the limit.
+
+**P5-M-6 · Hypothetical, by design · Pages can shift during edits**
+- **Where:** `Views/ViewBrowser.cs:100-106,157-161`; `Api/Contracts.cs:14` (`Page<T>` carries no revision).
+- **Defect:** every page is rebuilt from the latest document and library. An edit or scan between page requests skips or repeats entries, and the `Index` returned by Next goes stale.
+- **Correction:** return a `Revision` (document revision plus library-index version) on Sections, Timeline and Next responses. Accept an optional `ifRevision` and answer 412, or return a `stale` flag, so the client reloads.
+
+### Low
+
+- **P5-L-1 · Confirmed (source) · Next can return an entry with no item.** `Views/ViewBrowser.cs:174`: `d.Item?.UserData?.Played != true` is true when `Item` is null (item removed, or access changed after the index was cached). Timeline pages likewise send null-item entries that still show the item's season, episode and date. **Correction:** require `d.Item is { } i && i.UserData?.Played != true`; leave null-item entries out of Timeline pages.
+- **P5-L-2 · Confirmed (source) · The episode index cache ignores permission changes.** `Jellyfin/JellyfinUserLibrary.cs:32-41` invalidates only on item events. Series access is re-checked live (`:77`), so the gap is limited to episode-level rating or tag blocks, for up to 10 minutes (and it causes P5-L-1). Any item update invalidates every user's cache, which costs performance during scans. **Correction:** drop a user's entries when the account is updated (check that `IUserManager.OnUserUpdated` exists in 12.4 [HYP]).
+- **P5-L-3 · Confirmed (source) · Ties between episodes are ordered by item ID.** `Views/TimelineEngine.cs:148-150,196`: unnumbered and same-numbered episodes tie and are then ordered by an MD5 of the path, unlike Jellyfin's sort-name order in sections, and the order flips after a rename. **Correction:** break ties first by the episode's position in the already-sorted index query.
+- **P5-L-4 · Design limit · Entry overrides are keyed by episode number.** Same-numbered episodes collide, unnumbered episodes cannot be addressed (`Model/DocumentValidator.cs:87`), and renumbering moves an override (a "hide" can hide the wrong episode). **Correction:** document in D-033, or key by item identity.
+- **P5-L-5 · Confirmed (source), partly hypothetical · Duplicates are detected by source ID only.** `Services/ViewEditor.cs:333-339` compares source IDs and `:374` matches only `LastItemId`. If `LastItemId` is stale after a rename (unverified whether the reconciler updates it), the same item can be added as a second source; the timeline removes the duplicate (`Views/TimelineEngine.cs:137`), sections do not. `Views/ViewBrowser.cs:246` returns duplicate-free lists only for seasons that hold an anchored item. **Correction:** compare resolved item IDs; make sections either always remove duplicates or never.
+- **P5-L-6 · Confirmed (source) · Missing dates are inherited per node, not per series.** `Views/TimelineEngine.cs:295`: a series split across season nodes inherits within each season only. **Correction:** group by the series item, or amend D-033.
+- **P5-L-7 · Confirmed (source) · Partial anchor fields are ignored without an error.** `Services/ViewEditor.cs:213`: `AnchorSeason` or `AnchorPlacement` without a series or episode is dropped silently. **Correction:** reject partial anchors.
+
+### Not verified
+- **P5-Q-1:** whether an anchor-only series source (kept by `Services/ViewEditor.cs:122`) is added to the collection by the projector.
+
+### Checked and holds
+The order is fully deterministic. Decimal positions compare correctly. Hidden entries are excluded before duplicates are removed. Admin writes require `If-Match` and are validated. Schema 1 and 2 files load with the right defaults. Browse access is checked per item for the requesting user.
+
+## Effect on Phase 6
+- **P5-M-6** must be fixed before the web UI pages through results. **P5-M-2, P5-M-3 and P5-L-1** become visible once the UI shows sections and the timeline side by side.
+- **Hiding original members (approved Phase 6 requirement):** store the switch in plugin configuration, not in franchise documents, so turning it off or rolling back needs no schema change. Fix **P5-M-4** first either way.
+- **Earlier L-3** (resolution cost) becomes material: hiding originals puts member lookups on busy library-listing paths, and `Views/ViewBrowser.cs:237-238` already resolves sources repeatedly within each request. Phase 6 needs a resolved-member cache maintained by the reconciler.
+- **Earlier L-2** (newer-schema files answer 409) matters for any rollback that involves hiding; map it to 404 for non-admins.
+- **Earlier M-3** is unaffected. **P5-H-1** does not block Phase 6 but decides whether the UI shows a correct order.
+
+## Remediation gate P5-G
+
+| Item | Findings | Before Phase 6 | Status |
+|---|---|---|---|
+| P5-R-1 | P5-H-1 | yes | Open |
+| P5-R-2 | P5-M-4 | yes | Open |
+| P5-R-3 | P5-M-6 | yes | Open |
+| P5-R-4 | P5-M-2, P5-M-3 | yes | Open |
+| P5-R-5 | P5-L-1 | yes | Open |
+| P5-R-6 | P5-Q-1 (check only) | yes | Open |
+| P5-R-7 | P5-M-1, P5-M-5, P5-L-2 to P5-L-7 | no, schedule | Open |
+
+Each correction needs unit tests, and runtime checks in the isolated instance where Jellyfin behaviour is involved (P5-H-1, P5-M-1, P5-M-4). Production stays on 0.1.0.0.
