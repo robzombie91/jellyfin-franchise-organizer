@@ -152,7 +152,8 @@ public sealed class Reconciler : IDisposable
             _logger.LogInformation("Franchise {Id}: source {Source} is no longer unresolved", after.Id, source.SourceId);
         }
 
-        if (after.Status is ProjectionStatus.Conflict or ProjectionStatus.Failed && before?.Status != after.Status)
+        if (after.Status is ProjectionStatus.Conflict or ProjectionStatus.Failed or ProjectionStatus.LibraryScanRequired
+            && before?.Status != after.Status)
         {
             _logger.LogWarning("Franchise {Id}: {Status}. {Detail}", after.Id, after.Status, after.Detail);
         }

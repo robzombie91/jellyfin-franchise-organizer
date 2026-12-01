@@ -138,7 +138,7 @@ Format: ID · status · decision · rationale (evidence IDs from `FEASIBILITY.md
 - **Cost:** renaming or relocating a series folder, remapping a media mount, or importing onto a server with different paths now needs approval for each affected source.
 - Automatic recovery of renames is **not** attempted: no reliable evidence of continuity is available without a design change (open question in `REVIEW_OPUS.md`).
 
-## D-029 · PROPOSED (remediation of review M-2) · Bounded storage checks
+## D-029 · ACCEPTED (remediation of review M-2) · Bounded storage checks
 - The only plugin code that reads media storage is the "is this library location readable" diagnostic. It runs after the collection lock is released.
 - Each check runs on its own thread, is waited for at most 5 seconds, and then counts as `LocationUnavailable`. At most one check per location and four in total can be outstanding; a check already overdue is not waited for again.
 - A stuck thread cannot be cancelled. It ends when the filesystem call returns or the server stops.
@@ -148,3 +148,9 @@ Format: ID · status · decision · rationale (evidence IDs from `FEASIBILITY.md
 - **R-4** (L-2: newer-schema franchises should return 404 on browse routes; repair-on-read) is deferred, not required before supervised testing.
 - **R-5** (M-3, M-5, L-3, L-4) is deferred to Phase 4 or later.
 - Owners and phases are listed in `ROADMAP.md`.
+
+## D-031 · ACCEPTED · An unexposed collection is reported, not repaired (finding N-1, option A)
+- A BoxSet that no library would list gives the status **LibraryScanRequired** instead of InSync or Partial. Conflict, Failed and Suspended take precedence.
+- The test mirrors Jellyfin's listing rule: some library from `GetCollectionFolders(boxSet)` must have the BoxSet's top folder in `PhysicalFolderIds`. Path containment alone missed a variant (C15).
+- Membership is still maintained as usual. For this condition itself the plugin writes nothing: it does not recreate or delete the collection, start a scan, or call Jellyfin initialisation methods.
+- The dashboard page shows instructions to run "Scan All Libraries". The status clears at the next reconciliation after a scan, which the post-scan task runs automatically.

@@ -9,6 +9,11 @@
       <p>Franchise collections are managed by the plugin. Changes made to their members by hand are not kept. A replacement candidate is not used until it is approved.</p>
       <p id="foMessage" role="status"></p>
       <p id="foSummary"></p>
+      <div id="foScanNotice" role="alert" hidden>
+        <h3>Library scan required</h3>
+        <p id="foScanText"></p>
+        <p><a is="emby-linkbutton" class="button-link" href="#/dashboard/libraries">Open Libraries</a></p>
+      </div>
       <div id="foList"></div>
       <p>
         <button is="emby-button" type="button" id="foReconcile" class="raised button-submit"><span>Reconcile now</span></button>
@@ -50,10 +55,15 @@
         var report = status.Report;
         el('foSummary').textContent = (status.Suspended ? 'Collections are suspended. ' : '')
           + (report ? 'Last reconciled ' + new Date(report.CompletedAt).toLocaleString() + '.' : 'Not reconciled yet.');
+        var blocked = (report ? report.Franchises : []).filter(function (f) { return f.Status === 'LibraryScanRequired'; });
+        el('foScanNotice').hidden = blocked.length === 0;
+        el('foScanText').textContent = blocked.length === 0 ? '' : 'Affected: '
+          + blocked.map(function (f) { return f.Name; }).join(', ') + '. Run "Scan All Libraries" under Libraries. '
+          + 'Nothing needs to be recreated; this notice clears after the scan.';
         var list = el('foList');
         list.textContent = '';
         (report ? report.Franchises : []).forEach(function (f) {
-          line(list, 'h3', f.Name + ': ' + f.Status);
+          line(list, 'h3', f.Name + ': ' + (f.Status === 'LibraryScanRequired' ? 'Library scan required' : f.Status));
           if (f.Detail) { line(list, 'p', f.Detail); }
           var ul = line(list, 'ul', '');
           f.Unresolved.forEach(function (u) {

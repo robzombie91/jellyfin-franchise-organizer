@@ -29,6 +29,24 @@ node browser.mjs $JF <boxset id> <output dir>
 | SG-3, skeleton part: Health returns 401 without a valid token, 200 for admin and non-admin | Passed. Write authorization and library filtering do not exist yet (Phase 2). |
 | SG-6, skeleton part: File Transformation absent, corrupted, throwing, returning null | Passed with the probe plugin. Must be repeated for the real callback in Phase 6. |
 
+## N-1 results (run 2026-11-30, final build)
+| Suite | Result |
+|---|---|
+| `./build.sh` | 132 unit tests passed |
+| `phase3.py`, `phase2.py` | 105 and 65 passed |
+| `admin_page.mjs`, Phase 1 checks | 10 and 18 passed |
+| `run_first_collection.sh` | 106 passed, 0 failed |
+
+`run_all.sh` exits 0. `kill:library` kills the server as the Collections library definition appears and retries with small offsets until the interrupted state occurs.
+
+| ID | Phase | Acceptance criterion | Result |
+|---|---|---|---|
+| FC-2 | 3 | After a kill during first-collection creation, the status is InSync only if the collection is listed | Passed |
+| FC-3 | 3 | A hidden collection is reported as Library scan required with dashboard instructions; ownership, membership and configuration are unchanged; no scan is started; no duplicate is made; the status clears after a scan | Passed for both variants (the second in a separate trial set on the same build) |
+| FC-4 | 3 | A server with an existing Collections library never shows the diagnostic | Passed |
+
+The results below are the earlier state, before the N-1 correction.
+
 ## Review remediation results (run 2026-11-30)
 | Suite | Result |
 |---|---|

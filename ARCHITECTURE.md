@@ -82,7 +82,9 @@ verification after a write ────┤   (single flight)   (one at a time; o
 admin request ─────────────────┘        └─► status.json (diagnostics only)
 ```
 
-Rules are in D-022, D-025 and D-026. Files under `PluginConfigurationsPath/FranchiseOrganizer/`: `franchises/`, `backups/`, `quarantine/`, `deleted/`, `status.json`, `projection-suspended`.
+Projection statuses: InSync, Partial, Conflict, Failed, Suspended, and LibraryScanRequired (the BoxSet is correct but no library exposes it, D-031).
+
+Rules are in D-022, D-025, D-026 and D-031. Files under `PluginConfigurationsPath/FranchiseOrganizer/`: `franchises/`, `backups/`, `quarantine/`, `deleted/`, `status.json`, `projection-suspended`.
 
 Source and list routes take `startIndex` and `limit` (1–200). Seasons and episodes are queried live.
 

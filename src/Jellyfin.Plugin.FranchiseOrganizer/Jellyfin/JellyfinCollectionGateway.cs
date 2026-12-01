@@ -143,5 +143,12 @@ public sealed class JellyfinCollectionGateway : ICollectionGateway
         boxSet.Name,
         boxSet.ProviderIds.GetValueOrDefault(FranchiseExternalId.ProviderKey),
         IsManaged(boxSet),
-        boxSet.LinkedChildren.Where(c => c.ItemId.HasValue).Select(c => c.ItemId!.Value).ToList());
+        boxSet.LinkedChildren.Where(c => c.ItemId.HasValue).Select(c => c.ItemId!.Value).ToList(),
+        IsInLibrary(boxSet));
+
+    // Mirrors how Jellyfin scopes a library listing: to the physical folders the library is linked to. A library
+    // that contains the path but is not yet linked to its folder shows nothing, so the path alone is not enough.
+    private bool IsInLibrary(BoxSet boxSet)
+        => boxSet.GetTopParent() is { } top
+            && _libraryManager.GetCollectionFolders(boxSet).OfType<CollectionFolder>().Any(f => f.PhysicalFolderIds.Contains(top.Id));
 }

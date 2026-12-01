@@ -6,7 +6,8 @@ namespace Jellyfin.Plugin.FranchiseOrganizer.Projection;
 /// <param name="Marker">Plugin ownership marker, if any.</param>
 /// <param name="IsManaged">Whether it lives in the server's own collections folder, not in a media library.</param>
 /// <param name="MemberIds">Linked item IDs.</param>
-public sealed record CollectionState(Guid Id, string Name, string? Marker, bool IsManaged, IReadOnlyList<Guid> MemberIds);
+/// <param name="IsInLibrary">Whether a registered library contains it, so that users can find it.</param>
+public sealed record CollectionState(Guid Id, string Name, string? Marker, bool IsManaged, IReadOnlyList<Guid> MemberIds, bool IsInLibrary);
 
 /// <summary>BoxSet operations. Callers must establish ownership before any modifying call (D-013).</summary>
 public interface ICollectionGateway

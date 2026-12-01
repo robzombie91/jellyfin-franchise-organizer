@@ -23,6 +23,5 @@ This roadmap was revised from the brief using the Phase 0 findings. Each **gate*
 | M-5 | Verify writes against persisted state, once a suitable Jellyfin API is confirmed in source | Before routine use is recommended |
 | L-3 | Cache resolutions for browse lists | Phase 4 or 6 |
 | L-4 | Surface failed backup writes in the reconciliation status | Phase 4 |
-| C15 | Report, or repair, a Collections library left unregistered by an interruption (needs a user decision) | Open |
 
 **Moved earlier than in the brief:** WWE-scale performance was validated in Phase 0 (§8), and the rule-based design accounts for it from Phase 2 onwards.

@@ -97,12 +97,16 @@ internal sealed class FakeCollections : ICollectionGateway
 
     public CollectionState Put(string name, string? marker, bool managed = true, params Guid[] members)
     {
-        var state = new CollectionState(Guid.NewGuid(), name, marker, managed, members);
+        var state = new CollectionState(Guid.NewGuid(), name, marker, managed, members, true);
         Sets[state.Id] = state;
         return state;
     }
 
-    public CollectionState? Get(Guid id) => Sets.GetValueOrDefault(id);
+    /// <summary>Whether the Collections library is unregistered, hiding every collection (N-1).</summary>
+    public bool LibraryUnregistered { get; set; }
+
+    public CollectionState? Get(Guid id)
+        => Sets.GetValueOrDefault(id) is { } state ? state with { IsInLibrary = !LibraryUnregistered } : null;
 
     public IReadOnlyList<CollectionState> FindByMarker(string marker)
     {
@@ -118,7 +122,7 @@ internal sealed class FakeCollections : ICollectionGateway
         Writes.Add("create");
         if (ReturnExisting is { } existing) { return Task.FromResult(existing); }
         var id = ActualId ?? PlannedId(name, marker);
-        Sets[id] = new CollectionState(id, name, marker, true, []);
+        Sets[id] = new CollectionState(id, name, marker, true, [], true);
         return CrashAfterCreate ? throw new IOException("interrupted") : Task.FromResult(id);
     }
 

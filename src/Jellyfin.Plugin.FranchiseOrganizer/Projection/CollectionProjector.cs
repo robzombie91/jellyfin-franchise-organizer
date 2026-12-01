@@ -23,7 +23,13 @@ public enum ProjectionStatus
     Failed,
 
     /// <summary>Projection is suspended after uninstall cleanup.</summary>
-    Suspended
+    Suspended,
+
+    /// <summary>
+    /// The BoxSet is correct, but no registered library contains it, so it is not shown (finding N-1). A
+    /// library scan by an administrator is needed; the plugin does not start one.
+    /// </summary>
+    LibraryScanRequired
 }
 
 /// <summary>Why a source is unresolved.</summary>
@@ -81,6 +87,11 @@ public sealed record CleanupResult(Guid FranchiseId, CleanupOutcome Outcome);
 /// </summary>
 public sealed class CollectionProjector : IDisposable
 {
+    /// <summary>What an administrator is told when a library scan is required.</summary>
+    public const string ScanInstructions =
+        "The collection is correct but Jellyfin is not showing it, because its Collections library is not fully set up. "
+        + "In the dashboard, open Libraries and run \"Scan All Libraries\". If this remains after the scan, check that the Collections library exists.";
+
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly FranchiseStore _store;
     private readonly ReferenceResolver _resolver;
@@ -348,9 +359,15 @@ public sealed class CollectionProjector : IDisposable
             var rename = !string.Equals(state.Name, document.Name, StringComparison.Ordinal);
             if (add.Count == 0 && remove.Count == 0 && !rename)
             {
-                return complete
-                    ? run.Result(ProjectionStatus.InSync, null)
-                    : run.Result(ProjectionStatus.Partial, $"{run.Unresolved.Count} source(s) unresolved.");
+                var unresolved = complete ? null : $"{run.Unresolved.Count} source(s) unresolved.";
+
+                // Reported only; repairing, recreating or scanning is not the plugin's job.
+                if (!state.IsInLibrary)
+                {
+                    return run.Result(ProjectionStatus.LibraryScanRequired, unresolved is null ? ScanInstructions : $"{ScanInstructions} {unresolved}");
+                }
+
+                return run.Result(complete ? ProjectionStatus.InSync : ProjectionStatus.Partial, unresolved);
             }
 
             if (attempt == 2)

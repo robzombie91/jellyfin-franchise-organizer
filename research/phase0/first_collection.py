@@ -1,11 +1,13 @@
 """The plugin creates the first collection a server has ever had (review findings M-4, L-1, L-6).
 
-Usage: first_collection.py api|scan|startup|postscan|kill:<seconds>
+Usage: first_collection.py api|existing|scan|startup|postscan|kill:<seconds>|kill:library[+<seconds>]
+kill:library kills the server as soon as the Collections library definition appears on disk, which is
+inside Jellyfin's registration of it. It exits 3 if that run did not end in the interrupted state.
 Each scenario needs a freshly reset instance: use run_first_collection.sh.
 """
-import glob, json, os, subprocess, sys, threading, time, urllib.parse
+import glob, hashlib, json, os, signal, subprocess, sys, threading, time, urllib.parse
 
-from testlib import (ADMIN, API, DATA, STORE, box, check, create, detail, get, items, jf, members, n, req, restart, results,
+from testlib import (ADMIN, API, DATA, HERE, STORE, box, check, create, detail, get, items, jf, members, n, req, restart, results,
                      scan, series_ids, sync)
 
 MAINT = API + "/Admin"
@@ -71,6 +73,72 @@ def owned(fid):
     return cid == sets[0]["Id"] and sets[0]["Name"] == "First" and members(cid) == wanted()
 
 
+def status_of(fid):
+    """The stored report only; asking does not reconcile."""
+    report = get(MAINT + "/Reconciliation").get("Report") or {"Franchises": []}
+    return next((f for f in report["Franchises"] if n(f["Id"]) == n(fid)), {})
+
+
+def collection_dirs():
+    return sorted(glob.glob(COLLECTIONS + "/*"))
+
+
+def last_library_scan():
+    task = next(t for t in get("/ScheduledTasks") if t["Key"] == "RefreshLibrary")
+    return (task.get("LastExecutionResult") or {}).get("EndTimeUtc"), task["State"]
+
+
+def dashboard(expected):
+    shots = os.environ.get("SHOTS", DATA + "/shots")
+    os.makedirs(shots, exist_ok=True)
+    out = subprocess.run(["node", "notice.mjs", jf.BASE, expected, shots], cwd=HERE, capture_output=True, text=True, timeout=150)
+    print(out.stdout.strip())
+    ok(f"dashboard notice {expected}", out.returncode == 0, out.stdout + out.stderr[-600:])
+
+
+def hidden_then_recovered(fid):
+    """N-1: correct but unexposed collection is reported, left alone, and cleared by an administrator's scan."""
+    cid = n(detail(fid)[0]["CollectionId"])
+    linked = [v.get("ItemId") for v in get("/Library/VirtualFolders") if v.get("CollectionType") == "boxsets"]
+    print("INFO hidden variant:", "library item exists but shows nothing" if any(linked) else "library item missing")
+    state_ = status_of(fid)
+    ok("not reported as synchronized", state_.get("Status") == "LibraryScanRequired", state_)
+    ok("diagnostic gives instructions", "Scan All Libraries" in (state_.get("Detail") or ""), state_)
+    ok("sync reports the same", sync(fid) == "LibraryScanRequired")
+
+    def snapshot():
+        item = box(cid)[0]
+        xml = glob.glob(f"{COLLECTIONS}/*{n(fid)}*/collection.xml")
+        return (item["Id"], item["Name"], item["ProviderIds"].get("FranchiseOrganizer"), members(cid), collection_dirs(),
+                [(os.stat(p).st_mtime_ns, hashlib.sha256(open(p, "rb").read()).hexdigest()) for p in xml],
+                detail(fid)[0]["Revision"], detail(fid)[0]["CollectionId"])
+
+    settle()
+    before = snapshot()
+    ok("ownership and membership correct while hidden",
+       before[0] == cid and before[2] == n(fid) and before[3] == wanted() and len(before[4]) == 1, before)
+    scanned = last_library_scan()
+    reports = [reconcile() for _ in range(3)]
+    ok("repeated runs write nothing", all(f["Writes"] == 0 and f["Status"] == "LibraryScanRequired" for r in reports for f in r["Report"]["Franchises"]), reports[-1])
+    time.sleep(15)
+    restart(); settle()
+    ok("persists across a restart", status_of(fid).get("Status") == "LibraryScanRequired" and not boxsets(), (status_of(fid), boxsets()))
+    ok("no library scan was started", last_library_scan() == scanned and scanned[1] == "Idle", (scanned, last_library_scan()))
+    ok("collection not recreated, duplicated, rewritten or deleted", snapshot() == before, (before, snapshot()))
+    dashboard("shown")
+
+    scan(); jf.wait_scan()
+    cleared = wait_for(lambda: status_of(fid).get("Status") == "InSync", 60)
+    ok("diagnostic clears by itself after a library scan", cleared and not status_of(fid).get("Detail"), status_of(fid))
+    settle()
+    ok("same collection, now visible, with ownership and membership kept", owned(fid) and boxsets()[0]["Id"] == cid, (boxsets(), detail(fid)[0]))
+    after = snapshot()
+    ok("no duplicate and no configuration change", after[4] == before[4] and after[6:] == before[6:], (before, after))
+    dashboard("hidden")
+    restart(); settle()
+    ok("stays in sync after a restart", status_of(fid).get("Status") == "InSync" and owned(fid), status_of(fid))
+
+
 def new_franchise():
     ids = series_ids()
     return create("First", [ids["Saga One"], ids["Saga Two"]])
@@ -78,6 +146,7 @@ def new_franchise():
 
 def verify(fid, expect_revision=True):
     ok("one owned collection with exactly the two series", wait_for(lambda: owned(fid)), (boxsets(), detail(fid)[0]))
+    ok("reported InSync", wait_for(lambda: status_of(fid).get("Status") in (None, "InSync"), 60), status_of(fid))
     ok("the Collections library now exists", collection_libraries(), get("/Library/VirtualFolders"))
     if expect_revision:
         ok("planned ID matched the real one", "not the planned" not in log_text() and detail(fid)[0]["Revision"] == 2, detail(fid)[0]["Revision"])
@@ -113,7 +182,28 @@ else:
     settle()
     ok("server has never had a collection", pristine(), (boxsets(), collection_libraries()))
 
-if scenario == "api":
+if scenario == "existing":
+    # A server that already has a Collections library: no new diagnostic may appear.
+    ids = series_ids()
+    _, mine, _, _ = req("POST", "/Collections?" + urllib.parse.urlencode({"name": "Existing"}))
+    for _ in range(3):
+        settle()
+        req("POST", f"/Collections/{mine['Id']}/Items?ids={ids['Saga One']}")
+        time.sleep(3)
+        if members(mine["Id"]):
+            break
+    mine_before = (members(mine["Id"]), box(mine["Id"])[0]["ProviderIds"])
+    code, res, raw, _ = new_franchise()
+    ok("created and immediately in sync", code == 201 and res["Projection"]["Status"] == "InSync", raw[:500])
+    fid = res["Franchise"]["Id"]
+    cid = n(res["Franchise"]["CollectionId"])
+    reconcile(); restart(); scan(); settle()
+    ok("in sync after restart and scan", status_of(fid).get("Status") == "InSync" and members(cid) == wanted(), status_of(fid))
+    ok("two collections, the user's unchanged", len(boxsets()) == 2 and (members(mine["Id"]), box(mine["Id"])[0]["ProviderIds"]) == mine_before, boxsets())
+    ok("library scan never requested", "LibraryScanRequired" not in log_text())
+    dashboard("hidden")
+
+elif scenario == "api":
     code, res, raw, _ = new_franchise()
     ok("created and in sync", code == 201 and res["Projection"]["Status"] == "InSync", raw[:500])
     fid = res["Franchise"]["Id"]
@@ -183,9 +273,21 @@ elif scenario == "kill":
 
     ids = series_ids()
     worker = threading.Thread(target=attempt)
-    worker.start()
-    time.sleep(float(argument))
-    subprocess.run(["docker", "kill", "jf-test"], check=True, capture_output=True)
+    if argument.startswith("library"):
+        # The container runs as this user, so its process can be killed directly, without Docker's delay.
+        pid = int(subprocess.run(["docker", "inspect", "jf-test", "--format", "{{.State.Pid}}"], check=True, capture_output=True, text=True).stdout)
+        definition = DATA + "/config/root/default/Collections/collections.mblink"
+        worker.start()
+        deadline = time.time() + 30
+        while not os.path.exists(definition) and time.time() < deadline:
+            time.sleep(0.001)
+        time.sleep(float(argument.partition("+")[2] or 0))
+        os.kill(pid, signal.SIGKILL)
+        subprocess.run(["docker", "wait", "jf-test"], check=True, capture_output=True, timeout=60)
+    else:
+        worker.start()
+        time.sleep(float(argument))
+        subprocess.run(["docker", "kill", "jf-test"], check=True, capture_output=True)
     worker.join()
     stored = [json.load(open(p)) for p in glob.glob(STORE + "/franchises/*.json")]
     folders = glob.glob(COLLECTIONS + "/*")
@@ -201,15 +303,24 @@ elif scenario == "kill":
         code, res, raw, _ = new_franchise()
         ok("a later creation succeeds", code == 201, raw[:300])
         fid = res["Franchise"]["Id"]
+        settle()
     else:
         fid = stored[0]["id"]
-        print("INFO after restart:", [(f["Status"], f.get("Detail")) for f in reconcile()["Report"]["Franchises"]])
-    converged = wait_for(lambda: reconcile() and owned(fid))
-    # KNOWN FAILURE (C15) when the server dies while Jellyfin registers the Collections library.
-    ok("converges to one owned collection without a library scan", converged, (boxsets(), collection_libraries(), reconcile()))
-    if not converged:
-        scan(); settle()
-        ok("a library scan makes the owned collection visible", wait_for(lambda: owned(fid)), (boxsets(), reconcile()))
+    ok("startup run reported a state", wait_for(lambda: status_of(fid).get("Status") in ("InSync", "LibraryScanRequired"), 60), status_of(fid))
+    settle()
+    reconcile()
+    visible = bool(boxsets())
+    state_ = status_of(fid).get("Status")
+    print(f"INFO after restart: status={state_}, visible={visible}")
+    ok("status matches visibility", state_ == ("InSync" if visible else "LibraryScanRequired"), (state_, boxsets(), collection_libraries()))
+    if argument.startswith("library") and visible:
+        print("INFO not reproduced in this run")
+        ok("one owned collection", owned(fid), (boxsets(), detail(fid)[0]))
+        sys.exit(3 if all(r[2] for r in results) else 1)
+    if visible:
+        ok("one owned collection", owned(fid), (boxsets(), detail(fid)[0]))
+    else:
+        hidden_then_recovered(fid)
     ok("no planned-ID mismatch", "not the planned" not in log_text())
 
 failed = [r for r in results if not r[2]]

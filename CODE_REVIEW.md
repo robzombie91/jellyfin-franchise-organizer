@@ -12,11 +12,15 @@ The findings below are as originally written; line numbers refer to `0b248c2`.
 |---|---|---|---|
 | R-1 | M-1, L-5 | **Resolved** | `56b9c2f`; unit tests |
 | R-2 | M-2 | **Resolved** for the plugin's own check (D-029); a real hung mount is untested at runtime | `11fad70`; unit tests |
-| R-3 | M-4 | **Tested; one scenario fails** (new finding N-1) | `first_collection.py`: 50 passed, 1 failed |
+| R-3 | M-4 | **Resolved** after the N-1 correction | `first_collection.py`: 106 passed |
 | R-3 | L-1 | **Partly resolved:** mismatch is logged and an unmarked result is never recorded. A mismatch plus an interruption still needs manual repair | unit tests |
 | — | L-6 | **Resolved:** marker conflict tested at runtime | `first_collection.py` `api` |
+| — | N-1 | **Resolved** (option A, D-031): detected and reported; a library scan is still needed | unit and runtime tests |
 | R-4 | L-2 | Deferred (D-030) | |
 | R-5 | M-3, M-5, L-3, L-4 | Deferred (D-030) | |
+
+### N-1 resolution (2026-11-30)
+Option A is implemented (D-031). The state has two variants, both reproduced and both passing: the library item is missing, or it exists but is not linked to the collections folder. The first correction tested only path containment; a full runtime run caught it reporting InSync for the second variant, and detection now mirrors Jellyfin's listing rule. The original description follows.
 
 ### N-1 · Medium · Confirmed (runtime) · Interrupted first-collection setup leaves the collection hidden while reported InSync
 - **Where:** projection status in `Projection/CollectionProjector.cs`; cause is Jellyfin's registration of the Collections library (C15).
@@ -27,7 +31,15 @@ The findings below are as originally written; line numbers refer to `0b248c2`.
 - **Regression test:** the `kill:0.15` scenario, currently failing by design.
 
 ## Verdict after remediation
-R-1 and R-2 are complete. R-3 exposed N-1, so the condition "corrections R-1 to R-3" is **not fully met** until the user chooses an option for N-1.
+R-1, R-2 and R-3 are complete and N-1 is resolved. **The review's condition for supervised production testing is met.** Installation still needs the user's explicit permission (D-024).
+
+The N-1 change was made after the review and has not had a separate review. It adds one read-only exposure test and one status.
+
+Checklist for the supervised test:
+1. Export the franchise configuration first; start with one franchise.
+2. Take read-only checksums of that franchise's NFO files before and after. Test libraries had metadata savers off and media mounted read-only, so behaviour with an NFO saver enabled is unverified (by source, the plugin writes only to collections).
+3. Confirm the status is InSync (if "Library scan required", run "Scan All Libraries") and that the log shows no Conflict, Failed or planned-ID mismatch.
+4. Know the rollback: dashboard cleanup, then remove the plugin folder and restart.
 
 ## Invariants checked
 | Invariant | Result |
