@@ -1,6 +1,6 @@
 # Supervised production installation
 
-**Status (2026-12-01): prepared, NOT installed.** Production is unchanged. Gate: GATE 2 granted by the user for a limited, supervised installation.
+**Status (2026-12-01): INSTALLED and validated; awaiting the user's manual client checks.** Build `70bf4b1` (sha256 `b5ffa54f…0b88`), one franchise. Gate: GATE 2 granted for a limited, supervised installation.
 
 ## Production preflight (2026-12-01, run by the user)
 - Libraries: `Anime` (`/mnt/disk1/Anime`, where both series live): NFO saver **on**, SaveLocalMetadata off, real-time monitor on. `Movies` and `Shows`: no savers. "Save watched state in NFO" is off.
@@ -99,4 +99,23 @@ First run: install, refusals (no backup, wrong build, active savers, uninstall w
 - A renamed or moved series folder needs approval through the API.
 
 ## Installation results
-Not yet installed. Next: the user runs `preflight` and supplies an admin API key (see Procedure steps 1 and 2).
+Installed 2026-12-01 16:45 EST by the user's `backup` and `install` commands (the install script checks the tested hashes and a verified backup before installing).
+
+| Check | Result |
+|---|---|
+| Service | active, healthy, 0 restarts; plugin `Franchise Organizer 0.1.0.0` Active; unauthenticated Health 401, authenticated `ok` |
+| Other plugins | all 8 third-party plugins Active; search, user views and listings work |
+| Franchise | exactly one, "Dragon Ball — Unified": Dragon Ball Z Kai and Dragon Ball Super; InSync, writes 0 |
+| Collections library | created by Jellyfin; registered; no "Library scan required" |
+| `jfu-api.py verify` | 14 of 14 passed, before and after a restart: original IDs, metadata, artwork tags, media sources and playback info, visible library per user, other collections, item counts (+1 collection), saver settings |
+| Media | 920 entries (304 NFO) compared 4 times, including after the scans settled and after the restart: **0 differences** |
+| Persistence | after `systemctl restart`: same collection ID, revision 2, InSync |
+| Logs | Only the usual OMDb lookup errors and playlist warnings. |
+
+Warnings:
+- At the install start only, Home Screen Sections failed once registering with File Transformation (disposed service provider). It was not present at two earlier starts today and did not recur at the restart. Judged a startup race between those plugins; unconfirmed.
+- Not tested: watched and resume state (these series have none; none was created), real playback by the user, and the Home Screen Sections page display.
+
+Locations (private, not in git): backup `/var/backups/jellyfin-unified/<timestamp>/` (root only); `~/jellyfin-unified-prod/`: `baseline.json`, `media-before.json`, `nfo-backup.tar.gz`, `export-*.json`, `created.json`, `verify.json`, `api-key`.
+
+Remaining for the user: inspect the collection and play episodes in a normal client; check the Home Screen Sections rows; delete the API key in the dashboard and `~/jellyfin-unified-prod/api-key`. Roll back with the procedure above if anything is wrong.

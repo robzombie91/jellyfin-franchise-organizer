@@ -3,17 +3,16 @@
 **Updated:** 2026-12-01 by Sonnet 5.5 (production preparation).
 
 ## Current state
-- GATE 2 is granted for a limited, supervised installation. **Nothing is installed; production is unchanged.**
+- **Installed on production (2026-12-01)** and validated, with one franchise; see `PRODUCTION_INSTALL.md`. Awaiting the user's manual client checks. Rollback is documented and rehearsed.
 - Preparation is done as far as possible without root: see `PRODUCTION_INSTALL.md`. sudo needs the user's password; do not work around it (for example through Docker).
 - Release artifact: `~/jellyfin-unified-prod/artifact-70bf4b1/`; 304 runtime checks passed on it. Production media manifest: `~/jellyfin-unified-prod/media-before.json`.
 - `tools/production/` (install, API, media and rehearsal scripts) is **uncommitted**.
 - Rehearsals passed (44, and 42 production-like with no Collections library and NFO saver on). Production preflight reviewed; see `PRODUCTION_INSTALL.md`.
-- Next: the user runs backup and install (sudo); I then create the franchise and verify.
+- The user should delete the production API key after their checks.
 - The user asked that further half-hour test runs be postponed.
 
 ## Next steps
-1. User runs `preflight` and provides an admin API key. Review metadata savers (likely enabled), then follow `PRODUCTION_INSTALL.md`.
-2. Phase 4 only after approval.
+1. The user's manual validation; then decide on further franchises (not before the user agrees) or Phase 4.
 
 ## Open items
 - Automatic rename recovery is an open architectural question in `REVIEW_OPUS.md`.
