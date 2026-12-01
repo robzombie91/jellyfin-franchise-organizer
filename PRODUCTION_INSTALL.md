@@ -78,7 +78,7 @@ Disposable instance, synthetic video with copied Dragon Ball NFO text, NFO saver
 
 First run: install, refusals (no backup, wrong build, active savers, uninstall with collections), both rollbacks and all media comparisons passed. `verify` failed on membership and series counts. Cause: the script listed items without a user, and Jellyfin then shows collections in place of their members (SRC: `Folder.CollapseBoxSetItems`; RUN). The collection was correct. The plugin's own lookups do not use that path (SRC). The scripts now list as a user.
 
-Result of the rerun with the corrected scripts: **see `HANDOFF.md`**.
+The rerun with the corrected scripts was stopped before finishing. **A complete passing rehearsal is required before installing.**
 
 ## Known limitations of the native collection
 - Shows the two series as two cards; there is no flattened season view (Phase 4/6) and no cross-series order.
