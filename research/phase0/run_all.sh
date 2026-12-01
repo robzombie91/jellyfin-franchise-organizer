@@ -30,4 +30,5 @@ PY
 )
 step "browser" timeout 150 node browser.mjs "$JF" "$box" "$shots"
 ./harness.sh down >/dev/null 2>&1; ./harness.sh noft
+step "first collection" ./run_first_collection.sh
 echo "=== overall exit $rc"; exit $rc

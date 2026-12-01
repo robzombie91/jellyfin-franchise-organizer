@@ -315,15 +315,27 @@ public sealed class CollectionProjector : IDisposable
             }
 
             // Record the ID before creating, so an interruption cannot leave a collection that is not recorded.
-            document = await RecordAsync(document, _collections.PlannedId(document.Name, marker)).ConfigureAwait(false);
+            var planned = _collections.PlannedId(document.Name, marker);
+            document = await RecordAsync(document, planned).ConfigureAwait(false);
             run.Writes++;
             var created = await _collections.CreateAsync(document.Name, marker).ConfigureAwait(false);
-            document = await RecordAsync(document, created).ConfigureAwait(false);
-            state = _collections.Get(created);
-            if (state is null || !Owns(document, state))
+            if (created != planned)
             {
-                return run.Result(ProjectionStatus.Failed, "The new collection could not be verified.");
+                _logger.LogError(
+                    "Franchise {Id}: the collection was created with ID {Created}, not the planned {Planned}. An interruption during creation would need manual repair; please report this",
+                    document.Id,
+                    created,
+                    planned);
             }
+
+            // Only a collection that carries the marker is recorded, so a wrong ID can never confer ownership.
+            state = _collections.Get(created);
+            if (state is null || !state.IsManaged || !string.Equals(state.Marker, marker, StringComparison.Ordinal))
+            {
+                return run.Result(ProjectionStatus.Failed, "The new collection could not be verified. Nothing else was modified.");
+            }
+
+            document = await RecordAsync(document, created).ConfigureAwait(false);
         }
 
         // A write can silently do nothing (C6), so verify and retry once.

@@ -9,6 +9,7 @@ using Jellyfin.Plugin.FranchiseOrganizer.Services;
 using Jellyfin.Plugin.FranchiseOrganizer.Storage;
 using MediaBrowser.Model.Dto;
 using MediaBrowser.Model.Querying;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Jellyfin.Plugin.FranchiseOrganizer.Tests;
@@ -81,6 +82,12 @@ internal sealed class FakeCollections : ICollectionGateway
     /// <summary>Simulates an interruption right after the collection exists.</summary>
     public bool CrashAfterCreate { get; set; }
 
+    /// <summary>When set, creation yields this ID instead of the planned one.</summary>
+    public Guid? ActualId { get; set; }
+
+    /// <summary>When set, CreateAsync returns this existing collection and creates nothing.</summary>
+    public Guid? ReturnExisting { get; set; }
+
     /// <summary>When set, Add waits for it, holding a projection open.</summary>
     public TaskCompletionSource? HoldAdd { get; set; }
 
@@ -109,7 +116,8 @@ internal sealed class FakeCollections : ICollectionGateway
     {
         if (FailCreate) { throw new IOException("disk full"); }
         Writes.Add("create");
-        var id = PlannedId(name, marker);
+        if (ReturnExisting is { } existing) { return Task.FromResult(existing); }
+        var id = ActualId ?? PlannedId(name, marker);
         Sets[id] = new CollectionState(id, name, marker, true, []);
         return CrashAfterCreate ? throw new IOException("interrupted") : Task.FromResult(id);
     }
@@ -170,6 +178,19 @@ internal sealed class FakeUserLibrary : IUserLibrary
         => Seasons(userId, seriesId, startIndex, limit);
 }
 
+internal sealed class RecordingLogger<T> : ILogger<T>
+{
+    public List<(LogLevel Level, string Message)> Entries { get; } = [];
+
+    public IDisposable? BeginScope<TState>(TState state)
+        where TState : notnull => null;
+
+    public bool IsEnabled(LogLevel logLevel) => true;
+
+    public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        => Entries.Add((logLevel, formatter(state, exception)));
+}
+
 /// <summary>A store in a temporary directory with the real services around fake Jellyfin gateways.</summary>
 internal sealed class World : IDisposable
 {
@@ -190,8 +211,10 @@ internal sealed class World : IDisposable
 
     public LocationProbe Probe { get; }
 
+    public RecordingLogger<CollectionProjector> ProjectorLog { get; } = new();
+
     public CollectionProjector NewProjector(LocationProbe probe)
-        => new(Store, Resolver, probe, Collections, Switch, NullLogger<CollectionProjector>.Instance);
+        => new(Store, Resolver, probe, Collections, Switch, ProjectorLog);
 
     public Reconciler NewReconciler() => new(Store, Projector, Root, NullLogger<Reconciler>.Instance);
 
