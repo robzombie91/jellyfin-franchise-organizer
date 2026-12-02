@@ -3,7 +3,9 @@
 #
 #   jfu-server.sh preflight                  read-only report
 #   jfu-server.sh backup                     stop Jellyfin, archive data and config, verify, start
-#   jfu-server.sh install <artifact dir>     requires a backup made in the last 24 hours
+#   jfu-server.sh install <artifact dir>     first installation (0.1.0.0 or 0.3.0.0); requires a backup from the last 24 hours
+#   jfu-server.sh upgrade <artifact dir>     0.1.0.0 -> 0.3.0.0; requires a backup, snapshots the old plugin and its franchise data
+#   jfu-server.sh rollback-upgrade <dir>     back to the snapshot made by 'upgrade' (previous plugin and compatible franchise data)
 #   jfu-server.sh uninstall                  move the plugin and its data aside (run "jfu-api.py cleanup" first)
 #   jfu-server.sh restore <backup dir>       replace data and config with a backup (loses later changes)
 #
@@ -19,18 +21,33 @@ SERVICE="${JFU_SERVICE:-jellyfin.service}"
 STOP="${JFU_STOP:-systemctl stop $SERVICE}"
 START="${JFU_START:-systemctl start $SERVICE}"
 RUNNING="${JFU_RUNNING:-systemctl is-active --quiet $SERVICE}"
-PLUGIN_NAME=FranchiseOrganizer_0.1.0.0
 DLL=Jellyfin.Plugin.FranchiseOrganizer.dll
-# The artifact built from commit 70bf4b1 and tested in the isolated instance.
-DLL_SHA=b5ffa54f35b582319ec1b3fd034e0b91c176ceaa220cbc7022db9bc110c60b88
-META_SHA=ea8df25d8bc7d74fea5f48df00c4f631641d4894ba0e24114599755c32dd2839
-PLUGIN="$DATA/plugins/$PLUGIN_NAME"
+# Known builds: name, DLL and meta.json checksums. Only these are installed. (The hash of the source commit is embedded in each DLL.)
+V1_NAME=FranchiseOrganizer_0.1.0.0   # commit 70bf4b1, installed in production on 2026-12-01
+V1_DLL_SHA=b5ffa54f35b582319ec1b3fd034e0b91c176ceaa220cbc7022db9bc110c60b88
+V1_META_SHA=ea8df25d8bc7d74fea5f48df00c4f631641d4894ba0e24114599755c32dd2839
+V3_NAME=FranchiseOrganizer_0.3.0.0   # commit 981ed31 (Phase 6), reproducible with tools/production/make-artifact.sh
+V3_DLL_SHA=d1b679ea18e71320b5e3dfcb3936058530dd7940eb6a92cc1718aed6ecd1941a
+V3_META_SHA=761b371241eab2ca06dcfa5fc71efc3cc89d11e5de71bfffca6a69fdc3d05646
+FO_DATA="$DATA/plugins/configurations/FranchiseOrganizer"
+FO_XML="$DATA/plugins/configurations/Jellyfin.Plugin.FranchiseOrganizer.xml"
 
 die() { echo "ERROR: $*" >&2; exit 1; }
 say() { echo "== $*"; }
 [ "${JFU_REHEARSAL:-0}" = 1 ] || [ "$(id -u)" = 0 ] || die "run with sudo"
 [ -d "$DATA/plugins" ] && [ -d "$DATA/data" ] || die "$DATA does not look like a Jellyfin data directory"
 [ -f "$CONFIG/system.xml" ] || die "$CONFIG/system.xml not found"
+
+# Which known build is this artifact directory? Prints its plugin directory name; dies for anything else.
+identify() {
+  local from="$1" dll meta
+  dll="$(sha256sum "$from/$DLL" 2>/dev/null | cut -d' ' -f1)"; meta="$(sha256sum "$from/meta.json" 2>/dev/null | cut -d' ' -f1)"
+  if [ "$dll" = "$V1_DLL_SHA" ] && [ "$meta" = "$V1_META_SHA" ]; then echo "$V1_NAME"
+  elif [ "$dll" = "$V3_DLL_SHA" ] && [ "$meta" = "$V3_META_SHA" ]; then echo "$V3_NAME"
+  else die "$from is not a known, tested build (DLL or meta.json checksum differs)"; fi
+}
+# The installed plugin directories of this plugin (any version).
+installed() { find "$DATA/plugins" -mindepth 1 -maxdepth 1 -type d -name 'FranchiseOrganizer_*' -printf '%f\n' | sort; }
 
 healthy() { [ "$(curl -s -m 3 "$URL/health" || true)" = Healthy ]; }
 wait_healthy() { for _ in $(seq 1 180); do healthy && return 0; sleep 1; done; return 1; }
@@ -81,7 +98,8 @@ preflight() {
   fi
   say "collections on disk: $(find "$DATA/data/collections" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | wc -l)"
   say "plugin directories"; find "$DATA/plugins" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort
-  [ ! -e "$PLUGIN" ] && say "Franchise Organizer: not installed" || say "Franchise Organizer: ALREADY PRESENT"
+  [ -z "$(installed)" ] && say "Franchise Organizer: not installed" || say "Franchise Organizer installed: $(installed | paste -sd' ')"
+  if [ -d "$FO_DATA" ]; then say "franchise files (schema versions)"; grep -ho '"[Ss]chemaVersion": *[0-9]*' "$FO_DATA"/franchises/*.json 2>/dev/null | sort | uniq -c || true; fi
   [ ! -e "$DATA/plugins/configurations/FranchiseOrganizer" ] || say "Franchise Organizer data directory already exists"
   say "server settings"
   grep -hoE '<(EnableGrouping[A-Za-z]+|DisplaySpecialsWithinSeasons|EnableCaseSensitiveItemIds)>[^<]*' "$CONFIG/system.xml" | tr -d '<' | tr '>' '='
@@ -119,36 +137,106 @@ recent_backup() {
   find "$BACKUPS" -mindepth 2 -maxdepth 2 -name COMPLETE -mmin -1440 2>/dev/null | sort | tail -1 | xargs -r dirname
 }
 
-install_plugin() {
-  local from="${1:?usage: jfu-server.sh install <artifact dir>}"
-  require_version
-  echo "$DLL_SHA  $from/$DLL" | sha256sum -c - >/dev/null || die "plugin DLL is not the tested build"
-  echo "$META_SHA  $from/meta.json" | sha256sum -c - >/dev/null || die "meta.json is not the tested file"
-  [ ! -e "$PLUGIN" ] || die "$PLUGIN already exists"
+put_plugin() {  # put_plugin <artifact dir> <plugin dir name>: copy a verified artifact into place with the right owner and modes
+  local dir="$DATA/plugins/$2"
+  mkdir "$dir"
+  cp "$1/$DLL" "$1/meta.json" "$dir/"
+  chown -R "$OWNER" "$dir"; chmod 755 "$dir"; chmod 644 "$dir"/*
+}
+require_backup() {
   local backup_dir; backup_dir="$(recent_backup)"
   [ -n "$backup_dir" ] || die "no completed backup from the last 24 hours in $BACKUPS"
   (cd "$backup_dir" && sha256sum -c SHA256SUMS >/dev/null) || die "the latest backup fails its checksum"
   say "using backup $backup_dir"
+}
+health_route_ok() { [ "$(curl -s -o /dev/null -w '%{http_code}' -m 5 "$URL/FranchiseOrganizer/Health")" = 401 ]; }
+show_log() { [ "${JFU_REHEARSAL:-0}" = 1 ] || journalctl -u "$SERVICE" --since "$1" --no-pager -o cat | grep -E 'Franchise Organizer|FranchiseOrganizer|FileTransformation|HomeScreenSections|\[(ERR|FTL)\]' || true; }
+
+install_plugin() {
+  local from="${1:?usage: jfu-server.sh install <artifact dir>}"
+  require_version
+  local name; name="$(identify "$from")"
+  [ -z "$(installed)" ] || die "Franchise Organizer is already installed ($(installed | paste -sd' ')); use upgrade"
+  [ ! -e "$FO_DATA" ] || [ "$name" != "$V1_NAME" ] || die "$FO_DATA already exists"
+  require_backup
   local since; since="$(date '+%Y-%m-%d %H:%M:%S')"
   stop_server
-  mkdir "$PLUGIN"
-  cp "$from/$DLL" "$from/meta.json" "$PLUGIN/"
-  chown -R "$OWNER" "$PLUGIN"; chmod 755 "$PLUGIN"; chmod 644 "$PLUGIN"/*
+  put_plugin "$from" "$name"
   if ! start_server; then
     say "server did not become healthy; rolling back"
-    eval "$STOP" || true; rm -rf "$PLUGIN"; STOPPED=1; start_server || die "still unhealthy: use restore"
+    eval "$STOP" || true; rm -rf "$DATA/plugins/$name"; STOPPED=1; start_server || die "still unhealthy: use restore"
     die "installation rolled back"
   fi
-  [ "$(curl -s -o /dev/null -w '%{http_code}' -m 5 "$URL/FranchiseOrganizer/Health")" = 401 ] \
-    || die "the plugin's Health route does not answer; run: jfu-server.sh uninstall"
-  say "installed; Health route answers (401 without credentials, as expected)"
-  if [ "${JFU_REHEARSAL:-0}" != 1 ]; then
-    journalctl -u "$SERVICE" --since "$since" --no-pager -o cat | grep -E 'Franchise Organizer|FranchiseOrganizer|\[(ERR|FTL)\]' || true
+  health_route_ok || die "the plugin's Health route does not answer; run: jfu-server.sh uninstall"
+  say "installed $name; Health route answers (401 without credentials, as expected)"
+  show_log "$since"
+}
+
+# Upgrade 0.1.0.0 -> 0.3.0.0. The old plugin and its franchise data are copied to a snapshot first, so that rollback-upgrade can
+# return to the previous version AND the franchise files it can read (schema 1). Nothing else is touched: no media, no database.
+upgrade() {
+  local from="${1:?usage: jfu-server.sh upgrade <artifact dir>}"
+  require_version
+  [ "$(identify "$from")" = "$V3_NAME" ] || die "$from is not the 0.3.0.0 artifact"
+  [ "$(installed)" = "$V1_NAME" ] || die "expected exactly $V1_NAME to be installed, found: $(installed | paste -sd' ')"
+  echo "$V1_DLL_SHA  $DATA/plugins/$V1_NAME/$DLL" | sha256sum -c - >/dev/null || die "the installed plugin is not the known 0.1.0.0 build"
+  [ -d "$FO_DATA" ] || die "$FO_DATA not found: nothing to upgrade"
+  require_backup
+  local snap; snap="$BACKUPS/pre-upgrade-$(date +%Y%m%d-%H%M%S)"
+  local since; since="$(date '+%Y-%m-%d %H:%M:%S')"
+  stop_server
+  mkdir -p "$snap"; chmod 700 "$snap"
+  cp -a "$DATA/plugins/$V1_NAME" "$snap/plugin"
+  cp -a "$FO_DATA" "$snap/data"
+  [ ! -e "$FO_XML" ] || cp -a "$FO_XML" "$snap/plugin-config.xml"
+  (cd "$snap" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+  touch "$snap/COMPLETE"
+  say "snapshot of the old plugin and its franchise data: $snap"
+  mv "$DATA/plugins/$V1_NAME" "$snap/removed-plugin"   # two versions never sit side by side
+  put_plugin "$from" "$V3_NAME"
+  if ! start_server; then
+    say "server did not become healthy; returning to the old version"
+    eval "$STOP" || true; STOPPED=1
+    rm -rf "$DATA/plugins/$V3_NAME"; mv "$snap/removed-plugin" "$DATA/plugins/$V1_NAME"
+    start_server || die "still unhealthy: use restore with the full backup"
+    die "upgrade rolled back (franchise data was not changed)"
   fi
+  health_route_ok || die "the plugin's Health route does not answer; run: jfu-server.sh rollback-upgrade $snap"
+  say "upgraded to $V3_NAME; the snapshot for rollback is $snap"
+  show_log "$since"
+}
+
+# Back to the version and franchise files in a snapshot made by 'upgrade'. Franchise files written by 0.3.0.0 (schema 2 or 3 after
+# edits that need them) are moved aside, not deleted. Collections and watch history are not touched.
+rollback_upgrade() {
+  local snap="${1:?usage: jfu-server.sh rollback-upgrade <pre-upgrade dir>}"
+  [ -f "$snap/COMPLETE" ] || die "$snap is not a completed pre-upgrade snapshot"
+  (cd "$snap" && sha256sum -c SHA256SUMS >/dev/null) || die "the snapshot fails its checksum"
+  [ "$(installed)" = "$V3_NAME" ] || die "expected exactly $V3_NAME to be installed, found: $(installed | paste -sd' ')"
+  echo "This returns to Franchise Organizer 0.1.0.0 and the franchise files saved in $snap."
+  echo "Franchise edits made since the upgrade are kept aside (not applied); collections and watch history are not changed."
+  [ "${JFU_REHEARSAL:-0}" = 1 ] || { read -r -p "Type ROLLBACK to continue: " answer; [ "$answer" = ROLLBACK ] || die "cancelled"; }
+  local aside; aside="$BACKUPS/rolled-back-$(date +%Y%m%d-%H%M%S)"
+  mkdir -p "$aside"; chmod 700 "$aside"
+  local since; since="$(date '+%Y-%m-%d %H:%M:%S')"
+  stop_server
+  mv "$DATA/plugins/$V3_NAME" "$aside/plugin"
+  [ ! -e "$FO_DATA" ] || mv "$FO_DATA" "$aside/data"
+  [ ! -e "$FO_XML" ] || mv "$FO_XML" "$aside/plugin-config.xml"
+  cp -a "$snap/plugin" "$DATA/plugins/$V1_NAME"
+  cp -a "$snap/data" "$FO_DATA"
+  [ ! -e "$snap/plugin-config.xml" ] || cp -a "$snap/plugin-config.xml" "$FO_XML"
+  chown -R "$OWNER" "$DATA/plugins/$V1_NAME" "$FO_DATA"
+  start_server || die "Jellyfin did not become healthy: use restore with the full backup (newer files are in $aside)"
+  health_route_ok || die "the old plugin's Health route does not answer"
+  say "rolled back to $V1_NAME; the 0.3.0.0 plugin and its data are in $aside"
+  show_log "$since"
 }
 
 uninstall() {
-  [ -d "$PLUGIN" ] || die "the plugin is not installed"
+  [ -n "$(installed)" ] || die "the plugin is not installed"
+  [ "$(installed | wc -l)" = 1 ] || die "more than one version is installed: $(installed | paste -sd' ')"
+  local PLUGIN="$DATA/plugins/$(installed)"
   if compgen -G "$DATA/data/collections/*\[fo-*" >/dev/null; then
     [ "${1:-}" = --keep-collections ] \
       || die "franchise collections still exist; run 'jfu-api.py cleanup' first, or pass --keep-collections"
@@ -187,7 +275,9 @@ case "${1:-}" in
   preflight) preflight ;;
   backup) backup ;;
   install) install_plugin "${2:-}" ;;
+  upgrade) upgrade "${2:-}" ;;
+  rollback-upgrade) rollback_upgrade "${2:-}" ;;
   uninstall) uninstall "${2:-}" ;;
   restore) restore "${2:-}" ;;
-  *) sed -n '2,10p' "$0" >&2; exit 2 ;;
+  *) sed -n '2,12p' "$0" >&2; exit 2 ;;
 esac

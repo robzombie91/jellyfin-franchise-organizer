@@ -5,6 +5,7 @@
   jfu-api.py baseline <dir> <dir>       GET only: records the two series (by folder), watch states, collections
   jfu-api.py create                     exports the configuration, then creates the one franchise
   jfu-api.py verify                     runs one reconciliation, then compares the server with the baseline
+  jfu-api.py verify-upgrade <version>   after an upgrade or rollback: expected plugin version, same franchise and collection, hiding off, browser data
   jfu-api.py cleanup                    removes the plugin's collections (rollback; media untouched)
   jfu-api.py export                     saves the franchise configuration
 
@@ -262,6 +263,48 @@ def verify():
     sys.exit(0 if ok else 1)
 
 
+def verify_upgrade(args):
+    """GET-only checks (plus one reconciliation) that an upgrade or a rollback kept the franchise and its collection."""
+    expected = args[0] if args else sys.exit("give the expected plugin version, e.g. 0.3.0.0")
+    created = load("created.json")["Franchise"]
+    fid = created["Id"]
+    ok = True
+
+    def result(name, passed, detail=""):
+        nonlocal ok
+        ok &= bool(passed)
+        print("PASS" if passed else "FAIL", name, "" if passed else detail)
+
+    mine = [p for p in plugins() if p[0] == "Franchise Organizer"]
+    result(f"exactly one Franchise Organizer {expected}, Active", mine == [("Franchise Organizer", expected, "Active")], mine)
+    franchises = get(ADMIN + "/Franchises")
+    result("the same single franchise", franchises["TotalRecordCount"] == 1 and franchises["Items"][0]["Id"] == fid, franchises)
+    detail = get(f"{ADMIN}/Franchises/{fid}")
+    result("native collection ID unchanged", detail.get("CollectionId") == created.get("CollectionId") or created.get("CollectionId") is None,
+           (detail.get("CollectionId"), created.get("CollectionId")))
+    boxes = items(IncludeItemTypes="BoxSet", Recursive="true")
+    result("exactly one collection of the franchise (no duplicate)", sum(1 for b in boxes if b["Id"] == detail.get("CollectionId")) == 1 and len(boxes) == len(load("baseline.json")["collections"]) + 1, [b["Name"] for b in boxes])
+    if tuple(int(x) for x in expected.split(".")) >= (0, 3, 0, 0):
+        try:
+            result("original-item hiding is off by default", get(f"{ADMIN}/Franchises/{fid}/Hiding") == {"Enabled": False}, get(f"{ADMIN}/Franchises/{fid}/Hiding"))
+        except SystemExit as e:
+            result("hiding setting readable", False, e)
+        # The browse routes need a user session, so sections and timelines are checked in the browser (rehearsal and manual checklist).
+        views = detail.get("Views") or []
+        result("the franchise has a default view over both series", bool(views) and [x["Status"] for x in detail["Sources"]] == ["Resolved", "Resolved"], detail.get("Views"))
+        for name in ("main.js", "browser.js", "editor.js", "hiding.js", "franchise.css"):
+            code = urllib.request.urlopen(f"{URL}/FranchiseOrganizer/Client/{name}", timeout=20).status
+            result(f"client file {name} is served", code == 200, code)
+        index = urllib.request.urlopen(f"{URL}/web/index.html", timeout=20).read().decode()
+        result("File Transformation injects the client into index.html", "FranchiseOrganizer/Client/main.js" in index)
+        others = [p for p in plugins() if p[0] in ("File Transformation", "Home Screen Sections")]
+        result("File Transformation and Home Screen Sections Active (when installed)", all(p[2] == "Active" for p in others), others)
+    status = request("POST", ADMIN + "/Reconciliation")
+    rep = [f for f in status["Report"]["Franchises"] if f["Id"] == fid]
+    result("reconciliation InSync with no writes", rep and rep[0]["Status"] == "InSync" and rep[0]["Writes"] == 0, rep)
+    sys.exit(0 if ok else 1)
+
+
 def cleanup():
     print(request("POST", ADMIN + "/Cleanup", {"Confirm": True}))
 
@@ -273,6 +316,8 @@ if __name__ == "__main__":
         actions[command]()
     elif command == "baseline":
         baseline(rest)
+    elif command == "verify-upgrade":
+        verify_upgrade(rest)
     elif command == "create":
         create(rest)
     else:
