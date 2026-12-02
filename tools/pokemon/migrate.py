@@ -222,6 +222,8 @@ def is_done(r):
 
 def cmd_execute(a):
     plan = load_plan(a.plan); need_confirm(a, plan)
+    um = os.umask(0); os.umask(um)
+    if um & 0o044: sys.exit(f"umask {um:04o} would make the new files unreadable for the Jellyfin service: run `umask 022` first (nothing was touched)")
     if not plan["hashed"] or any(not r["sha256"] for r in plan["rows"]): sys.exit("the plan has no sha256 values: rebuild with `manifest --hash`")
     rows = plan["rows"]
     if a.resume:                                   # continue after an interruption: skip rows already finished and hash-identical

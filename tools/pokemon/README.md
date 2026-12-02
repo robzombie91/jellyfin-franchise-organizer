@@ -63,14 +63,55 @@ python3 tools/pokemon/migrate.py dry-run   --plan ~/pokemon-migration/plan
 ```
 `preflight` re-reads every source file and sidecar (~105 GB, about 10 minutes), checks them against the manifest hashes, checks that `mapping.csv`, the plan and the source tree still agree (nothing added, removed or changed), and re-runs the safety checks (destinations free, space, permissions). It prints `MANIFEST MATCHES THE FILESYSTEM` or lists every difference. Read-only.
 
-## Migration (only after separate authorization)
+## Supervised migration (authorized 2026-12-02 subject to the safeguards; run in this order in ONE Fish window, from the repository root)
+Approved manifest: 75 files, 102.1 GB (33 cross-disk copies = 75.1 GB, 42 same-disk renames), plan sha256 `9fb2919883ec663b9d652975b3e29efa1619c5991021ea11afa91f1a66fcc71c`. Jellyfin must be **stopped** for steps 2-6, so no scan can see the transient state and no duplicate (source + destination) is ever indexed.
+
+**0. Prevent scans (Dashboard, before stopping Jellyfin; write the old settings down).** Per library (Anime, Movies, any other that covers `/mnt/disk1/Anime` or `/mnt/media/Movies`): untick *Enable real time monitoring*. Dashboard → Scheduled Tasks → *Scan Media Library*: remove the triggers (and any Franchise Organizer / library-refresh trigger). Pause Sonarr/Radarr/Autoscan-style notifiers that call Jellyfin. Then:
 ```fish
-python3 tools/pokemon/migrate.py execute  --plan ~/pokemon-migration/plan --execute --confirm <plan sha256 printed by preflight> [--resume]
-python3 tools/pokemon/migrate.py verify   --plan ~/pokemon-migration/plan
-python3 tools/pokemon/restore_state.py --export ~/pokemon-export/pokemon_items.json --classification ~/pokemon-export/state_classification.csv --plan ~/pokemon-migration/plan --url http://localhost:8096
-python3 tools/pokemon/migrate.py finalize --plan ~/pokemon-migration/plan --execute --confirm <plan sha256>
-python3 tools/pokemon/migrate.py rollback --plan ~/pokemon-migration/plan --execute
+sudo systemctl stop jellyfin; systemctl is-active jellyfin
 ```
-(`restore_state.py` is a dry run until `--apply` is added; `rollback` works at any stage.)
+It must print `inactive` (or `failed`). If it prints `active`, stop here.
+
+**1. Preflight: the manifest must still match the filesystem (about 10 minutes, read-only).**
+```fish
+set -g SHA 9fb2919883ec663b9d652975b3e29efa1619c5991021ea11afa91f1a66fcc71c
+umask 022; python3 tools/pokemon/migrate.py preflight --plan ~/pokemon-migration/plan 2>&1 | tail -3
+python3 tools/pokemon/migrate.py dry-run --plan ~/pokemon-migration/plan | tail -1
+```
+Required: `MANIFEST MATCHES THE FILESYSTEM`, the sha equals `$SHA`, `0 errors, 0 warnings`. Anything else: stop.
+
+**2. Execute** (refuses any overwrite, any changed file, any checksum difference; stops at the first problem; copies leave their sources in place):
+```fish
+python3 tools/pokemon/migrate.py execute --plan ~/pokemon-migration/plan --execute --confirm $SHA 2>&1 | tee ~/pokemon-migration/execute.log
+```
+If it stops or is interrupted: do not improvise; run `python3 tools/pokemon/migrate.py rollback --plan ~/pokemon-migration/plan --execute` (or, after fixing the cause, the same execute command with `--resume`).
+
+**3. Verify** (re-hashes every destination, compares video/audio/subtitle/chapter counts with ffprobe, checks the sidecar archive):
+```fish
+python3 tools/pokemon/migrate.py verify --plan ~/pokemon-migration/plan 2>&1 | tee ~/pokemon-migration/verify.log | tail -3; grep -c -E "MISSING|MISMATCH|DIFFER|ARCHIVE" ~/pokemon-migration/verify.log
+```
+The count must be `0`. If not: roll back (step R1) and report.
+
+**4. Finalize** (only after step 3 is clean; removes the 33 source copies after re-checking both hashes, so Jellyfin never sees duplicates; the archived NFOs/thumbnails stay in `~/pokemon-migration/plan/sidecars` and beside the old files):
+```fish
+python3 tools/pokemon/migrate.py finalize --plan ~/pokemon-migration/plan --execute --confirm $SHA 2>&1 | tee ~/pokemon-migration/finalize.log | tail -3
+```
+
+**5. Start Jellyfin and scan under supervision.**
+```fish
+sudo systemctl start jellyfin; systemctl is-active jellyfin
+```
+In the dashboard run **Scan Library** on the Anime library and on the Movies library (no other scan), wait until the activity log shows it finished.
+
+**6. Check identities, IDs, numbering, held files and the two playback records** (GET only; needs the Jellyfin key file from the earlier step):
+```fish
+python3 tools/pokemon/postcheck.py --plan ~/pokemon-migration/plan --mapping tools/pokemon/mapping.csv --export ~/pokemon-export/pokemon_items.json --sources-removed 2>&1 | tee ~/pokemon-migration/postcheck.log | tail -8
+```
+Required: `ALL CHECKS PASSED` (75 destinations indexed once with the intended type, TMDb id and season/episode; no item left at a migrated source path; no duplicate TMDb ids; 22 held files still in place; the S9E26 played record and the S1E38 resume position unchanged). Restore the real-time monitoring and scan triggers you noted. Do not create the unified Pokémon franchise before this passes.
+
+**R. Rollback (Jellyfin stopped for all of it).**
+- R1, before finalize: `sudo systemctl stop jellyfin; python3 tools/pokemon/migrate.py rollback --plan ~/pokemon-migration/plan --execute`: renames are reversed, unfinalized copies are deleted after a hash check, directories created by the run are removed.
+- R2, after finalize: the same command; the finalized films are copied back from the new location with hash verification, then removed there; renames are reversed. Then start Jellyfin and scan the two libraries; item ids return to the old path-based values.
+- If any file was edited meanwhile the rollback skips it, reports `SKIPPED`, and exits 1: nothing is overwritten.
 
 Tests: `python3 -m unittest discover -s tools/pokemon -p "test_*.py"` (synthetic files and mock servers only).

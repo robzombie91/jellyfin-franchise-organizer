@@ -75,6 +75,11 @@ class Sandbox(unittest.TestCase):
         self.corrupt_in_place("filmB"); r = pf(); self.assertEqual(r.returncode, 1); self.assertIn("content differs", r.stdout)
         open(os.path.join(self.src, "Season 0", "New Film.mkv"), "wb").write(b"x"); r = pf(); self.assertIn("not in the plan or the hold list", r.stdout)
 
+    def test_restrictive_umask_blocks_execute(self):
+        sha = self.manifest("--hash")
+        r = subprocess.run(["sh", "-c", f'umask 077; "{sys.executable}" -I "{MIG}" execute --plan "{self.plan}" --execute --confirm {sha}'], capture_output=True, text=True)
+        self.assertNotEqual(r.returncode, 0); self.assertIn("umask", r.stderr); self.assertTrue(all(os.path.exists(p) for p in self.files.values())); self.assertFalse(os.path.exists(f"{self.movies}/Film A (1998) [tmdbid-1]"))
+
     def test_refuses_to_overwrite(self):
         self.manifest("--hash")
         dst = f"{self.movies}/Film A (1998) [tmdbid-1]/Film A (1998).mkv"
