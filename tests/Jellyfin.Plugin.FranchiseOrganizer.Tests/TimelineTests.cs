@@ -53,11 +53,11 @@ internal sealed class Lib : ITimelineSource
     public void Remove(Guid item, Guid episode) => _episodes[item].RemoveAll(e => e.Id == episode);
 
     /// <summary>Adds an episode at the end of the index, as Jellyfin's sort would return it.</summary>
-    public Guid Append(Guid item, int? season, int episode)
+    public Guid Append(Guid item, int? season, int episode, Guid? id = null)
     {
-        var id = Guid.NewGuid();
-        _episodes[item].Add(new EpisodeKey(id, _seasons[item].First(s => s.Number == season).Id, season, episode, null));
-        return id;
+        id ??= Guid.NewGuid();
+        _episodes[item].Add(new EpisodeKey(id.Value, _seasons[item].First(s => s.Number == season).Id, season, episode, null));
+        return id.Value;
     }
 
     public Guid Item(DateTime? date)

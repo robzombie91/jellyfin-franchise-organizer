@@ -110,9 +110,10 @@ public sealed class RemediationEngineTests
         // P5-L-3: ties used to fall through to the item ID, an MD5 of the path.
         var lib = new Lib();
         var a = lib.Series(Seasons((1, 1)), None);
-        var first = lib.Append(a.Item, 1, 1);
-        var second = lib.Append(a.Item, 1, 1);
-        var third = lib.Append(a.Item, 1, 1);
+        // Fixed identities in descending order: index order never equals ID order, so the precondition below always holds.
+        var first = lib.Append(a.Item, 1, 1, new Guid("ffffffff-0000-0000-0000-000000000003"));
+        var second = lib.Append(a.Item, 1, 1, new Guid("ffffffff-0000-0000-0000-000000000002"));
+        var third = lib.Append(a.Item, 1, 1, new Guid("ffffffff-0000-0000-0000-000000000001"));
         var expected = new[] { a.Ids[(1, 1)], first, second, third };
         Assert.NotEqual(expected.Order().ToArray(), expected); // The test only means something if ID order differs from index order.
 
