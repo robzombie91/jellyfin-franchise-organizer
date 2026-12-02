@@ -3,9 +3,9 @@
 #
 #   jfu-server.sh preflight                  read-only report
 #   jfu-server.sh backup                     stop Jellyfin, archive data and config, verify, start
-#   jfu-server.sh install <artifact dir>     first installation (0.1.0.0 or 0.3.0.0); requires a backup from the last 24 hours
-#   jfu-server.sh upgrade <artifact dir>     0.1.0.0 -> 0.3.0.0; requires a backup, snapshots the old plugin and its franchise data
-#   jfu-server.sh rollback-upgrade <dir>     back to the snapshot made by 'upgrade' (previous plugin and compatible franchise data)
+#   jfu-server.sh install <artifact dir>     first installation of a known build; requires a backup from the last 24 hours
+#   jfu-server.sh upgrade <artifact dir>     0.1.0.0 -> 0.3.0.0 or 0.3.0.0 -> 0.3.1.0; requires a backup, snapshots the old plugin and its franchise data
+#   jfu-server.sh rollback-upgrade <dir>     back to the snapshot made by 'upgrade' (0.3.1.0 -> 0.3.0.0 keeps all current data: same schema)
 #   jfu-server.sh uninstall                  move the plugin and its data aside (run "jfu-api.py cleanup" first)
 #   jfu-server.sh restore <backup dir>       replace data and config with a backup (loses later changes)
 #
@@ -29,6 +29,9 @@ V1_META_SHA=ea8df25d8bc7d74fea5f48df00c4f631641d4894ba0e24114599755c32dd2839
 V3_NAME=FranchiseOrganizer_0.3.0.0   # commit 981ed31 (Phase 6), reproducible with tools/production/make-artifact.sh
 V3_DLL_SHA=d1b679ea18e71320b5e3dfcb3936058530dd7940eb6a92cc1718aed6ecd1941a
 V3_META_SHA=761b371241eab2ca06dcfa5fc71efc3cc89d11e5de71bfffca6a69fdc3d05646
+V31_NAME=FranchiseOrganizer_0.3.1.0  # Phase 6.1 build, reproducible with tools/production/make-artifact.sh
+V31_DLL_SHA=PENDING
+V31_META_SHA=PENDING
 FO_DATA="$DATA/plugins/configurations/FranchiseOrganizer"
 FO_XML="$DATA/plugins/configurations/Jellyfin.Plugin.FranchiseOrganizer.xml"
 
@@ -44,8 +47,11 @@ identify() {
   dll="$(sha256sum "$from/$DLL" 2>/dev/null | cut -d' ' -f1)"; meta="$(sha256sum "$from/meta.json" 2>/dev/null | cut -d' ' -f1)"
   if [ "$dll" = "$V1_DLL_SHA" ] && [ "$meta" = "$V1_META_SHA" ]; then echo "$V1_NAME"
   elif [ "$dll" = "$V3_DLL_SHA" ] && [ "$meta" = "$V3_META_SHA" ]; then echo "$V3_NAME"
+  elif [ "$dll" = "$V31_DLL_SHA" ] && [ "$meta" = "$V31_META_SHA" ]; then echo "$V31_NAME"
   else die "$from is not a known, tested build (DLL or meta.json checksum differs)"; fi
 }
+# DLL checksum of a known build, by plugin directory name.
+known_dll_sha() { case "$1" in "$V1_NAME") echo "$V1_DLL_SHA" ;; "$V3_NAME") echo "$V3_DLL_SHA" ;; "$V31_NAME") echo "$V31_DLL_SHA" ;; *) die "unknown plugin directory $1" ;; esac; }
 # The installed plugin directories of this plugin (any version).
 installed() { find "$DATA/plugins" -mindepth 1 -maxdepth 1 -type d -name 'FranchiseOrganizer_*' -printf '%f\n' | sort; }
 
@@ -172,64 +178,85 @@ install_plugin() {
   show_log "$since"
 }
 
-# Upgrade 0.1.0.0 -> 0.3.0.0. The old plugin and its franchise data are copied to a snapshot first, so that rollback-upgrade can
-# return to the previous version AND the franchise files it can read (schema 1). Nothing else is touched: no media, no database.
+# Upgrade 0.1.0.0 -> 0.3.0.0 or 0.3.0.0 -> 0.3.1.0. The old plugin and its franchise data are copied to a snapshot first, so that
+# rollback-upgrade can return to the previous version. Nothing else is touched: no media, no database.
 upgrade() {
   local from="${1:?usage: jfu-server.sh upgrade <artifact dir>}"
   require_version
-  [ "$(identify "$from")" = "$V3_NAME" ] || die "$from is not the 0.3.0.0 artifact"
-  [ "$(installed)" = "$V1_NAME" ] || die "expected exactly $V1_NAME to be installed, found: $(installed | paste -sd' ')"
-  echo "$V1_DLL_SHA  $DATA/plugins/$V1_NAME/$DLL" | sha256sum -c - >/dev/null || die "the installed plugin is not the known 0.1.0.0 build"
+  local to cur; to="$(identify "$from")"; cur="$(installed)"
+  case "$cur>$to" in
+    "$V1_NAME>$V3_NAME"|"$V3_NAME>$V31_NAME") ;;
+    *) die "unsupported upgrade: installed '$(echo "$cur" | paste -sd' ')' -> artifact $to (allowed: $V1_NAME -> $V3_NAME, $V3_NAME -> $V31_NAME)" ;;
+  esac
+  echo "$(known_dll_sha "$cur")  $DATA/plugins/$cur/$DLL" | sha256sum -c - >/dev/null || die "the installed plugin is not the known $cur build"
   [ -d "$FO_DATA" ] || die "$FO_DATA not found: nothing to upgrade"
   require_backup
   local snap; snap="$BACKUPS/pre-upgrade-$(date +%Y%m%d-%H%M%S)"
   local since; since="$(date '+%Y-%m-%d %H:%M:%S')"
   stop_server
   mkdir -p "$snap"; chmod 700 "$snap"
-  cp -a "$DATA/plugins/$V1_NAME" "$snap/plugin"
+  cp -a "$DATA/plugins/$cur" "$snap/plugin"
   cp -a "$FO_DATA" "$snap/data"
   [ ! -e "$FO_XML" ] || cp -a "$FO_XML" "$snap/plugin-config.xml"
+  echo "$cur" > "$snap/PREVIOUS"; echo "$to" > "$snap/UPGRADED_TO"
   (cd "$snap" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
   touch "$snap/COMPLETE"
   say "snapshot of the old plugin and its franchise data: $snap"
-  mv "$DATA/plugins/$V1_NAME" "$snap/removed-plugin"   # two versions never sit side by side
-  put_plugin "$from" "$V3_NAME"
+  mv "$DATA/plugins/$cur" "$snap/removed-plugin"   # two versions never sit side by side
+  put_plugin "$from" "$to"
   if ! start_server; then
     say "server did not become healthy; returning to the old version"
     eval "$STOP" || true; STOPPED=1
-    rm -rf "$DATA/plugins/$V3_NAME"; mv "$snap/removed-plugin" "$DATA/plugins/$V1_NAME"
+    rm -rf "$DATA/plugins/$to"; mv "$snap/removed-plugin" "$DATA/plugins/$cur"
     start_server || die "still unhealthy: use restore with the full backup"
     die "upgrade rolled back (franchise data was not changed)"
   fi
   health_route_ok || die "the plugin's Health route does not answer; run: jfu-server.sh rollback-upgrade $snap"
-  say "upgraded to $V3_NAME; the snapshot for rollback is $snap"
+  say "upgraded to $to; the snapshot for rollback is $snap"
   show_log "$since"
 }
 
-# Back to the version and franchise files in a snapshot made by 'upgrade'. Franchise files written by 0.3.0.0 (schema 2 or 3 after
-# edits that need them) are moved aside, not deleted. Collections and watch history are not touched.
+# Back to the version in a snapshot made by 'upgrade'. Rolling back 0.3.1.0 -> 0.3.0.0 swaps only the plugin: both write the same
+# franchise schema, so every franchise file, setting (hiding, library cards, descriptions) and edit stays; 0.3.0.0 ignores the
+# settings it does not know. Any other rollback (0.3.0.0 -> 0.1.0.0) also restores the snapshot's franchise files, because 0.1.0.0 cannot
+# read what 0.3.0.0 writes; the newer files are moved aside, not deleted. Collections and watch history are never touched.
 rollback_upgrade() {
   local snap="${1:?usage: jfu-server.sh rollback-upgrade <pre-upgrade dir>}"
   [ -f "$snap/COMPLETE" ] || die "$snap is not a completed pre-upgrade snapshot"
   (cd "$snap" && sha256sum -c SHA256SUMS >/dev/null) || die "the snapshot fails its checksum"
-  [ "$(installed)" = "$V3_NAME" ] || die "expected exactly $V3_NAME to be installed, found: $(installed | paste -sd' ')"
-  echo "This returns to Franchise Organizer 0.1.0.0 and the franchise files saved in $snap."
-  echo "Franchise edits made since the upgrade are kept aside (not applied); collections and watch history are not changed."
+  local prev to
+  prev="$(cat "$snap/PREVIOUS" 2>/dev/null || echo "$V1_NAME")"; to="$(cat "$snap/UPGRADED_TO" 2>/dev/null || echo "$V3_NAME")"
+  [ "$(installed)" = "$to" ] || die "expected exactly $to to be installed, found: $(installed | paste -sd' ')"
+  local compat=0; [ "$prev>$to" = "$V3_NAME>$V31_NAME" ] && compat=1
+  echo "This returns to ${prev#FranchiseOrganizer_}."
+  if [ "$compat" = 1 ]; then
+    echo "Franchise files, presentation settings and edits made since the upgrade are kept (same schema); only the plugin is replaced."
+  else
+    echo "The franchise files saved in $snap are restored; edits made since the upgrade are kept aside (not applied)."
+  fi
+  echo "Collections and watch history are not changed."
   [ "${JFU_REHEARSAL:-0}" = 1 ] || { read -r -p "Type ROLLBACK to continue: " answer; [ "$answer" = ROLLBACK ] || die "cancelled"; }
   local aside; aside="$BACKUPS/rolled-back-$(date +%Y%m%d-%H%M%S)"
   mkdir -p "$aside"; chmod 700 "$aside"
   local since; since="$(date '+%Y-%m-%d %H:%M:%S')"
   stop_server
-  mv "$DATA/plugins/$V3_NAME" "$aside/plugin"
-  [ ! -e "$FO_DATA" ] || mv "$FO_DATA" "$aside/data"
-  [ ! -e "$FO_XML" ] || mv "$FO_XML" "$aside/plugin-config.xml"
-  cp -a "$snap/plugin" "$DATA/plugins/$V1_NAME"
-  cp -a "$snap/data" "$FO_DATA"
-  [ ! -e "$snap/plugin-config.xml" ] || cp -a "$snap/plugin-config.xml" "$FO_XML"
-  chown -R "$OWNER" "$DATA/plugins/$V1_NAME" "$FO_DATA"
+  mv "$DATA/plugins/$to" "$aside/plugin"
+  if [ "$compat" = 1 ]; then
+    cp -a "$FO_DATA" "$aside/data-at-rollback"   # a record only; the live files stay
+  else
+    [ ! -e "$FO_DATA" ] || mv "$FO_DATA" "$aside/data"
+    [ ! -e "$FO_XML" ] || mv "$FO_XML" "$aside/plugin-config.xml"
+  fi
+  cp -a "$snap/plugin" "$DATA/plugins/$prev"
+  if [ "$compat" != 1 ]; then
+    cp -a "$snap/data" "$FO_DATA"
+    [ ! -e "$snap/plugin-config.xml" ] || cp -a "$snap/plugin-config.xml" "$FO_XML"
+    chown -R "$OWNER" "$FO_DATA"
+  fi
+  chown -R "$OWNER" "$DATA/plugins/$prev"
   start_server || die "Jellyfin did not become healthy: use restore with the full backup (newer files are in $aside)"
   health_route_ok || die "the old plugin's Health route does not answer"
-  say "rolled back to $V1_NAME; the 0.3.0.0 plugin and its data are in $aside"
+  say "rolled back to $prev; the $to plugin is in $aside"
   show_log "$since"
 }
 
