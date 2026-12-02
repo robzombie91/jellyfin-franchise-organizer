@@ -1,0 +1,84 @@
+/* Franchise Organizer browser. Colours come from the active Jellyfin theme (body colours and Jellyfin's own button classes). */
+.foApp { position: fixed; left: 0; right: 0; bottom: 0; z-index: 1000; overflow-y: auto; background: var(--fo-bg, #101010); color: var(--fo-fg, #eee); padding: 0 0 4em; }
+.foBar { display: flex; flex-wrap: wrap; gap: .75em 1.5em; align-items: center; justify-content: space-between; padding: 1em 3% .5em; position: sticky; top: 0; background: var(--fo-bg, #101010); z-index: 2; border-bottom: 1px solid rgba(128,128,128,.25); }
+.foTitle { display: flex; align-items: center; gap: .5em; min-width: 0; }
+.foTitle h1 { margin: 0; font-size: 1.6em; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.foBack { font-size: 2em; line-height: 1; text-decoration: none; color: inherit; padding: 0 .3em; }
+.foControls { display: flex; flex-wrap: wrap; gap: .5em; align-items: center; }
+.foTabs { display: flex; flex-wrap: wrap; gap: .25em; }
+.foTab { border: 0; background: transparent; color: inherit; padding: .5em .9em; border-radius: .4em; cursor: pointer; font: inherit; opacity: .75; }
+.foTab:hover, .foTab:focus-visible { background: rgba(128,128,128,.2); opacity: 1; }
+.foTab.foActive { background: rgba(0,164,220,.25); opacity: 1; box-shadow: inset 0 -2px 0 #00a4dc; }
+.foNext { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: .5em; align-items: center; min-height: 2.4em; }
+.foNextButton { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.foBody { padding: 1em 3%; }
+.foGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 1.2em 1em; }
+.foGridWide { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+.foCell { position: relative; min-width: 0; }
+.foCard { display: block; color: inherit; text-decoration: none; }
+.foImage { position: relative; aspect-ratio: 2 / 3; background: #2a2a2a center / cover no-repeat; border-radius: .4em; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+.foImage.foWide { aspect-ratio: 16 / 9; }
+.foInitial { font-size: 3em; opacity: .4; }
+.foText { padding: .4em .1em 0; }
+.foName { font-size: .95em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: inherit; text-decoration: none; }
+.foSub { font-size: .8em; opacity: .65; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.foBadge { position: absolute; top: .4em; right: .4em; min-width: 1.6em; height: 1.6em; padding: 0 .3em; box-sizing: border-box; border-radius: 1em; display: flex; align-items: center; justify-content: center; font-size: .8em; background: #00a4dc; color: #fff; }
+.foPlayed { background: #52b54b; }
+.foTag { position: absolute; left: .4em; top: .4em; background: rgba(0,0,0,.7); color: #fff; font-size: .7em; padding: .15em .5em; border-radius: .3em; }
+.foProgress { position: absolute; left: 0; right: 0; bottom: 0; height: .3em; background: rgba(0,0,0,.6); }
+.foProgress > div { height: 100%; background: #00a4dc; }
+.foPlay { position: absolute; right: .4em; top: calc(.4em); width: 2.4em; height: 2.4em; border-radius: 50%; border: 0; background: rgba(0,0,0,.65); color: #fff; cursor: pointer; opacity: 0; transition: opacity .15s; font-size: 1em; }
+.foCell:hover .foPlay, .foPlay:focus-visible, .foRow .foPlay { opacity: 1; }
+.foCell:has(.foBadge) .foPlay { top: 2.4em; }
+@media (hover: none) { .foPlay { opacity: 1; } }
+.foList { display: flex; flex-direction: column; }
+.foRow { display: grid; grid-template-columns: 3em 9em 1fr auto; gap: .75em; align-items: center; padding: .5em 0; border-bottom: 1px solid rgba(128,128,128,.15); }
+.foRow .foPlay { position: static; }
+.foIndex { text-align: right; opacity: .5; font-variant-numeric: tabular-nums; }
+.foThumb .foImage { border-radius: .3em; }
+.foInfo { min-width: 0; }
+.foInfo .foName { display: block; }
+.foNote { opacity: .65; font-size: .85em; margin-bottom: .5em; }
+.foFoot { display: flex; justify-content: center; padding: 1em; }
+.foEnd { opacity: .55; }
+.foCrumb { background: transparent; border: 0; color: inherit; cursor: pointer; font: inherit; padding: .3em 0; margin-bottom: .8em; opacity: .8; }
+.foStatus { text-align: center; padding: 4em 1em; opacity: .85; }
+.foSpinner { width: 2.2em; height: 2.2em; margin: 0 auto 1em; border: .25em solid rgba(128,128,128,.35); border-top-color: #00a4dc; border-radius: 50%; animation: foSpin 1s linear infinite; }
+@keyframes foSpin { to { transform: rotate(360deg); } }
+.foToast { position: fixed; left: 50%; bottom: 2em; transform: translateX(-50%); background: #333; color: #fff; padding: .7em 1.2em; border-radius: .4em; z-index: 3000; box-shadow: 0 .3em 1em rgba(0,0,0,.5); }
+a.foOpen { text-decoration: none; }
+@media (max-width: 640px) {
+  .foBody { padding: .75em 3%; }
+  .foGrid { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 1em .6em; }
+  .foGridWide { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
+  .foRow { grid-template-columns: 2em 6em 1fr auto; gap: .5em; }
+  .foTitle h1 { font-size: 1.25em; }
+}
+@media (prefers-reduced-motion: reduce) { .foSpinner { animation: none; } .foPlay { transition: none; } }
+
+/* editor panel */
+.foPanel { position: absolute; top: 0; right: 0; bottom: 0; width: min(46em, 100%); background: var(--fo-bg, #101010); color: var(--fo-fg, #eee); box-shadow: -.5em 0 1.5em rgba(0,0,0,.5); z-index: 5; display: flex; flex-direction: column; border-left: 1px solid rgba(128,128,128,.3); }
+.foPanelHead { display: flex; justify-content: space-between; align-items: center; padding: .6em 1em; border-bottom: 1px solid rgba(128,128,128,.3); }
+.foPanelHead h2 { margin: 0; font-weight: 500; font-size: 1.3em; }
+.foPanelBody { overflow-y: auto; padding: .5em 1em 3em; }
+.foPanelBody h3 { margin: 1.4em 0 .4em; font-weight: 500; }
+.foPanelBody h4 { margin: 1em 0 .3em; font-weight: 500; opacity: .8; }
+.foFormRow { display: flex; flex-wrap: wrap; gap: .4em; align-items: center; margin: .35em 0; }
+.foInput { background: rgba(128,128,128,.15); color: inherit; border: 1px solid rgba(128,128,128,.4); border-radius: .3em; padding: .4em .5em; font: inherit; max-width: 100%; }
+.foInput option { color: #000; }
+.foBtn { padding: .3em .7em; cursor: pointer; }
+.foDisabled { opacity: .35; }
+.foNodes { list-style: none; margin: 0; padding: 0; }
+.foNodes .foNodes { margin-left: 1.5em; }
+.foNode { border-bottom: 1px solid rgba(128,128,128,.2); padding: .3em 0; }
+.foNodeHead { display: flex; gap: .5em; justify-content: space-between; align-items: center; flex-wrap: wrap; }
+.foNodeTitle { min-width: 0; overflow-wrap: anywhere; }
+.foNodeActions { display: flex; gap: .25em; flex-wrap: wrap; }
+.foHiddenNode .foNodeTitle { opacity: .5; text-decoration: line-through; }
+.foDetail { background: rgba(128,128,128,.1); border-radius: .4em; padding: .5em .8em; margin: .8em 0; }
+.foResults { list-style: none; padding: 0; margin: .4em 0; }
+.foResults li { display: flex; justify-content: space-between; gap: .5em; align-items: center; padding: .2em 0; }
+.foHint { opacity: .65; font-size: .85em; }
+.foWarn { color: #f0a63a; }
+.foShow, .foNext .emby-button:not(.raised) { color: inherit; background: transparent; }
+.foNext .foShow { color: inherit !important; background: rgba(128,128,128,.2) !important; }

@@ -42,6 +42,9 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
                 provider.GetRequiredService<ILogger<ReconcileScheduler>>());
         });
         serviceCollection.AddSingleton<BackupService>();
+        serviceCollection.AddSingleton(provider => new FranchiseSettings(Root(provider), provider.GetRequiredService<ILogger<FranchiseSettings>>()));
+        serviceCollection.AddSingleton<Hiding.HiddenMembers>();
+        serviceCollection.AddHostedService<Web.WebIntegration>();
         serviceCollection.AddHostedService<LibraryEventListener>();
         serviceCollection.AddSingleton<ILibraryGateway, JellyfinLibraryGateway>();
         serviceCollection.AddSingleton<IUserLibrary, JellyfinUserLibrary>();

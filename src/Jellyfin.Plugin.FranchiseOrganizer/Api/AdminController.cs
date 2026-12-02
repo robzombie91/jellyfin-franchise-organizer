@@ -24,6 +24,7 @@ public class AdminController : ControllerBase
     private readonly FranchiseEditor _editor;
     private readonly CollectionProjector _projector;
     private readonly IUserLibrary _library;
+    private readonly FranchiseSettings _settings;
 
     /// <summary>Initializes a new instance of the <see cref="AdminController"/> class.</summary>
     /// <param name="store">Store.</param>
@@ -32,14 +33,38 @@ public class AdminController : ControllerBase
     /// <param name="projector">Projector.</param>
     /// <param name="library">User-scoped library.</param>
     /// <param name="describer">Describer.</param>
-    public AdminController(FranchiseStore store, ReferenceResolver resolver, FranchiseEditor editor, CollectionProjector projector, IUserLibrary library, AdminDescriber describer)
+    /// <param name="settings">Presentation settings.</param>
+    public AdminController(FranchiseStore store, ReferenceResolver resolver, FranchiseEditor editor, CollectionProjector projector, IUserLibrary library, AdminDescriber describer, FranchiseSettings settings)
     {
+        _settings = settings;
         _describer = describer;
         _store = store;
         _resolver = resolver;
         _editor = editor;
         _projector = projector;
         _library = library;
+    }
+
+    /// <summary>Whether library listings replace the franchise's original items with the franchise (off by default).</summary>
+    /// <param name="id">Franchise.</param>
+    /// <returns>The setting.</returns>
+    [HttpGet("{id}/Hiding")]
+    public async Task<ActionResult<HidingSetting>> Hiding(Guid id)
+        => await _store.GetAsync(id).ConfigureAwait(false) is null ? NotFound() : new HidingSetting(_settings.HidesOriginals(id));
+
+    /// <summary>
+    /// Turns hiding of the originals on or off. Stored outside the franchise document, so the document, its revision and
+    /// its ETag do not change; it takes effect on the next page load of any client.
+    /// </summary>
+    /// <param name="id">Franchise.</param>
+    /// <param name="request">New state.</param>
+    /// <returns>The setting.</returns>
+    [HttpPut("{id}/Hiding")]
+    public async Task<ActionResult<HidingSetting>> SetHiding(Guid id, [FromBody] HidingSetting request)
+    {
+        if (await _store.GetAsync(id).ConfigureAwait(false) is null) { return NotFound(); }
+        _settings.SetHideOriginals(id, request.Enabled);
+        return new HidingSetting(request.Enabled);
     }
 
     /// <summary>Lists all franchises, including broken ones.</summary>

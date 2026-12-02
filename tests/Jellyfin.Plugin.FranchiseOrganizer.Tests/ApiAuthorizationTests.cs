@@ -18,13 +18,22 @@ public class ApiAuthorizationTests
 
     [Fact]
     public void EveryControllerRequiresAuthorization()
-        => Assert.All(Controllers, c => Assert.NotNull(c.GetCustomAttribute<AuthorizeAttribute>()));
+        => Assert.All(Controllers.Where(c => c != typeof(ClientFilesController)), c => Assert.NotNull(c.GetCustomAttribute<AuthorizeAttribute>()));
 
     [Fact]
     public void NothingAllowsAnonymousAccess()
     {
-        var members = Controllers.SelectMany(c => c.GetMethods().Cast<MemberInfo>().Append(c));
+        // The one exception: the browser's static script and stylesheet (a script tag cannot authenticate).
+        var members = Controllers.Where(c => c != typeof(ClientFilesController)).SelectMany(c => c.GetMethods().Cast<MemberInfo>().Append(c));
         Assert.All(members, m => Assert.Empty(m.GetCustomAttributes().OfType<IAllowAnonymous>()));
+    }
+
+    [Fact]
+    public void OnlyTheClientFilesAreAnonymousAndOnlyByNameFromAnAllowList()
+    {
+        var anonymous = typeof(ClientFilesController).GetMethods().Where(m => m.GetCustomAttributes().OfType<IAllowAnonymous>().Any()).ToList();
+        Assert.Equal(["Client"], anonymous.Select(m => m.Name));
+        Assert.Equal(1, Controllers.SelectMany(c => c.GetMethods()).Count(m => m.GetCustomAttributes().OfType<IAllowAnonymous>().Any()));
     }
 
     [Fact]

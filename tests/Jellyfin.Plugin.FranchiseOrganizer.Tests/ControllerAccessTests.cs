@@ -106,7 +106,7 @@ public sealed class ControllerAccessTests : IDisposable
     public async Task AdminViewRedactsWhatTheAdministratorCannotSee()
     {
         var franchise = await _w.Create("Secret", _w.Series("Hidden", "1"));
-        var controller = new AdminController(_w.Store, _w.Resolver, _w.Editor, _w.Projector, _w.Users, new AdminDescriber(_w.Resolver)) { ControllerContext = Context(Guid.NewGuid()) };
+        var controller = new AdminController(_w.Store, _w.Resolver, _w.Editor, _w.Projector, _w.Users, new AdminDescriber(_w.Resolver), _w.Settings) { ControllerContext = Context(Guid.NewGuid()) };
 
         var view = (await controller.Get(franchise.Document.Id)).Value!;
 

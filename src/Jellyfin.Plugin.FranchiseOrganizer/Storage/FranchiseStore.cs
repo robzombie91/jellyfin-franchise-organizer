@@ -34,6 +34,10 @@ public sealed class FranchiseStore
     };
 
     private readonly ConcurrentDictionary<Guid, SemaphoreSlim> _locks = new();
+    private long _generation;
+
+    /// <summary>Gets a counter that changes whenever any franchise is written, restored or deleted. Caches key on it.</summary>
+    public long Generation => Interlocked.Read(ref _generation);
     private readonly string _root;
     private readonly ILogger<FranchiseStore> _logger;
 
@@ -197,6 +201,7 @@ public sealed class FranchiseStore
             }
 
             MoveAside(MainPath(id), "deleted", id);
+            Interlocked.Increment(ref _generation);
 
             return true;
         });
@@ -276,6 +281,7 @@ public sealed class FranchiseStore
 
         var bytes = Serialize(document);
         WriteAtomic(MainPath(document.Id), bytes);
+        Interlocked.Increment(ref _generation);
         try
         {
             var backups = BackupDir(document.Id);

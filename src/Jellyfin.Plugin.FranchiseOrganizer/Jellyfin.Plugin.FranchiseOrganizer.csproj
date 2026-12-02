@@ -5,6 +5,8 @@
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="Configuration/adminPage.html" />
+    <EmbeddedResource Include="Web/*.js" />
+    <EmbeddedResource Include="Web/*.css" />
   </ItemGroup>
   <ItemGroup>
     <!-- Provided by the server at runtime. -->

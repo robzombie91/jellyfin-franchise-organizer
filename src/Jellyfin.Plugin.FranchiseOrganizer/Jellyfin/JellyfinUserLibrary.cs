@@ -33,7 +33,7 @@ public sealed class JellyfinUserLibrary : IUserLibrary
         // Any change to episodes, seasons or series invalidates the cached indexes.
         void Changed(object? sender, ItemChangeEventArgs e)
         {
-            if (e.Item is Episode or Season or Series) { Interlocked.Increment(ref _libraryVersion); }
+            if (e.Item is Episode or Season or Series or MediaBrowser.Controller.Entities.Movies.Movie) { Interlocked.Increment(ref _libraryVersion); }
         }
 
         libraryManager.ItemAdded += Changed;
@@ -46,6 +46,13 @@ public sealed class JellyfinUserLibrary : IUserLibrary
 
     private readonly System.Collections.Concurrent.ConcurrentDictionary<(Guid User, Guid Series), (string Version, DateTime At, IReadOnlyList<EpisodeKey> Episodes)> _indexes = new();
     private long _libraryVersion;
+
+    /// <inheritdoc />
+    public long ItemsVersion => Interlocked.Read(ref _libraryVersion);
+
+    /// <inheritdoc />
+    public IReadOnlySet<Guid> VisibleIds(Guid userId, IEnumerable<Guid> itemIds)
+        => User(userId) is { } user ? itemIds.Where(id => Visible<BaseItem>(id, user) is not null).ToHashSet() : new HashSet<Guid>();
 
     /// <inheritdoc />
     public string IndexRevision(Guid userId) => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{Interlocked.Read(ref _libraryVersion)}.{(User(userId) is { } user ? AccessOf(user) : "x")}");

@@ -71,3 +71,7 @@ public record AdminFranchise(Guid Id, string Name, long Revision, string ETag, G
 /// <param name="Franchise">Franchise after the write.</param>
 /// <param name="Projection">Collection result.</param>
 public record WriteResult(AdminFranchise Franchise, ProjectionResult Projection);
+
+/// <summary>Whether a franchise replaces its originals in library listings.</summary>
+/// <param name="Enabled">On or off.</param>
+public record HidingSetting(bool Enabled);

@@ -13,6 +13,15 @@ public interface IUserLibrary
     /// <returns>True if visible. False for unknown users or items.</returns>
     bool CanSee(Guid userId, Guid itemId);
 
+    /// <summary>The subset of items the user may see, checked live (nothing cached).</summary>
+    /// <param name="userId">User.</param>
+    /// <param name="itemIds">Items.</param>
+    /// <returns>The visible ones.</returns>
+    IReadOnlySet<Guid> VisibleIds(Guid userId, IEnumerable<Guid> itemIds);
+
+    /// <summary>Gets a counter that changes when series, seasons, episodes or movies are added, removed or updated.</summary>
+    long ItemsVersion { get; }
+
     /// <summary>
     /// A token for the state of the user's library index: it changes when episodes, seasons or series change and when the
     /// user's access changes. Pages built before and after a change cannot be mixed (D-034).

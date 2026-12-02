@@ -143,7 +143,17 @@ public class FranchisesController : ControllerBase
 
     private async Task<(StoredFranchise Franchise, List<(Guid SourceId, Guid ItemId)> Sources)> LoadVisible(Guid user, Guid id)
     {
-        var franchise = await _store.GetAsync(id).ConfigureAwait(false) ?? throw NotFoundError();
+        StoredFranchise? franchise;
+        try
+        {
+            franchise = await _store.GetAsync(id).ConfigureAwait(false);
+        }
+        catch (FranchiseException ex) when (ex.Error == FranchiseError.Conflict)
+        {
+            throw NotFoundError(); // Newer schema: unsupported here, and not described to non-administrators.
+        }
+
+        if (franchise is null) { throw NotFoundError(); }
         var sources = new List<(Guid SourceId, Guid ItemId)>();
         foreach (var source in franchise.Document.Sources)
         {

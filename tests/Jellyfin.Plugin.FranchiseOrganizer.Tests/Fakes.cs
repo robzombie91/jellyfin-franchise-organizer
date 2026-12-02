@@ -175,6 +175,10 @@ internal sealed class FakeUserLibrary : IUserLibrary
 
     public string IndexRevision(Guid userId) => $"t{LibraryChanges}";
 
+    public long ItemsVersion => LibraryChanges;
+
+    public IReadOnlySet<Guid> VisibleIds(Guid userId, IEnumerable<Guid> itemIds) => itemIds.Where(Visible.Contains).ToHashSet();
+
     public IReadOnlyList<BaseItemDto> Describe(Guid userId, IReadOnlyList<Guid> itemIds)
         => itemIds.Where(Visible.Contains).Select(i => new BaseItemDto
         {
@@ -241,6 +245,7 @@ internal sealed class World : IDisposable
     public World()
     {
         Store = NewStore();
+        Settings = new FranchiseSettings(Root, NullLogger<FranchiseSettings>.Instance);
         Resolver = new ReferenceResolver(Library);
         Editor = new FranchiseEditor(Library, Resolver);
         Views = new ViewEditor(Library, Resolver);
@@ -277,6 +282,8 @@ internal sealed class World : IDisposable
     public FakeUserLibrary Users { get; } = new();
 
     public FranchiseStore Store { get; }
+
+    public FranchiseSettings Settings { get; }
 
     public ReferenceResolver Resolver { get; }
 

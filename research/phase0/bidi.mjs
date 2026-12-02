@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 
-export async function session(base, out, run) {
+export async function session(base, out, run, opts = {}) {
 const profile = mkdtempSync(join(out, 'ff-profile-'));
 writeFileSync(join(profile, 'user.js'), [
   ['datareporting.policy.dataSubmissionEnabled', false],
@@ -68,13 +68,14 @@ try {
   await waitFor(`!!document.querySelector('#txtManualName') && document.querySelector('#txtManualName').offsetParent !== null
     || (document.querySelector('.btnManual')?.click(), false)`, 'login form');
   await js(`(() => {
-    document.querySelector('#txtManualName').value = 'test';
-    document.querySelector('#txtManualPassword').value = 'test';
+    document.querySelector('#txtManualName').value = ${JSON.stringify(opts.user || 'test')};
+    document.querySelector('#txtManualPassword').value = ${JSON.stringify(opts.pass || opts.user || 'test')};
     document.querySelector('.manualLoginForm button[type=submit]').click();
     return true; })()`);
-  await waitFor(`location.hash.startsWith('#/home') && !!document.querySelector('.homeSectionsContainer .card')`, 'home page');
+  await waitFor(`location.hash.startsWith('#/home') && (${opts.user ? 'true' : "!!document.querySelector('.homeSectionsContainer .card')"})`, 'home page');
   const navigate = url => send('browsingContext.navigate', { context, url, wait: 'complete' });
-  await run({ js, waitFor, shot, navigate, sleep, errors, requests });
+  const viewport = (width, height) => send('browsingContext.setViewport', { context, viewport: { width, height } });
+  await run({ js, waitFor, shot, navigate, sleep, errors, requests, viewport });
   await send('browser.close').catch(() => {});
 } finally {
   firefox.kill();

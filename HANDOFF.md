@@ -1,3 +1,9 @@
+## Phase 6 status (completion gate P6-G pending approval)
+- Done: web client (`src/.../Web/`), hiding (`Hiding/`, `FranchiseSettings`), editor panel, backend corrections, D-035. 207 unit tests pass.
+- Acceptance: `research/phase0/run_phase6.sh <Kai dir> <Super dir>` then `node phase6.mjs $JF ./.data/shots <franchiseId> x` (18/18 pass; log `.data/phase6.log`, screenshots `.data/shots/p6-*.png`).
+- Not yet covered: automated editor flows (only manually inspected), HiddenMembers unit tests beyond FranchiseSettings, third-party plugin / Home Screen Sections compatibility run, standalone fallback page.
+- Next: review at P6-G; do not deploy or start Phase 7 without approval.
+
 # Handoff
 
 **Updated:** 2026-12-01 by Sonnet 5.5 (Phase 4–5 remediation).

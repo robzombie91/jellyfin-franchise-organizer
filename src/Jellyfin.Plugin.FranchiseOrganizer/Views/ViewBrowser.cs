@@ -180,7 +180,7 @@ public sealed class ViewBrowser
     public async Task<Page<TimelineEntryDto>> TimelineAsync(Guid user, Guid franchiseId, Guid viewId, TimelineOrder? order, int startIndex, int limit, string? ifRevision = null)
     {
         var (doc, view, entries, revision) = await EntriesAsync(user, franchiseId, viewId, order, ifRevision).ConfigureAwait(false);
-        // An entry whose item the user cannot see now is left out with all its metadata; Index stays the place in the whole timeline.
+        // Entries are already limited to what the user can see, so Index and TotalRecordCount are the user's own.
         return new Page<TimelineEntryDto>(Dtos(user, doc, view, entries, startIndex, limit).Where(d => d.Item is not null).ToList(), entries.Count, startIndex, revision);
     }
 
@@ -207,7 +207,10 @@ public sealed class ViewBrowser
         var view = doc.Views.FirstOrDefault(v => v.Id == viewId) ?? throw NotFound();
         var revision = CheckedRevision(user, doc, ifRevision);
         var chosen = order ?? (view.Ordering == ViewOrdering.Chronological ? TimelineOrder.Chronological : TimelineOrder.Manual);
-        return (doc, view, _engine.Build(new ViewContext(view, Source(user, doc, view)), chosen), revision);
+        // Only entries the user can see now: Index and TotalRecordCount describe what they can reach (a cached episode index can lag a permission change).
+        var built = _engine.Build(new ViewContext(view, Source(user, doc, view)), chosen);
+        var visible = _library.VisibleIds(user, built.Select(e => e.ItemId));
+        return (doc, view, built.Where(e => visible.Contains(e.ItemId)).ToList(), revision);
     }
 
     private List<TimelineEntryDto> Dtos(Guid user, FranchiseDocument doc, FranchiseView view, IReadOnlyList<TimelineEntry> entries, int startIndex, int limit)
@@ -259,7 +262,18 @@ public sealed class ViewBrowser
     // The same answer for "absent" and "nothing visible".
     private async Task<FranchiseDocument> LoadAsync(Guid user, Guid franchiseId)
     {
-        var doc = (await _store.GetAsync(franchiseId).ConfigureAwait(false))?.Document ?? throw NotFound();
+        // A file written by a newer build is reported as absent to readers: they get no hint of its internals (administrators use the Admin routes).
+        StoredFranchise? stored;
+        try
+        {
+            stored = await _store.GetAsync(franchiseId).ConfigureAwait(false);
+        }
+        catch (FranchiseException ex) when (ex.Error == FranchiseError.Conflict)
+        {
+            throw NotFound();
+        }
+
+        var doc = stored?.Document ?? throw NotFound();
         return doc.Sources.Any(s => Visible(user, doc, s.Id) is not null) ? doc : throw NotFound();
     }
 
