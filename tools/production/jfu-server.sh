@@ -4,8 +4,8 @@
 #   jfu-server.sh preflight                  read-only report
 #   jfu-server.sh backup                     stop Jellyfin, archive data and config, verify, start
 #   jfu-server.sh install <artifact dir>     first installation of a known build; requires a backup from the last 24 hours
-#   jfu-server.sh upgrade <artifact dir>     0.1.0.0 -> 0.3.0.0 or 0.3.0.0 -> 0.3.1.0; requires a backup, snapshots the old plugin and its franchise data
-#   jfu-server.sh rollback-upgrade <dir>     back to the snapshot made by 'upgrade' (0.3.1.0 -> 0.3.0.0 keeps all current data: same schema)
+#   jfu-server.sh upgrade <artifact dir>     0.1.0.0 -> 0.3.0.0 or 0.3.0.0 -> 0.3.1.1; requires a backup, snapshots the old plugin and its franchise data
+#   jfu-server.sh rollback-upgrade <dir>     back to the snapshot made by 'upgrade' (0.3.1.1 -> 0.3.0.0 keeps all current data: same schema)
 #   jfu-server.sh uninstall                  move the plugin and its data aside (run "jfu-api.py cleanup" first)
 #   jfu-server.sh restore <backup dir>       replace data and config with a backup (loses later changes)
 #
@@ -178,7 +178,7 @@ install_plugin() {
   show_log "$since"
 }
 
-# Upgrade 0.1.0.0 -> 0.3.0.0 or 0.3.0.0 -> 0.3.1.0. The old plugin and its franchise data are copied to a snapshot first, so that
+# Upgrade 0.1.0.0 -> 0.3.0.0 or 0.3.0.0 -> 0.3.1.1. The old plugin and its franchise data are copied to a snapshot first, so that
 # rollback-upgrade can return to the previous version. Nothing else is touched: no media, no database.
 upgrade() {
   local from="${1:?usage: jfu-server.sh upgrade <artifact dir>}"
@@ -216,7 +216,7 @@ upgrade() {
   show_log "$since"
 }
 
-# Back to the version in a snapshot made by 'upgrade'. Rolling back 0.3.1.0 -> 0.3.0.0 swaps only the plugin: both write the same
+# Back to the version in a snapshot made by 'upgrade'. Rolling back 0.3.1.1 -> 0.3.0.0 swaps only the plugin: both write the same
 # franchise schema, so every franchise file, setting (hiding, library cards, descriptions) and edit stays; 0.3.0.0 ignores the
 # settings it does not know. Any other rollback (0.3.0.0 -> 0.1.0.0) also restores the snapshot's franchise files, because 0.1.0.0 cannot
 # read what 0.3.0.0 writes; the newer files are moved aside, not deleted. Collections and watch history are never touched.

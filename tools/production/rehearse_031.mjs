@@ -1,4 +1,4 @@
-// Browser checks for the 0.3.0.0 -> 0.3.1.0 rehearsal (headless Firefox, disposable instance). Usage: node rehearse_031.mjs <base> <outdir> <read|edit>
+// Browser checks for the 0.3.0.0 -> 0.3.1.1 rehearsal (headless Firefox, disposable instance). Usage: node rehearse_031.mjs <base> <outdir> <read|edit>
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
@@ -32,6 +32,13 @@ await session(base, resolve(out), async ({ js, waitFor, shot, navigate, sleep, e
   ok(await js(`location.hash.startsWith('#/franchise')`) && (await js(`[...new Set([...document.querySelectorAll('.foSub')].map(x => x.textContent))]`)).length >= 2, 'clicking the card opens the unified seasons of both series directly');
   ok(await js(`!!document.querySelector('.foPoster.defaultCardBackground .material-icons') && !document.querySelector('.foBackdrop')`), 'no artwork in these fixtures: native placeholder, no backdrop');
   await shot('r31-franchise');
+  // 0.3.1.1 (BUG-002): Jellyfin's router (pushState) leaves the franchise page; the page must not stay as the main content
+  for (const to of ['home', 'search', 'dashboard']) {
+    await js(`(Dashboard.navigate('${to}'), true)`);
+    await waitFor(`!document.getElementById('foApp')`, 'franchise page gone after navigating to ' + to);
+    ok(await js(`location.hash.startsWith('#/${to}') && !document.body.classList.contains('foShown')`), 'navigating to ' + to + ' removes the franchise page and shows Jellyfin\'s own page');
+    await js(`(history.back(), 1)`); await waitFor(`!!document.getElementById('foApp') && document.querySelectorAll('.foCard').length > 3`, 'Back reopens the franchise');
+  }
   await navigate(`${base}/web/#/home`); await sleep(800);
   await js(`(location.hash = '#/details?id=${cid}', 1)`);
   await waitFor(`!!document.getElementById('foApp') && document.querySelectorAll('.foCard').length > 3`, 'collection URL shows the franchise');

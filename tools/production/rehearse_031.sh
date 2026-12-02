@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Rehearses the supervised upgrade 0.3.0.0 -> 0.3.1.0 (the exact production 0.3.0.0 artifact) and its rollbacks on a disposable, production-like instance
+# Rehearses the supervised upgrade 0.3.0.0 -> 0.3.1.1 (the exact production 0.3.0.0 artifact) and its rollbacks on a disposable, production-like instance
 # (NFO saver on, no Collections library at first, File Transformation 3.0.3.0 and Home Screen Sections 3.0.4.0 installed).
-# Usage: rehearse_031.sh <work dir> <0.3.0.0 artifact dir> <0.3.1.0 artifact dir> <series dir A> <series dir B>
+# Usage: rehearse_031.sh <work dir> <0.3.0.0 artifact dir> <0.3.1.1 artifact dir> <series dir A> <series dir B>
 # The series folders are read only: their NFO text is copied beside synthetic video. Never touches production.
 set -euo pipefail
 [ $# -eq 5 ] || { sed -n '2,6p' "$0" >&2; exit 2; }
@@ -72,19 +72,19 @@ old_v1="${OLD_V1:-}"; [ -z "$old_v1" ] || expect_refusal "upgrade refused for th
 "$server" backup   # a fresh backup immediately before the upgrade
 full_backup="$(ls -d "$R"/backups/2*/ | sort | tail -1)"
 
-echo "--- upgrade 0.3.0.0 -> 0.3.1.0 (no edits)"
+echo "--- upgrade 0.3.0.0 -> 0.3.1.1 (no edits)"
 "$server" upgrade "$new"
 settle
-verify_all 0.3.1.0
+verify_all 0.3.1.1
 check "franchise files byte-identical after the upgrade" test "$(files)" = "$before_files"
 check "no settings file is created by reading" test ! -e "$SETTINGS"
 check "browser: cards, direct navigation, collection URL, dashboard, Home Screen Sections" browser read
 restart
-verify_all 0.3.1.0
+verify_all 0.3.1.1
 check "franchise files byte-identical after a restart" test "$(files)" = "$before_files"
 check "no media or NFO change after the upgrade" python3 -I "$media" compare "$manifest"
 
-echo "--- edits in 0.3.1.0 through the dashboard"
+echo "--- edits in 0.3.1.1 through the dashboard"
 check "browser: hiding on/off, description, create view, card off/on" browser edit
 sleep 5
 check "settings.json holds the description and no hiding is left on" python3 -I -c "import json,sys; d=json.load(open(sys.argv[1])); sys.exit(0 if d.get('hideOriginals')==[] and 'Rehearsal description' in json.dumps(d.get('descriptions')) else 1)" "$SETTINGS"
@@ -93,7 +93,7 @@ check "the franchise file changed only by the new view" test "$edited_files" != 
 grep -ho '"schemaVersion": *[0-9]*' "$FR"/*.json || true
 check "edited franchise verifies (both series still members, no duplicate items)" python3 -I "$api" verify --edited
 restart
-check "edits and settings persist across a restart" python3 -I "$api" verify-upgrade 0.3.1.0
+check "edits and settings persist across a restart" python3 -I "$api" verify-upgrade 0.3.1.1
 check "franchise files unchanged by the restart" test "$(files)" = "$edited_files"
 settings_before_rollback="$(sha256sum "$SETTINGS" | cut -d' ' -f1)"
 
@@ -108,7 +108,7 @@ check "no media or NFO change after the rollback" python3 -I "$media" compare "$
 
 echo "--- upgrade again, then the last resort: restore the full backup taken before the first upgrade"
 "$server" upgrade "$new"; settle
-verify_all 0.3.1.0 --edited
+verify_all 0.3.1.1 --edited
 "$server" restore "${full_backup%/}"
 settle
 verify_all 0.3.0.0
@@ -116,4 +116,4 @@ check "franchise files identical to the pre-upgrade files after the restore" tes
 check "no media or NFO change after restore" python3 -I "$media" compare "$manifest"
 
 compose down >/dev/null 2>&1
-echo "=== 0.3.0.0 -> 0.3.1.0 rehearsal exit $fail"; exit $fail
+echo "=== 0.3.0.0 -> 0.3.1.1 rehearsal exit $fail"; exit $fail
