@@ -213,3 +213,14 @@ Covered by the new runtime suite: seasons numbered by year; a multi-episode file
 | tooling | `tools/production/test_jfu_api.py` replays pre-install and post-install (step 4) baselines through `verify` and `verify-upgrade`; fails against the old script, passes now. `rehearse_upgrade.sh` now re-takes the baseline after `create` (not rerun) | PASS |
 Also: 224 unit tests; mobile (390 px) no overflow; light theme checked (screenshots `research/phase0/.data/shots/p61-*.png`, git-ignored). `phase6.mjs`, `phase6_editor.mjs` and `phase6_play.mjs` test the superseded collection button, Edit panel and `hiding.js` and are replaced by `phase61*.mjs` for those parts.
 Known cosmetic: when the collection URL is replaced, Jellyfin's own details view logs one console error ("item or serverId cannot be null") because its hash changed under it. Library counts, A-Z jump and non-name sorts do not include the card (documented limits).
+
+## Phase 6.1 refinements (0.3.1.0) results
+| Check | Result |
+|---|---|
+| 227 unit tests (artwork fallback order, page info per user, custom description in settings only, shutdown race) | PASS |
+| `phase61.mjs`: artwork with real images (collection image, first member with artwork, placeholder), library cards with their own artwork, custom description set/cleared/persisted and series metadata unchanged, first-series description when none, year range and season count, series named on every season card, Play queues original ids starting at the timeline's next-up entry with the stored resume position, timelines/paging/stale revision (retained from Phase 6), hiding changes nothing on the server, restricted users | PASS |
+| Collection URL: the franchise page shows over it without rewriting history; the earlier console error is gone. The one remaining console error ("item or serverId cannot be null") comes from Jellyfin's own native collection page opened with `&fo=native` and is not caused by the plugin | documented |
+| `phase61_dashboard.mjs` (also without File Transformation): create, switches, description persistence (settings.json only), editor inline, editor conflict keeps typed text, rename, delete | PASS |
+| `tools/production/test_jfu_api.py` | PASS |
+| `rehearse_031.sh` 0.3.0.0 -> 0.3.1.0 upgrade and rollbacks | 288 PASS, see `PRODUCTION_UPGRADE.md` |
+Superseded Phase 6 browser checks for the collection button, Edit panel and `hiding.js` are not recreated; their behavioural coverage (timelines, anchors, paging, stale revision, restricted users, editor conflict) is in the phase61 suites.

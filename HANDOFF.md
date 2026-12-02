@@ -4,12 +4,12 @@
 - The "Error executing Scheduled Task" was 0.1.0.0's reconciler hit by shutdown (`upgrade` stopped Jellyfin 4 s after start): `Reconciler.Dispose` disposes the semaphore that `RunAsync` releases. Cosmetic; same code in 0.3.0.0; fix planned in 6.1.
 - Still open with the user: the manual acceptance checklist; delete the `jfu-upgrade` API key and `~/jellyfin-unified-prod/api-key` when done.
 
-## Phase 6.1 implemented in the isolated instance; stopped at gate P61-G (not deployed, Phase 7 not started)
-- Done per D-036: `LibraryEntries` route + `Presentation` settings (`notInLibrary`), `library.js` (cards by name, originals hidden only with the card), redirect from the collection page (`main.js`), series-like `browser.js`, secondary "Show as"/"View" selectors, no Edit in browsing, `dom.js`, dashboard page (create/edit/delete/switches, no File Transformation needed), Reconciler shutdown fix, verification scripts fixed with regression test. Results: `TEST_PLAN.md` "Phase 6.1 results". 224 unit tests.
-- Run: `node research/phase0/phase61.mjs <base> <out>`, `phase61_dashboard.mjs <base> <out> [noft]`, `phase61_shutdown.sh` (instance as left by `run_phase6.sh`). Python: `python3 -B tools/production/test_jfu_api.py`.
-- Not done: version still 0.3.0.0 (no new artifact, pins or upgrade rehearsal yet: needed before any production step); `rehearse_upgrade.sh` change not rerun; production never touched.
-- Rollback note: 0.3.0.0 rewrites `settings.json` without `notInLibrary` if hiding is toggled there.
-- Next: user approves P61-G, then version bump, artifact, rehearsal, production approval.
+## 0.3.1.0 prepared and rehearsed; stopped at the production upgrade approval gate (nothing deployed, Phase 7 not started)
+- Artifact `~/jellyfin-unified-prod/artifact-0.3.1.0-7296cf9` (pins in `jfu-server.sh`), commands and rollback in `PRODUCTION_UPGRADE.md` (top section). Rehearsal `tools/production/rehearse_031.sh`: 288 checks passed.
+- Presentation refinements done: artwork fallbacks, custom description (dashboard, `settings.json`), series on season cards, years/seasons metadata, no redirect (franchise page shown over the collection URL).
+- Remaining: the user's approval, then the production steps listed in `PRODUCTION_UPGRADE.md` (user runs the privileged commands), then manual client checks. Production is on 0.3.0.0 until then.
+- Limits: library counts, A-Z, non-name sorts and paging do not include cards; only Jellyfin Web shows cards/page; real playback decoding untested headless; 0.3.0.0 drops card opt-outs/descriptions if "Hide originals" is toggled there; native collection page logs one Jellyfin console error with `&fo=native`.
+- Test commands: `node research/phase0/phase61.mjs|phase61_dashboard.mjs`, `phase61_art.py` (artwork fixtures), `phase61_shutdown.sh`, `python3 -B tools/production/test_jfu_api.py`.
 
 ## Phase 6 status (completion gate P6-G pending approval)
 - Done: web client (`src/.../Web/`), hiding, editor panel, backend corrections, D-035; targeted validation round complete. 215 unit tests pass (`HiddenMembersTests`, `FranchiseSettingsTests` added).
