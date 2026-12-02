@@ -52,6 +52,7 @@ await session(base, resolve(out), async ({ js, waitFor, shot, navigate, sleep, e
     // all through the dashboard
     const row = `document.querySelector('#foFranchises .foFranchiseRow')`;
     const dash = async () => { await navigate(`${base}/web/#/home`); await sleep(600); await navigate(`${base}/web/#/configurationpage?name=FranchiseOrganizer`); await waitFor(`document.querySelectorAll('#foFranchises .foFranchiseRow').length === 1`, 'dashboard'); };
+    await dash();
     await js(`(() => { const t = ${row}.querySelector('textarea'); t.value = 'Rehearsal description.'; [...${row}.querySelectorAll('button')].find(b => b.textContent === 'Save description').click(); return 1; })()`); await sleep(1200);
     await js(`(() => { ${row}.querySelectorAll('input[type=checkbox]')[1].click(); return 1; })()`); await sleep(1200);
     await shows();
