@@ -7,3 +7,7 @@ dist/
 .cache/
 research/phase0/.data/
 __pycache__/
+
+# Pokémon audit outputs (library data, watch history, keys)
+pokemon-export/
+tools/pokemon/plan*/

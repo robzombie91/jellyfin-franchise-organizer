@@ -1,3 +1,16 @@
+## Phase 7.1 preparation complete; STOPPED at the correction approval gate (2026-12-02)
+- Details: `POKEMON_AUDIT.md` section 8. Tooling in `tools/pokemon/`: `mapping.csv` (97 rows), read-only export, state analysis, TMDb lookup, `migrate.py` (manifest/dry-run/execute/verify/finalize/rollback), `restore_state.py`. Tests: `python3 -m unittest tools/pokemon/test_migrate.py` (5 pass). **No media, NFO or production state was touched; the migration was not executed.** Real-library dry run: 78 files, 0 errors.
+- Identified: Detective Pikachu (2019 live action, [RUN]); no duplicate Chronicles files; 24 films + 4 miniseries + 7 shorts have Wikidata-sourced IDs [DOC], not yet TMDb-confirmed. 19 files remain unidentified and held.
+- Next (needs the user): run the export and `tmdb_lookup.py verify/search/episodes` (section 8.6), decide D1-D7, then approve Phase 7.1 execution. Pokémon seasons 1-25 are untouched by design. 0.3.1.1 deployment is still awaiting approval.
+
+## Phase 7.0 Pokémon audit complete (read-only); stopped for approval before any change (2026-12-02)
+- Full results and plan: `POKEMON_AUDIT.md`. Nothing was renamed, moved, rewritten, scanned or refreshed; no Pokémon franchise created; plugin code untouched; Phase 7 implementation not started. Production still runs 0.3.1.0; the 0.3.1.1 upgrade is still awaiting your approval (see the section below).
+- Everything is one series folder `/mnt/disk1/Anime/Pokemon` (Seasons 1-25 plus Season 0 with 97 non-episode files: 24 films, Chronicles, shorts, specials). **Seasons 1-25 (1,223 files) are correct; leave untouched.**
+- **Main finding [RUN]:** 77 of the 97 Season 0 files are wrongly identified (matched by episode number to unrelated specials; 11 even sit on the real S1E44/45/48), 18 are unidentified, 2 are correct. Artwork is shared between files with the same episode number. By Jellyfin's code [SRC] episodes with the same season+episode share one watched/resume record (22 shared keys, 78 items today).
+- Probable live-action film "Pokémon Detective Pikachu" (104 min) filed as an anime special.
+- **Limits:** production API reads were denied by the permission classifier, so Jellyfin's live state was inferred from NFOs that Jellyfin rewrote on 2026-11-27; TMDb and Bulbapedia were unreachable (no verified TMDb movie IDs). 
+- Needs from you: permission for a read-only production export of the Pokémon items (or an export), choice of option A/B per group (recommended: films to Movies with `[tmdbid-]`, rest as uniquely numbered specials or own series), a source for verified TMDb IDs, and a look at Detective Pikachu. `POKEMON_AUDIT.md` section 6.
+
 ## 0.3.1.1 prepared and rehearsed from the real production version 0.3.1.0; stopped at the approval gate (nothing deployed, Phase 7 not started) (2026-12-02)
 - **Correction:** production runs **0.3.1.0 Active** (confirmed by the user). Earlier notes saying 0.3.0.0 / "0.3.1.0 never deployed" were wrong. Supported path: 0.3.1.0 -> 0.3.1.1 only (pins in `jfu-server.sh`); rollback returns to 0.3.1.0 and keeps all data.
 - BUG-001 (card placement) and BUG-002 (franchise page stays) fixed in 0.3.1.1 (`6f67992`); root causes in the commit message and in `PRODUCTION_UPGRADE.md`.
