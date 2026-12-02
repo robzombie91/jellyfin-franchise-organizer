@@ -4,7 +4,7 @@
   jfu-api.py check                      GET only: version, libraries, savers, collections, plugins
   jfu-api.py baseline <dir> <dir>       GET only: records the two series (by folder), watch states, collections
   jfu-api.py create                     exports the configuration, then creates the one franchise
-  jfu-api.py verify                     runs one reconciliation, then compares the server with the baseline
+  jfu-api.py verify [--edited]          runs one reconciliation, then compares the server with the baseline
   jfu-api.py verify-upgrade <version>   after an upgrade or rollback: expected plugin version, same franchise and collection, hiding off, browser data
   jfu-api.py cleanup                    removes the plugin's collections (rollback; media untouched)
   jfu-api.py export                     saves the franchise configuration
@@ -213,7 +213,8 @@ def differences(label, old, new):
     return found
 
 
-def verify():
+def verify(args=()):
+    edited = "--edited" in args   # after franchise edits that add entries: the two series must still be there, extra members are expected
     base = load("baseline.json")
     created = load("created.json")["Franchise"]
     fid, ids = created["Id"], base["seriesIds"]
@@ -228,8 +229,10 @@ def verify():
     result("exactly one franchise", all_franchises["TotalRecordCount"] == 1, all_franchises)
     detail = get(f"{ADMIN}/Franchises/{fid}")
     cid = detail.get("CollectionId")
+    found_sources = [(s["Status"], s.get("ItemId")) for s in detail["Sources"]]
+    expected_sources = [("Resolved", i) for i in ids]
     result("both sources resolve to the original items",
-           [(s["Status"], s.get("ItemId")) for s in detail["Sources"]] == [("Resolved", i) for i in ids], detail["Sources"])
+           found_sources[:2] == expected_sources and (edited or found_sources == expected_sources) and all(x[0] == "Resolved" for x in found_sources), detail["Sources"])
     # Idempotent: on a healthy franchise it writes nothing.
     status = request("POST", ADMIN + "/Reconciliation")
     mine = [f for f in status["Report"]["Franchises"] if f["Id"] == fid]
@@ -241,7 +244,8 @@ def verify():
         result("collection name", box["name"] == NAME, box["name"])
         result("ownership marker", (box["providerIds"] or {}).get("FranchiseOrganizer") == fid, box["providerIds"])
         result("collection folder is plugin-specific", f"[fo-{fid}]" in (box["path"] or ""), box["path"])
-        result("members are exactly the two series", box["members"] == sorted(ids), box["members"])
+        result("members are exactly the two series" if not edited else "members include both series (franchise was edited)",
+               set(ids) <= set(box["members"]) if edited else box["members"] == sorted(ids), box["members"])
     for label in ("media", "playback"):
         found = differences(label, base[label], now[label])
         result(f"{label} identical to baseline", not found, found[:20])
@@ -291,7 +295,7 @@ def verify_upgrade(args):
             result("hiding setting readable", False, e)
         # The browse routes need a user session, so sections and timelines are checked in the browser (rehearsal and manual checklist).
         views = detail.get("Views") or []
-        result("the franchise has a default view over both series", bool(views) and [x["Status"] for x in detail["Sources"]] == ["Resolved", "Resolved"], detail.get("Views"))
+        result("the franchise has a default view over both series", bool(views) and len(detail["Sources"]) >= 2 and all(x["Status"] == "Resolved" for x in detail["Sources"]), detail.get("Views"))
         for name in ("main.js", "browser.js", "editor.js", "hiding.js", "franchise.css"):
             code = urllib.request.urlopen(f"{URL}/FranchiseOrganizer/Client/{name}", timeout=20).status
             result(f"client file {name} is served", code == 200, code)
@@ -311,8 +315,10 @@ def cleanup():
 
 if __name__ == "__main__":
     command, rest = (sys.argv[1] if len(sys.argv) > 1 else ""), sys.argv[2:]
-    actions = {"check": check, "export": export, "verify": verify, "cleanup": cleanup}
-    if command in actions:
+    actions = {"check": check, "export": export, "cleanup": cleanup}
+    if command == "verify":
+        verify(rest)
+    elif command in actions:
         actions[command]()
     elif command == "baseline":
         baseline(rest)

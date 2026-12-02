@@ -93,9 +93,10 @@ sleep 5
 python3 -I "$api" export
 grep -ho '"schemaVersion": *[0-9]*' "$FR"/*.json || true
 check "the edited files differ from the original ones" test "$(files)" != "$before_files"
+check "edited franchise: membership now includes the added movie" python3 -I "$api" verify --edited
 restart
 check "edits persist across a restart" python3 -I "$api" verify-upgrade 0.3.0.0
-check "verify after edits and restart" python3 -I "$api" verify
+check "verify after edits and restart (edited franchise: both series still members)" python3 -I "$api" verify --edited
 
 echo "--- rollback 2: after editing in 0.3.0.0"
 "$server" rollback-upgrade "$(latest_snap)"

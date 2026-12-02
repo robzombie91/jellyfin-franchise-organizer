@@ -1,3 +1,8 @@
+## Production upgrade preparation (approval gate pending)
+- Release 0.3.0.0, commit `981ed31`, artifact `~/jellyfin-unified-prod/artifact-0.3.0.0-981ed31/` (DLL sha256 `d1b679ea…941a`), reproducible via `tools/production/make-artifact.sh`.
+- `jfu-server.sh` gained `upgrade`, `rollback-upgrade`, multi-build `install`/`uninstall`; `jfu-api.py` gained `verify-upgrade` and `verify --edited`. Rehearsal `tools/production/rehearse_upgrade.sh`: 231 checks, 0 failures. All in `PRODUCTION_UPGRADE.md` (procedure, rollback, limitations, manual acceptance checklist).
+- Nothing applied to production. Next: user's approval, then the supervised upgrade; Pokémon/WWE validation and Phase 7 not started.
+
 ## Phase 6 status (completion gate P6-G pending approval)
 - Done: web client (`src/.../Web/`), hiding, editor panel, backend corrections, D-035; targeted validation round complete. 215 unit tests pass (`HiddenMembersTests`, `FranchiseSettingsTests` added).
 - Browser acceptance (isolated instance; run `run_phase6.sh <Kai dir> <Super dir>` once, then): `phase6.mjs` (browser, hiding, restricted user, light/narrow checks), `phase6_editor.mjs` (editor workflows, conflict, restart-check mode), `phase6_play.mjs` (playback), `phase6_nonadmin.sh` (403s). All pass. Logs in `.data/phase6*.log`, screenshots `.data/shots/p6*.png`.

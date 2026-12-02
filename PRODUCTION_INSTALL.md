@@ -1,5 +1,7 @@
 # Supervised production installation
 
+> **Upgrade to 0.3.0.0 (prepared, not applied): see `PRODUCTION_UPGRADE.md`.** This file records the original 0.1.0.0 installation.
+
 **Status (2026-12-01): INSTALLED and validated; awaiting the user's manual client checks.** Build `70bf4b1` (sha256 `b5ffa54f…0b88`), one franchise. Gate: GATE 2 granted for a limited, supervised installation.
 
 ## Production preflight (2026-12-01, run by the user)
