@@ -1,7 +1,12 @@
-## Production upgrade preparation (approval gate pending)
-- Release 0.3.0.0, commit `981ed31`, artifact `~/jellyfin-unified-prod/artifact-0.3.0.0-981ed31/` (DLL sha256 `d1b679ea…941a`), reproducible via `tools/production/make-artifact.sh`.
-- `jfu-server.sh` gained `upgrade`, `rollback-upgrade`, multi-build `install`/`uninstall`; `jfu-api.py` gained `verify-upgrade` and `verify --edited`. Rehearsal `tools/production/rehearse_upgrade.sh`: 231 checks, 0 failures. All in `PRODUCTION_UPGRADE.md` (procedure, rollback, limitations, manual acceptance checklist).
-- Nothing applied to production. Next: user's approval, then the supervised upgrade; Pokémon/WWE validation and Phase 7 not started.
+## Production after the 0.3.0.0 upgrade (2026-12-01): safe to use; diagnosis in `PRODUCTION_UPGRADE.md`, "Production result"
+- 0.3.0.0 Active since 19:56; same franchise `ca88e07b…`, **same collection `d15c425e…`**, sources resolved to the original series IDs, file still schema 1, File Transformation registration OK, reconciliation completed.
+- The `verify` failures ("other collections unchanged", "item counts") and the matching `verify-upgrade` collection-count check are **false failures**: step 4 re-took the baseline after the franchise existed, and the scripts assume a pre-install baseline. The correct expectation is identical collections and counts (BoxSet 1).
+- The "Error executing Scheduled Task" was 0.1.0.0's reconciler hit by shutdown (`upgrade` stopped Jellyfin 4 s after start): `Reconciler.Dispose` disposes the semaphore that `RunAsync` releases. Cosmetic; same code in 0.3.0.0; fix planned in 6.1.
+- Still open with the user: the manual acceptance checklist; delete the `jfu-upgrade` API key and `~/jellyfin-unified-prod/api-key` when done.
+
+## Phase 6.1 (planned, not started; nothing implemented or deployed)
+- Plan in `ROADMAP.md` ("Phase 6.1 plan"), design D-036, evidence W10–W13. Franchise cards in the library grid (on by default, per-franchise opt-out), redirect from the collection page to `#/franchise`, series-like page opening on unified seasons, editing only in the dashboard page (our `IHasWebPages` page; the Plugin Pages plugin is not needed), plus the reconciler and verification-script fixes.
+- Next: user approves D-036 and the plan (or changes the defaults: "Show in library" on by default; redirect from the collection page), then implement in the isolated instance. Phase 7 not started.
 
 ## Phase 6 status (completion gate P6-G pending approval)
 - Done: web client (`src/.../Web/`), hiding, editor panel, backend corrections, D-035; targeted validation round complete. 215 unit tests pass (`HiddenMembersTests`, `FranchiseSettingsTests` added).
@@ -15,7 +20,7 @@
 
 ## Current state
 - **Remediation gate P5-G is complete and awaits your approval.** All P5- findings are resolved or documented (`CODE_REVIEW.md`, "Remediation of the Phase 4–5 review"); decision D-034. Phase 6 has not started.
-- Production still runs 0.1.0.0 with one franchise; Phases 4, 5 and this remediation are **not deployed**. Production manual acceptance is still outstanding with you.
+- (Superseded: production runs 0.3.0.0 since 2026-12-01, see the top section.)
 - Tests: 204 unit; runtime `run_phase5r.sh` 31 (new), Phase 3 105, Phase 4 50, Phase 5 59, all passing. Phase 4's four failed expectations were updated to the new semantics (default season position, lowest schema).
 - Regression tests were written alongside the fixes, not shown failing on the old code.
 

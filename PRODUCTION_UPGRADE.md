@@ -1,6 +1,6 @@
 # Supervised production upgrade: 0.1.0.0 to 0.3.0.0
 
-**Status: prepared and rehearsed in isolation. NOT applied to production. Waiting for approval.** Nothing here has been run on the production server. Every privileged command is for the user to run.
+**Status: applied to production by the user on 2026-12-01 (19:56 local). 0.3.0.0 is Active.** Two `verify` checks failed; they are false failures caused by the procedure, not by the plugin (see "Production result" at the end). Every privileged command is for the user to run.
 
 ## Release
 | | |
@@ -126,3 +126,24 @@ Use a normal browser signed in as yourself. Tick each; any failure is a stop con
 
 **After a restart of Jellyfin (`sudo systemctl restart jellyfin`)**
 - [ ] The franchise, its collection ID (same collection, no second one), views and hiding setting are unchanged; unified browser opens.
+
+## Production result (2026-12-01) and diagnosis
+Evidence read on 2026-12-01 without touching the server: `~/jellyfin-unified-prod/{created,baseline,verify,export-*}.json` and `journalctl -u jellyfin` (read-only).
+
+Timeline [RUN, journal and file times]: baseline and export 19:55:02 → backup stop 19:55:13 → Jellyfin up with 0.1.0.0 at 19:56:00 → `upgrade` stops it at 19:56:04 → 0.3.0.0 loaded at 19:56:06, "Franchise browser registered with File Transformation", startup complete 19:56:09, "Reconcile franchises Completed" 19:56:11 → `verify` 19:56:19 (`passed: false`).
+
+**1. The collection-comparison and item-count failures are caused by the procedure's step 4, not by the upgrade [SRC + RUN].**
+`jfu-api.py verify` was written for the first installation: it assumes the baseline was taken **before** the franchise existed. It expects `BoxSet = baseline + 1` and compares "other collections" (every collection except the franchise's) with **all** baseline collections. Step 4 of this procedure re-took the baseline with the franchise already installed, so the baseline already holds `BoxSet: 1` and the franchise collection `d15c425e…`:
+- "other collections unchanged" reports `collection: removed d15c425e96dd9c4a76607af3c3d51c69`, because the franchise collection is in the baseline but excluded from the current side;
+- "item counts unchanged except one collection" expects `BoxSet: 2` against an actual (and correct) `1`.
+`verify-upgrade` has the same assumption in "exactly one collection of the franchise (no duplicate)" (`len(boxes) == len(baseline collections) + 1`), so it fails the same way after a re-baseline. The rehearsal did not catch this because `rehearse_upgrade.sh` takes its baseline before `create` and never repeats step 4.
+**Correct reading:** with a post-install baseline, the expected values are: collections identical to the baseline (including `d15c425e…`, same members), and counts identical to the baseline (`Series 142, Season 716, Episode 12543, Movie 130, Video 0, BoxSet 1`). Fixing the scripts is part of Phase 6.1 (ROADMAP); until then, judge these two checks by hand against the values above.
+
+**2. The original collection ID was preserved [RUN].** `d15c425e96dd9c4a76607af3c3d51c69` in `created.json` (16:46, the original creation), in the pre-upgrade baseline and export (19:55, 0.1.0.0) and in `verify.json` (19:56, 0.3.0.0); same franchise `ca88e07b…`, revision 2, both sources Resolved to the original series IDs `d843e758…` (Kai) and `3ad369e5…` (Super). The file stayed schema 1 (no `Ordering`/`EntryOverrides` in the export; the API fills defaults on read).
+
+**3. The scheduled-task exception is a shutdown race in `Reconciler`, raised by 0.1.0.0, not by 0.3.0.0 [RUN + SRC].**
+At 19:56:04 `upgrade` stopped Jellyfin four seconds after the backup step had started it, while 0.1.0.0's startup reconciliation was running. Host shutdown cancelled the task and disposed the DI singletons; `Reconciler.Dispose()` disposes its `SemaphoreSlim`, and the still-running `RunAsync` then called `_gate.Release()` in its `finally` → `ObjectDisposedException` ("Error executing Scheduled Task … Reconciler.RunAsync … Reconcile franchises Failed"). The process was already exiting; the run was a cancelled idempotent re-projection, and the first 0.3.0.0 run at 19:56:11 completed. **The same code is in 0.3.0.0** (`Reconciler.cs` is unchanged since `70bf4b1`), so the message can recur whenever Jellyfin stops during a reconciliation. It is cosmetic (the log line and a "Failed" task entry); the fix is in Phase 6.1 (don't dispose the gate, or ignore `ObjectDisposedException` on release during shutdown).
+
+**Unrelated, pre-existing:** `GET /Users/…/Items` "Invalid parent id: 1aa8d79a-…" appears 7 times since 16:46 (before 0.3.0.0 and from 0.1.0.0, which had no web client). Not caused by this plugin's web client [RUN, journal]; the requesting client is not identified [HYP: a stale parent ID held by a browser tab or another plugin].
+
+**4. Production is safe to keep using [RUN, with one condition].** Plugin 0.3.0.0 Active, File Transformation registration succeeded, reconciliation completed after start, same franchise, collection and source IDs, franchise file not migrated. The two failures are explained above and say nothing about duplicates or media. **Condition:** this rests on the other `verify` checks having passed (media, playback, watch state, visible listings, saver settings), as reported by the user; `verify.json` stores only the overall result. If in doubt, rerun `jfu-api.py verify` and `jfu-media.py compare ~/jellyfin-unified-prod/media-before.json` and read only the two checks above as explained. The manual acceptance checklist above is still open.

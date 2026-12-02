@@ -11,6 +11,7 @@ This roadmap was revised from the brief using the Phase 0 findings. Each **gate*
 | 4 ✔ | **Flat and grouped section listing; virtual season name, number, order and hide overrides**; groups (virtual seasons and categories), `items()`, `specials()` and placement overrides, movies between episodes | Pokémon-style specials placed via overrides on synthetic data; F-1…F-4 pass | Sonnet |
 | 5 ✔ | Multiple views per franchise, chronological and manual ordering, franchise next-item | Two views of one franchise, each with an independent order | Sonnet; Opus reviews ordering semantics |
 | 6 | Web franchise browser (plugin route, posters, grouped **and flattened** season presentation, groups, resume, play buttons, continuous play queue) and standalone fallback page | Usable in jellyfin-web 12.4; degrades cleanly without FT | Sonnet |
+| 6.1 | Presentation: franchise cards in libraries, direct entry, series-like page, management only in the dashboard (D-036); reconciler shutdown fix; upgrade-verification fix | Plan below; acceptance 61-1…61-12; **gate P61-G** before any deployment | Sonnet; Opus reviews the settings change and the redirect |
 | 7 | Pokémon validation on production (read-only to the library; writes only plugin JSON and BoxSets) | User acceptance | Sonnet; Opus for any data issue |
 | 8 | `dateWindow()` rules; grouping by year, month, era, promotion, show and event type; WWE validation | Timeline pages of 50 render in under 300 ms at ≥3k items | Opus designs facets, Sonnet implements |
 | 9 | Upgrade drill (12.x minor bump in the test instance), config migration tests, maintenance docs | Upgrade checklist is green | Sonnet |
@@ -32,4 +33,30 @@ This roadmap was revised from the brief using the Phase 0 findings. Each **gate*
 - **Efficient lookup.** A resolved-member lookup maintained by the reconciler (earlier L-3), not a resolution per listed item, and permission-aware: it never reveals a member to a user who cannot see it.
 - **Fail open.** If the unified replacement cannot be shown (unreadable or newer-schema franchise, unresolved sources, switch off, error), the originals stay visible.
 - **Unsupported schema for non-admins.** A newer-schema franchise answers a non-admin as if it did not exist (404) and exposes no internal configuration detail; administrators get the explanation (earlier L-2).
+
+## Phase 6.1 plan (proposed 2026-12-01, not started; design D-036, evidence W10–W13)
+Smallest changes that reach the wanted experience. No schema, API-contract or reconciler-semantics change; the server gains one read-only route and one settings property.
+
+**Server**
+1. `FranchiseSettings`: add an opt-out list `notInLibrary` beside `hideOriginals` (absent = shown). Admin route `GET/PUT …/Franchises/{id}/Presentation` `{ ShowInLibrary, HideOriginals }`; the existing `…/Hiding` route stays for compatibility. Note: if rolled back to 0.3.0.0 and hiding is then toggled there, 0.3.0.0 rewrites the file without `notInLibrary` (opt-outs lost, franchise shown again; presentation only).
+2. Extend `HiddenMembers` into a per-user **library entries** answer (new route `GET FranchiseOrganizer/LibraryEntries`; `HiddenMembers` kept): for each franchise the user can see, `FranchiseId, Name, SortName, LibraryIds` (top-level library of each visible resolved member), `ImageItemId` (the collection if it has a Primary image, else the first visible member series), `HideOriginals`, and `MemberIds` only when hiding is on. Same cache and generation keys, same fail-open rules, same 404 rule for newer-schema franchises.
+3. `Reconciler`: stop disposing the `SemaphoreSlim` (or ignore `ObjectDisposedException` on release once disposal has begun). Unit test: dispose during a run raises nothing. Fixes the production log error (PRODUCTION_UPGRADE.md, "Production result").
+
+**Web client (Jellyfin Web, via File Transformation)**
+4. `hiding.js` → `library.js`: on the series/movies grid of a library page, insert the franchise cards whose `LibraryIds` include that library, linking to `#/franchise?id=`; position by name when sorted by name ascending, else first; hide originals only when `HideOriginals`. Card built from a cloned native card (as today), stripping third-party decorations.
+5. `main.js`: replace the collection-page button with a `history.replaceState` redirect from `#/details?id=<franchise collection>` to `#/franchise?id=…`, unless `fo=native`.
+6. `browser.js`: default to the default view's flattened seasons; series-like header (backdrop, title, metadata line, Play/Resume from franchise Next-up, overview) using Jellyfin's CSS classes; Series/Timeline/Chronological and other views in a secondary selector; remove Edit and `openEditor`; Back goes to history, not to the collection.
+7. Move `h`/`toast` into a small `dom.js` shared by the browser and the editor.
+
+**Dashboard (no File Transformation needed)**
+8. `adminPage.html`: per franchise: Edit (loads `editor.js` inline in the page), Open (`#/franchise?id=`), native collection (`#/details?id=…&fo=native`), "Show in library" and "Hide originals" switches, Delete (existing route, with confirmation). "New franchise": name plus a series search (`/Items?IncludeItemTypes=Series&SearchTerm=`) → existing `POST Admin/Franchises`. Load `franchise.css`.
+9. `editor.js`: accept a container to render into instead of an overlay; drop the hiding checkbox (moved to item 8).
+
+**Tooling and docs**
+10. `jfu-api.py verify`/`verify-upgrade`: detect a post-install baseline (baseline collections already contain the franchise collection) and then expect identical collections and counts; rehearsal repeats procedure step 4 after `create`.
+11. Docs: PRODUCTION_UPGRADE checklist, TEST_PLAN 61-x, README status.
+
+**Acceptance (isolated instance, extend `phase6*.mjs`)**: 61-1 franchise card appears in the Anime/Shows grid of each library holding a member, for admin and restricted user, absent for a user who sees no member; 61-2 card opens unified seasons directly; 61-3 Collections, search and home-row entries of the collection land on the franchise page, Back returns to the list without looping; 61-4 `fo=native` shows the native collection; 61-5 Play/Resume and episode play use original IDs and resume ticks; 61-6 "Show in library" off removes the card at once; 61-7 hiding on/off reversible, off by default; 61-8 dashboard creates, edits, deletes a franchise without File Transformation installed; 61-9 no Edit in the browser, non-admins get 403 on admin routes; 61-10 media/metadata/user data unchanged (`verify`, `jfu-media.py compare`); 61-11 File Transformation + Home Screen Sections cold starts, home page intact; 61-12 stop during a reconciliation logs no `ObjectDisposedException`.
+
+**Risks:** DOM coupling to jellyfin-web 12.4 listing and tab markup (W5), interaction with Jellyfin Enhanced, Home Screen Sections and Merge Versions DOM changes (not reproduced, production-only), redirect flash and history edge cases, paging/count/A–Z mismatch, other clients unchanged. All are presentation-only and fail open to the stock UI.
 
