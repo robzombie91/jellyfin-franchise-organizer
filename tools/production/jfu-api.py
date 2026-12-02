@@ -325,6 +325,23 @@ def verify_upgrade(args):
     sys.exit(0 if ok else 1)
 
 
+def state():
+    """Prints what an upgrade or rollback must keep, as stable JSON: plugin version, franchise, collection ID, presentation settings."""
+    fid = load("created.json")["Franchise"]["Id"]
+    detail = get(f"{ADMIN}/Franchises/{fid}")
+    mine = [p for p in plugins() if p[0] == "Franchise Organizer"]
+    out = {"plugin": mine, "franchise": fid, "name": detail.get("Name"), "collection": detail.get("CollectionId"),
+           "sources": sorted(x.get("ItemId") or x.get("Id") or "" for x in detail.get("Sources", [])),
+           "presentation": get(f"{ADMIN}/Franchises/{fid}/Presentation"), "hiding": get(f"{ADMIN}/Franchises/{fid}/Hiding")}
+    print(json.dumps(out, sort_keys=True, indent=1))
+
+
+def presentation_set(args):
+    """Sets presentation settings of the created franchise (a plugin setting; no media or franchise file is touched)."""
+    fid = load("created.json")["Franchise"]["Id"]
+    request("PUT", f"{ADMIN}/Franchises/{fid}/Presentation", json.loads(args[0]))
+
+
 def cleanup():
     print(request("POST", ADMIN + "/Cleanup", {"Confirm": True}))
 
@@ -342,5 +359,9 @@ if __name__ == "__main__":
         verify_upgrade(rest)
     elif command == "create":
         create(rest)
+    elif command == "state":
+        state()
+    elif command == "presentation-set":
+        presentation_set(rest)
     else:
         raise SystemExit(__doc__)
