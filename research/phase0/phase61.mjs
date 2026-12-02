@@ -161,6 +161,7 @@ await session(base, O, async (t) => {
   const cardArt = await js(`Object.fromEntries([...document.querySelectorAll('[data-fo-franchise]')].map(c => [c.querySelector('.cardText bdi, .cardText').textContent.trim(), c.querySelector('.cardImageContainer').style.backgroundImage ? 'image' : (c.querySelector('.cardImageIcon') ? 'icon' : 'none')]))`);
   await sleep(2500); // after Jellyfin's lazy loader had its chance to overwrite
   const cardUrls = await js(`Object.fromEntries([...document.querySelectorAll('[data-fo-franchise]')].map(c => [c.querySelector('.cardText bdi, .cardText').textContent.trim(), c.querySelector('.cardImageContainer').style.backgroundImage]))`);
+  ok(await js(`[...document.querySelectorAll('[data-fo-franchise]')].every(c => !c.querySelector('img'))`), 'library cards: no image element copied from the template card');
   ok(cardUrls['Editor Test'].replace(/-/g, '').includes(editorBox) && cardUrls['Dragon Ball'].includes(kaiId) && !cardUrls['Twins'], 'library cards: each shows its own artwork (collection image, first member, none), never a neighbour\'s');
   ok(cardArt['Dragon Ball'] === 'image' && cardArt['Editor Test'] === 'image' && cardArt['Twins'] === 'icon', 'library cards: artwork where available, native icon otherwise (' + JSON.stringify(cardArt) + ')');
   await shot('p61-library-art');
