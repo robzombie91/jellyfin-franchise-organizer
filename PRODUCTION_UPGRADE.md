@@ -1,24 +1,29 @@
-# Supervised production upgrade: 0.3.0.0 to 0.3.1.0 (prepared 2026-12-01; NOT applied, awaiting approval)
+# Supervised production upgrade: 0.3.0.0 to 0.3.1.1 (prepared 2026-12-02; NOT applied, awaiting approval; supersedes the never deployed 0.3.1.0)
 | | |
 |---|---|
-| Artifact | `~/jellyfin-unified-prod/artifact-0.3.1.0-7296cf9/` (source commit `7296cf9`, embedded in the DLL's version string; rebuilt a second time from the same commit with identical checksums) |
-| DLL sha256 | `4c17a992eec921c080b44eb589a031d7af504446a9d226d7bf567bbe01208c1e` |
-| meta.json sha256 | `ac2e4dbddeec058e66271338b0540b2092f055d72b31746b844c16a233f6e0e8` |
-| Installer pins | `jfu-server.sh upgrade` accepts only 0.3.0.0 (commit `981ed31`) -> 0.3.1.0 (and the old 0.1.0.0 -> 0.3.0.0); any other pair, a modified DLL or an unknown build is refused |
+| Artifact | `~/jellyfin-unified-prod/artifact-0.3.1.1-7935392/` (source commit `7935392`; rebuilt from the same commit by `make-artifact.sh`, embedded in the DLL's version string) |
+| DLL sha256 | `2b72bcf42ea2e669706c12fea3cf9324bc791a5a93445ccc9f1f5a599c953529` |
+| meta.json sha256 | `027f25521ca5a222ec2763e3afe98c1e42aab8dcc9e63bdde6d72319229c6d91` |
+| Installer pins | `jfu-server.sh upgrade` accepts only 0.3.0.0 (commit `981ed31`) -> 0.3.1.1 (and the old 0.1.0.0 -> 0.3.0.0); any other pair, a modified DLL or an unknown build is refused |
 | Franchise schema | unchanged: files are not rewritten by the upgrade; descriptions and "Show in library" live in `settings.json` (created only when a setting is first saved) |
 
 Procedure (same safeguards as the earlier upgrade; the API key from before can be reused, otherwise create "jfu-upgrade" and delete it afterwards):
-1. `(cd ~/jellyfin-unified-prod/artifact-0.3.1.0-7296cf9 && sha256sum -c SHA256SUMS)`
+1. `(cd ~/jellyfin-unified-prod/artifact-0.3.1.1-7935392 && sha256sum -c SHA256SUMS)`
 2. `tools/production/jfu-api.py check` (expect 0.3.0.0 Active, 1 franchise), then `tools/production/jfu-api.py baseline "/mnt/disk1/Anime/Dragon Ball Z Kai" "/mnt/disk1/Anime/Dragonball Super"` and `tools/production/jfu-api.py export`. Taking the baseline now, with the franchise present, is correct: `verify` recognises it and expects identical collections and counts.
 3. `sudo tools/production/jfu-server.sh backup`
 4. `tools/production/jfu-media.py compare ~/jellyfin-unified-prod/media-before.json` (expect 0 differences)
-5. `sudo tools/production/jfu-server.sh upgrade ~/jellyfin-unified-prod/artifact-0.3.1.0-7296cf9`
-6. After one minute: `tools/production/jfu-api.py verify`, `tools/production/jfu-api.py verify-upgrade 0.3.1.0`, `jfu-media.py compare` again.
+5. `sudo tools/production/jfu-server.sh upgrade ~/jellyfin-unified-prod/artifact-0.3.1.1-7935392`
+6. After one minute: `tools/production/jfu-api.py verify`, `tools/production/jfu-api.py verify-upgrade 0.3.1.1`, `jfu-media.py compare` again.
 7. Manual checks: the franchise card in the Anime library list; clicking it opens the unified seasons; the collection page (Collections, search) shows the same page; Dashboard -> Franchise Organizer lists the franchise (Show in library on, Hide originals off, description box, Edit/Rename/Open/Native collection/Delete); Home Screen Sections and File Transformation still Active; no Franchise Organizer error in the journal (the shutdown `ObjectDisposedException` is fixed).
 
 Rollback: `sudo tools/production/jfu-server.sh rollback-upgrade /var/backups/jellyfin-unified/pre-upgrade-<time>` returns to 0.3.0.0 and **keeps every franchise file, edit and setting** (same schema; 0.3.0.0 ignores the new settings; if "Hide originals" is toggled in 0.3.0.0 it rewrites `settings.json` without the library-card opt-outs and descriptions, which only changes presentation). A copy of the data at rollback time is kept in `rolled-back-<time>/data-at-rollback`. Last resort: `restore` the pre-upgrade backup.
 
 Stop conditions are the same as for the previous upgrade (any media/NFO difference, failed verify, reconciliation not InSync, plugin error in the journal, unhealthy server).
+
+Manual checks added in 0.3.1.1: in the Anime library the franchise card sits at its alphabetical place (not first), also with the name sort descending; open the franchise, then use Jellyfin's Home, library, Search, Dashboard buttons: the franchise page must disappear each time without Back; Back/Forward still work.
+
+## 0.3.1.1 rehearsal 2026-12-02 (`tools/production/rehearse_031.sh`): 301 checks passed, 0 failed
+Same script as the 0.3.1.0 rehearsal below (288 checks) plus the franchise-page removal check on router navigation (Home, Search, Dashboard, each followed by Back). Log: `research/phase0/.data/rehearsal_0311.log`. The 0.3.1.0 section below is kept as history; only the 0.3.1.1 artifact is installable.
 
 ## Rehearsal 2026-12-01 (isolated, `tools/production/rehearse_031.sh`): 288 checks passed, 0 failed
 Starting state: the exact production 0.3.0.0 artifact, franchise created, baseline re-taken after install (the step that caused the earlier false failures); `verify` passes with both the pre-install and the post-install baseline. Then: refusals (same version, unknown artifact, modified DLL, 0.1.0.0 build, install while installed); upgrade: same franchise and collection ID, exactly one collection, files byte-identical, no settings file created, media/NFO unchanged, reconciliation InSync with 0 writes, restart persistence; browser (Firefox): card once in the library list, originals still listed, hiding off by default, card opens unified seasons, collection URL shows the franchise page, `fo=native` shows the native one, placeholder artwork, dashboard lists the franchise, Home Screen Sections renders, no plugin console errors; edits through the dashboard (hiding on/off with immediate restore, custom description on the franchise page, new view in the editor, card off/on) persist across a restart; rollback after the edits keeps all franchise files and settings byte-identical and 0.3.0.0 verifies; upgrade again and `restore` of the full pre-upgrade backup returns the exact original files; no media or NFO change at any point.
