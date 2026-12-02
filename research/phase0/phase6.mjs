@@ -70,7 +70,15 @@ await session(base, O, async ({ js, waitFor, shot, navigate, sleep, errors, view
   await navigate(`${base}/web/#/tv`); await sleep(5000);
   const hidden = await cards(); await shot('p6-hidden-on');
   ok(!hidden.some((n) => /^Dragon Ball Kai$/.test(n)) && hidden.some((n) => /Dragon Ball$/.test(n)), 'hiding on: franchise replaces Kai/Super in Shows');
+  const listing = await js(`(() => { const all = [...document.querySelectorAll('.page:not(.hide) .itemsContainer .card[data-id]')]; return { shown: all.filter(c => c.style.display !== 'none').length, hidden: all.filter(c => c.dataset.foHidden).length, repl: all.filter(c => c.dataset.foReplacement).length }; })()`);
+  ok(listing.repl === 1 && listing.hidden === 2 && listing.shown === base0.length - 2 + 1, 'listing: 2 originals replaced by 1 franchise card (' + JSON.stringify(listing) + ')');
+  const counts = await js(`(async () => { const u = ApiClient.getCurrentUserId(); const r = await ApiClient.getItems(u, {IncludeItemTypes:'Series', Recursive:true, Limit:1}); const user = await ApiClient.getUser(u); return { series: r.TotalRecordCount, policy: JSON.stringify(user.Policy).length }; })()`);
+  await setHide(false);
+  const counts2 = await js(`(async () => { const u = ApiClient.getCurrentUserId(); const r = await ApiClient.getItems(u, {IncludeItemTypes:'Series', Recursive:true, Limit:1}); const user = await ApiClient.getUser(u); return { series: r.TotalRecordCount, policy: JSON.stringify(user.Policy).length }; })()`);
+  ok(JSON.stringify(counts) === JSON.stringify(counts2), 'server item counts and user policy identical with hiding on and off');
+  await setHide(true);
   await navigate(`${base}/web/#/search?query=Kai`); await sleep(3000);
+  await setHide(true);
   await navigate(`${base}/web/#/franchise?id=${fid}&mode=flat`); await waitFor(`document.querySelectorAll('.foCard').length > 5`, 'browser while hidden');
   ok(true, 'unified browser still lists hidden originals');
   await setHide(false);
@@ -94,6 +102,7 @@ await session(base, O, async ({ js, waitFor, shot, navigate, sleep }) => {
   await navigate(`${base}/web/#/franchise?id=${fid}&mode=manual`); await sleep(4000);
   const text = await js(`document.getElementById('foApp')?.innerText || ''`);
   ok(!/Dragon Ball Kai/.test(text), 'movie-only user does not see series entries');
+  ok(await js(`!document.querySelector('.foEdit')`), 'non-admin sees no Edit button');
   await shot('p6-restricted');
 }, { user: 'moviegoer' });
 

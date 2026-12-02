@@ -34,6 +34,7 @@ function go(changes, replace) {
 
 export function hide() {
   state.token++;
+  state.franchise = null; // data is fetched again on the next visit: views may have changed meanwhile
   if (root) { root.remove(); root = null; }
   document.body.classList.remove('foShown');
 }
@@ -41,9 +42,11 @@ export function hide() {
 function mount() {
   if (root && root.isConnected) { return root; }
   root = h('div', { class: 'foApp', id: 'foApp' });
-  const cs = getComputedStyle(document.body);
-  root.style.setProperty('--fo-bg', cs.backgroundColor === 'rgba(0, 0, 0, 0)' ? '#101010' : cs.backgroundColor);
-  root.style.setProperty('--fo-fg', cs.color);
+  // Colours come from whatever the active theme paints: the first opaque background from the body outwards.
+  const opaque = (c) => c && c !== 'transparent' && !/^rgba\(.*,\s*0\)$/.test(c);
+  const paint = [document.body, document.querySelector('.backgroundContainer'), document.documentElement].map((e) => e && getComputedStyle(e));
+  root.style.setProperty('--fo-bg', paint.find((c) => c && opaque(c.backgroundColor))?.backgroundColor || '#101010');
+  root.style.setProperty('--fo-fg', getComputedStyle(document.documentElement).color);
   // Below Jellyfin's header. It may not be laid out yet on a first load, so measure again shortly after.
   const place = () => { const header = document.querySelector('.skinHeader'); const bottom = header ? header.getBoundingClientRect().bottom : 0; if (root) { root.style.top = (bottom > 20 ? bottom : 64) + 'px'; } };
   place();

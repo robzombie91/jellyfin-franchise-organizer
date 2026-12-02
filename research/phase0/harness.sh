@@ -33,6 +33,13 @@ case "${1:-}" in
     probe="$PLUGINS/FtProbe_0.0.0.1"; rm -rf "$probe"; mkdir -p "$probe"
     cp "$DATA/probe-build/FtProbe.dll" "$probe/"
     echo "installed; restart the instance" ;;
+  hss)  # Home Screen Sections 3.0.4.0 (the production version) for the compatibility check; restart afterwards
+    prepare
+    zip="$DATA/downloads/hss-3.0.4.0.zip"
+    [ -f "$zip" ] || curl -sSfL -o "$zip" "https://github.com/IAmParadox27/jellyfin-plugin-home-sections/releases/download/3.0.4.0/Release-12.4.0.zip"
+    echo "4159d80ec83bc36dc9ab018ae805ef7919a5c113b3ee8ad160d9fb8525844ca8  $zip" | sha256sum -c - >/dev/null
+    dir="$PLUGINS/HomeScreenSections_3.0.4.0"; rm -rf "$dir"; mkdir -p "$dir"; unzip -qo "$zip" -d "$dir"
+    echo "installed; restart the instance" ;;
   noft) rm -rf "$PLUGINS"/FileTransformation_* "$PLUGINS"/FtProbe_* ;;
   up) prepare; docker compose up -d; ip ;;
   restart) prepare; docker compose up -d --force-recreate; ip ;;

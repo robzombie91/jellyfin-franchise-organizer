@@ -12,7 +12,7 @@ function raw(method, path, body, etag) {
 export async function open(ctx) {
   const { h, toast } = ctx;
   panel?.remove();
-  let detail, names = {}, viewId = ctx.view.Id, busy = false;
+  let detail, names = {}, viewId = ctx.view.Id, busy = false, changed = false;
 
   const load = async () => {
     detail = await ApiClient.ajax({ type: 'GET', url: ApiClient.getUrl(ADMIN + ctx.franchise.Id), dataType: 'json' });
@@ -30,6 +30,7 @@ export async function open(ctx) {
   const currentView = () => detail.Views.find((v) => v.Id === viewId) || detail.Views[0];
 
   // One edit: send, then reload the franchise and redraw. A 412 means someone else changed it: reload and say so.
+  let restore = null;
   const act = async (method, path, body) => {
     if (busy) { return; }
     busy = true;
@@ -40,11 +41,23 @@ export async function open(ctx) {
       const status = e?.status;
       let text = 'The change was not accepted.';
       try { text = (await e.json()).Message || (await e.text?.()) || text; } catch (_) { /* keep the generic text */ }
-      if (status === 412) { toast('The franchise was changed elsewhere. It has been reloaded; please repeat the change.'); await load(); }
+      if (status === 412) {
+        // Keep what the administrator had typed: reload the franchise, redraw, then put the field values back.
+        const typed = [...panel.querySelectorAll('input, select')].map((x) => (x.type === 'checkbox' ? x.checked : x.value));
+        toast('The franchise was changed elsewhere. It has been reloaded; your entries are kept, please repeat the change.');
+        await load();
+        restore = typed;
+      }
       else { toast(typeof text === 'string' ? text.slice(0, 300) : 'The change was not accepted.'); }
-    } finally { busy = false; draw(); ctx.reload && (changed = true); }
+    } finally {
+      busy = false; draw(); changed = true;
+      if (restore) {
+        const fields = [...panel.querySelectorAll('input, select')];
+        if (fields.length === restore.length) { fields.forEach((x, i) => { if (x.type === 'checkbox') { x.checked = restore[i]; } else { x.value = restore[i]; } }); }
+        restore = null;
+      }
+    }
   };
-  let changed = false;
   const V = (p) => `${ctx.franchise.Id}/Views/${viewId}${p}`;
   const num = (v) => (v === '' || v === null || v === undefined ? null : Number(v));
 

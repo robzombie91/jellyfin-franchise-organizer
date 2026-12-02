@@ -1,12 +1,12 @@
 ## Phase 6 status (completion gate P6-G pending approval)
-- Done: web client (`src/.../Web/`), hiding (`Hiding/`, `FranchiseSettings`), editor panel, backend corrections, D-035. 207 unit tests pass.
-- Acceptance: `research/phase0/run_phase6.sh <Kai dir> <Super dir>` then `node phase6.mjs $JF ./.data/shots <franchiseId> x` (18/18 pass; log `.data/phase6.log`, screenshots `.data/shots/p6-*.png`).
-- Not yet covered: automated editor flows (only manually inspected), HiddenMembers unit tests beyond FranchiseSettings, third-party plugin / Home Screen Sections compatibility run, standalone fallback page.
-- Next: review at P6-G; do not deploy or start Phase 7 without approval.
-
-# Handoff
-
-**Updated:** 2026-12-01 by Sonnet 5.5 (Phase 4–5 remediation).
+- Done: web client (`src/.../Web/`), hiding, editor panel, backend corrections, D-035; targeted validation round complete. 215 unit tests pass (`HiddenMembersTests`, `FranchiseSettingsTests` added).
+- Browser acceptance (isolated instance; run `run_phase6.sh <Kai dir> <Super dir>` once, then): `phase6.mjs` (browser, hiding, restricted user, light/narrow checks), `phase6_editor.mjs` (editor workflows, conflict, restart-check mode), `phase6_play.mjs` (playback), `phase6_nonadmin.sh` (403s). All pass. Logs in `.data/phase6*.log`, screenshots `.data/shots/p6*.png`.
+- Compatibility [RUN]: File Transformation 3.0.3.0 + Home Screen Sections 3.0.4.0 (production versions, `harness.sh hss`) + this plugin: 6 consecutive cold starts, no registration error, index.html carries both plugins' scripts, home page and Phase 6 suite unaffected. Gap: the production-only plugins (Plugin Pages, Jellyfin Enhanced, Meilisearch, Intro Skipper, Merge Versions) were not reproduced, so the single HSS "disposed service provider" race seen once at production install is neither reproduced nor ruled out. Our registration happens in `IHostedService.StartAsync` and tolerates a failure (client then simply absent; API unaffected).
+- Playback [RUN, partial]: headless Firefox cannot decode Jellyfin's HLS here (native Play fails identically), so verified: play command targets the original item id with following entries queued and the stored resume position, server reports it now-playing, resume/watched state stored on the original item shows in the browser. Real decoding and progress reporting need a manual check in a normal browser.
+- Defects found and fixed in this round: stale view list after editing and returning (browser cached views), series nodes labelled "(undefined)" in the editor (lowercase `type` discriminator), conflict (412) lost typed editor input, overlay colours wrong on the light theme (body background is transparent), unreadable "Show in timeline" button.
+- Known flake (pre-existing): `RemediationEngineTests.EqualEpisodeNumbersKeepJellyfinsOrderNotTheIdOrder` asserts on random GUID order and fails about 1 run in 24.
+- Documented limitations / deferred: no drag-and-drop reordering; no standalone fallback browser (needs File Transformation); hiding only in `#/movies`, `#/tv`, `#/list` of Jellyfin Web (search, home rows, native and third-party clients unaffected; the list's own count/paging still reflect the unhidden items).
+- Next: P6-G approval; do not deploy or start Phase 7 without it.
 
 ## Current state
 - **Remediation gate P5-G is complete and awaits your approval.** All P5- findings are resolved or documented (`CODE_REVIEW.md`, "Remediation of the Phase 4–5 review"); decision D-034. Phase 6 has not started.
