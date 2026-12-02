@@ -150,6 +150,8 @@ public sealed class HiddenMembersTests : IDisposable
 
         public bool HasPrimaryImage(Guid itemId) => throw new InvalidOperationException();
 
+        public bool HasBackdrop(Guid itemId) => throw new InvalidOperationException();
+
         public string IndexRevision(Guid userId) => "x";
 
         public IReadOnlySet<Guid> VisibleIds(Guid userId, IEnumerable<Guid> itemIds) => throw new InvalidOperationException();

@@ -31,6 +31,13 @@ public class WebController : ControllerBase
     [HttpGet("HiddenMembers")]
     public async Task<ActionResult<HiddenMembersResult>> HiddenMembers()
         => ApiRequest.UserId(User) is not { } user ? Forbid() : await _hidden.ForUserAsync(user).ConfigureAwait(false);
+    /// <summary>Artwork sources, description and visible members for the franchise page. 404 if the user cannot be shown the franchise.</summary>
+    /// <param name="id">Franchise.</param>
+    /// <returns>The information.</returns>
+    [HttpGet("PageInfo/{id}")]
+    public async Task<ActionResult<FranchisePageInfo>> PageInfo(Guid id)
+        => ApiRequest.UserId(User) is not { } user ? Forbid() : await _entries.PageInfoAsync(user, id).ConfigureAwait(false) is { } info ? info : NotFound();
+
     /// <summary>
     /// The franchise cards the calling user's library listings may show, per library, and which originals a card replaces.
     /// Client-side presentation data only: it changes nothing on the server.

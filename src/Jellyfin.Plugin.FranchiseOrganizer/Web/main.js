@@ -1,6 +1,6 @@
 // Franchise Organizer web client: bootstrap. Injected into index.html by File Transformation (in memory).
-// It must never break Jellyfin Web: every entry point is guarded. It reacts to its own route (#/franchise), sends the
-// native collection page of a franchise to it (once, replacing that history entry), and adds franchise cards to library
+// It must never break Jellyfin Web: every entry point is guarded. It reacts to its own route (#/franchise), shows it over the
+// native collection page of a franchise, and adds franchise cards to library
 // listing pages (library.js). Management lives in the plugin's dashboard page, not here.
 const BASE = new URL('.', import.meta.url).href;
 const warn = (e) => console.warn('[FranchiseOrganizer]', e);
@@ -26,28 +26,28 @@ function refreshFranchises() {
 }
 const franchiseOf = (collectionId) => franchises.list.find((f) => f.CollectionId && dash(f.CollectionId) === dash(collectionId));
 
-// A franchise's collection page (from Collections, search, home rows, links) opens the unified franchise page instead.
-// The history entry is replaced, so Back returns to where the user came from and cannot loop; &fo=native keeps the native page.
-async function redirect() {
+// A franchise's collection page (from Collections, search, home rows, links) shows the unified franchise page instead.
+// The URL and history are left alone (nothing is replaced or pushed), so Back returns to where the user came from, there is no
+// redirect to loop, and Jellyfin's own page below is never navigated under; &fo=native keeps the native page.
+async function franchiseForCollectionPage() {
   const match = /^#\/details\?(.*)$/.exec(location.hash);
-  if (!match) { return false; }
+  if (!match) { return null; }
   const params = new URLSearchParams(match[1]);
   const id = params.get('id');
-  if (!id || params.get('fo') === 'native') { return false; }
+  if (!id || params.get('fo') === 'native') { return null; }
   if (!franchises.at) { await refreshFranchises(); } else if (Date.now() - franchises.at > 30000) { refreshFranchises(); }
-  const franchise = franchiseOf(id);
-  if (!franchise || !/^#\/details\?/.test(location.hash)) { return false; }
-  history.replaceState(history.state, '', `#/franchise?id=${franchise.Id}`);
-  return true;
+  return franchiseOf(id) || null;
 }
 
 const route = guarded(async () => {
   if (!ready()) { return; }
-  if (await redirect().catch(() => false)) { /* fall through: the hash is now the franchise page */ }
-  const match = /^#\/franchise\?(.*)$/.exec(location.hash);
-  if (match) {
+  const hash = location.hash;
+  const match = /^#\/franchise\?(.*)$/.exec(hash);
+  const viaCollection = match ? null : await franchiseForCollectionPage().catch(() => null);
+  if (hash !== location.hash) { return; } // navigated meanwhile
+  if (match || viaCollection) {
     style();
-    (await load('browser.js')).show(new URLSearchParams(match[1]));
+    (await load('browser.js')).show(match ? new URLSearchParams(match[1]) : new URLSearchParams({ id: viaCollection.Id }));
   } else if (modules['browser.js']) {
     (await modules['browser.js']).hide();
   }

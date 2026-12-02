@@ -101,4 +101,53 @@ public sealed class LibraryEntriesTests : IDisposable
         Assert.Equal(before, File.ReadAllText(_w.MainFile(f.Document.Id)));
         Assert.Equal(writes, _w.Collections.Writes.Count);
     }
+
+    [Fact]
+    public async Task ArtworkFallsBackFromTheCollectionToTheFirstMemberWithArtworkToNothing()
+    {
+        var (f, a, b, box) = await Franchise();
+        var id = f.Document.Id;
+        var info = (await Sut().PageInfoAsync(User, id))!;
+        Assert.Null(info.PosterItemId);
+        Assert.Null(info.BackdropItemId);
+        Assert.Equal([a.Id, b.Id], info.MemberIds);
+        _w.Users.WithImage.Add(b.Id); // only the second member has a poster
+        _w.Users.WithBackdrop.Add(a.Id);
+        info = (await Sut().PageInfoAsync(User, id))!;
+        Assert.Equal(b.Id, info.PosterItemId);
+        Assert.Equal(a.Id, info.BackdropItemId);
+        Assert.Equal(b.Id, (await Sut().ForUserAsync(User)).Franchises.Single().ImageItemId);
+        _w.Users.WithImage.Add(box);
+        _w.Users.WithBackdrop.Add(box);
+        info = (await Sut().PageInfoAsync(User, id))!;
+        Assert.Equal((box, box), (info.PosterItemId, info.BackdropItemId));
+    }
+
+    [Fact]
+    public async Task PageInfoOnlyShowsWhatTheUserCanSeeAndNothingForAHiddenFranchise()
+    {
+        var (f, a, b, _) = await Franchise();
+        _w.Users.WithImage.Add(a.Id);
+        _w.Users.Visible.Remove(a.Id);
+        var info = (await Sut().PageInfoAsync(User, f.Document.Id))!;
+        Assert.Equal([b.Id], info.MemberIds);
+        Assert.Null(info.PosterItemId); // the member the user cannot see is never used for artwork
+        _w.Users.Visible.Remove(b.Id);
+        Assert.Null(await Sut().PageInfoAsync(User, f.Document.Id));
+        Assert.Null(await Sut().PageInfoAsync(User, Guid.NewGuid()));
+    }
+
+    [Fact]
+    public async Task CustomDescriptionIsStoredInSettingsOnlyAndSurvivesReload()
+    {
+        var (f, _, _, _) = await Franchise();
+        var before = File.ReadAllText(_w.MainFile(f.Document.Id));
+        _w.Settings.SetDescription(f.Document.Id, "  Our own text  ");
+        Assert.Equal("Our own text", (await Sut().PageInfoAsync(User, f.Document.Id))!.Description);
+        Assert.Equal("Our own text", new FranchiseSettings(_w.Root, NullLogger<FranchiseSettings>.Instance).DescriptionOf(f.Document.Id));
+        Assert.Equal(before, File.ReadAllText(_w.MainFile(f.Document.Id))); // the franchise document is untouched
+        _w.Settings.SetDescription(f.Document.Id, "  ");
+        Assert.Null((await Sut().PageInfoAsync(User, f.Document.Id))!.Description);
+        Assert.ThrowsAny<Exception>(() => _w.Settings.SetDescription(f.Document.Id, new string('x', FranchiseSettings.MaxDescription + 1)));
+    }
 }

@@ -24,6 +24,11 @@ public interface IUserLibrary
     /// <returns>True if it has one.</returns>
     bool HasPrimaryImage(Guid itemId);
 
+    /// <summary>Whether the item has a backdrop image.</summary>
+    /// <param name="itemId">Item.</param>
+    /// <returns>True if it has one.</returns>
+    bool HasBackdrop(Guid itemId);
+
     /// <summary>The subset of items the user may see, checked live (nothing cached).</summary>
     /// <param name="userId">User.</param>
     /// <param name="itemIds">Items.</param>

@@ -190,6 +190,10 @@ internal sealed class FakeUserLibrary : IUserLibrary
 
     public bool HasPrimaryImage(Guid itemId) => WithImage.Contains(itemId);
 
+    public HashSet<Guid> WithBackdrop { get; } = [];
+
+    public bool HasBackdrop(Guid itemId) => WithBackdrop.Contains(itemId);
+
     public IReadOnlyList<BaseItemDto> Describe(Guid userId, IReadOnlyList<Guid> itemIds)
         => itemIds.Where(Visible.Contains).Select(i => new BaseItemDto
         {

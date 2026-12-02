@@ -72,7 +72,7 @@ public class AdminController : ControllerBase
     /// <returns>The settings.</returns>
     [HttpGet("{id}/Presentation")]
     public async Task<ActionResult<PresentationSetting>> Presentation(Guid id)
-        => await _store.GetAsync(id).ConfigureAwait(false) is null ? NotFound() : new PresentationSetting(_settings.ShowsInLibrary(id), _settings.HidesOriginals(id));
+        => await _store.GetAsync(id).ConfigureAwait(false) is null ? NotFound() : new PresentationSetting(_settings.ShowsInLibrary(id), _settings.HidesOriginals(id), _settings.DescriptionOf(id));
 
     /// <summary>Sets both presentation switches. Stored outside the franchise document: its revision and ETag do not change.</summary>
     /// <param name="id">Franchise.</param>
@@ -84,7 +84,8 @@ public class AdminController : ControllerBase
         if (await _store.GetAsync(id).ConfigureAwait(false) is null) { return NotFound(); }
         _settings.SetShowInLibrary(id, request.ShowInLibrary);
         _settings.SetHideOriginals(id, request.HideOriginals);
-        return request;
+        if (request.Description is not null) { _settings.SetDescription(id, request.Description); }
+        return new PresentationSetting(request.ShowInLibrary, request.HideOriginals, _settings.DescriptionOf(id));
     }
 
     /// <summary>Lists all franchises, including broken ones.</summary>

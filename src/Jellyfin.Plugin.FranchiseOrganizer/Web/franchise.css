@@ -128,3 +128,8 @@ a.foOpen { text-decoration: none; }
 .foCompact .foPoster, .foCompact .foOverview { display: none; }
 .foCompact .foHeroInner { padding-bottom: 0; }
 .foCompact .foMeta { margin-bottom: .5em; }
+
+.foIcon { font-size: 4em; opacity: .7; color: inherit; }
+.foWide .foIcon { font-size: 2.5em; }
+.foNoPoster { color: #fff; }
+.foDescription { width: min(40em, 100%); font: inherit; resize: vertical; }

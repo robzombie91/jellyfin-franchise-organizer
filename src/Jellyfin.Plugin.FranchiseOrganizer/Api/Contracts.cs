@@ -79,4 +79,5 @@ public record HidingSetting(bool Enabled);
 /// <summary>Presentation of a franchise in Jellyfin Web: its library card and the hiding of its originals.</summary>
 /// <param name="ShowInLibrary">Whether a card appears in the libraries holding its members.</param>
 /// <param name="HideOriginals">Whether the members' own cards are replaced by that card.</param>
-public record PresentationSetting(bool ShowInLibrary, bool HideOriginals);
+/// <param name="Description">The franchise's own description (null leaves it as it is when writing, empty clears it).</param>
+public record PresentationSetting(bool ShowInLibrary, bool HideOriginals, string? Description = null);

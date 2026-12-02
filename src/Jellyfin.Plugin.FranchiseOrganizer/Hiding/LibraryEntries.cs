@@ -15,6 +15,13 @@ namespace Jellyfin.Plugin.FranchiseOrganizer.Hiding;
 /// <param name="MemberIds">The user's visible members; only filled when <paramref name="HideOriginals"/> is on.</param>
 public sealed record LibraryEntry(Guid FranchiseId, string Name, Guid? CollectionId, IReadOnlyList<Guid> LibraryIds, Guid ImageItemId, bool HideOriginals, IReadOnlyList<Guid> MemberIds);
 
+/// <summary>What the franchise page shows besides its sections.</summary>
+/// <param name="Description">The administrator's own description, or null.</param>
+/// <param name="PosterItemId">Item whose primary image is the poster: the collection if it has one, else the first member that has one, else null (placeholder).</param>
+/// <param name="BackdropItemId">The same for the backdrop.</param>
+/// <param name="MemberIds">The members the user can see, in source order (the page takes the first available description from them).</param>
+public sealed record FranchisePageInfo(string? Description, Guid? PosterItemId, Guid? BackdropItemId, IReadOnlyList<Guid> MemberIds);
+
 /// <summary>The franchise cards for a user.</summary>
 /// <param name="Revision">Changes whenever the answer might.</param>
 /// <param name="Franchises">Entries in name order.</param>
@@ -89,11 +96,28 @@ public sealed class LibraryEntries
             if (libraries.Count == 0) { continue; }
 
             Guid? collection = doc.CollectionId is { } c && _library.CanSee(user, c) ? c : null;
-            var image = collection is { } box && _library.HasPrimaryImage(box) ? box : members[0];
+            var image = collection is { } box && _library.HasPrimaryImage(box) ? box : members.FirstOrDefault(_library.HasPrimaryImage, members[0]);
             var hide = hiding.Contains(doc.Id) && collection is not null;
             found.Add(new LibraryEntry(doc.Id, doc.Name, collection, libraries, image, hide, hide ? members : []));
         }
 
         return found.OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase).ThenBy(f => f.FranchiseId).ToList();
+    }
+
+    /// <summary>Artwork sources and description for the franchise page, as the user. Null if the franchise cannot be shown to them.</summary>
+    /// <param name="user">User.</param>
+    /// <param name="franchiseId">Franchise.</param>
+    /// <returns>The information, or null.</returns>
+    public async Task<FranchisePageInfo?> PageInfoAsync(Guid user, Guid franchiseId)
+    {
+        var doc = (await _store.ListAsync().ConfigureAwait(false)).FirstOrDefault(f => f.Document.Id == franchiseId)?.Document;
+        if (doc is null) { return null; }
+        var members = HiddenMembers.VisibleMembers(doc, _resolver, _library, user);
+        if (members.Count == 0) { return null; }
+
+        Guid? collection = doc.CollectionId is { } c && _library.CanSee(user, c) ? c : null;
+        Guid? poster = collection is { } a && _library.HasPrimaryImage(a) ? a : members.Where(_library.HasPrimaryImage).Select(m => (Guid?)m).FirstOrDefault();
+        Guid? backdrop = collection is { } b && _library.HasBackdrop(b) ? b : members.Where(_library.HasBackdrop).Select(m => (Guid?)m).FirstOrDefault();
+        return new FranchisePageInfo(_settings.DescriptionOf(franchiseId), poster, backdrop, members);
     }
 }

@@ -61,6 +61,9 @@ public sealed class JellyfinUserLibrary : IUserLibrary
     public bool HasPrimaryImage(Guid itemId) => _libraryManager.GetItemById(itemId)?.HasImage(ImageType.Primary) == true;
 
     /// <inheritdoc />
+    public bool HasBackdrop(Guid itemId) => _libraryManager.GetItemById(itemId)?.HasImage(ImageType.Backdrop) == true;
+
+    /// <inheritdoc />
     public IReadOnlySet<Guid> VisibleIds(Guid userId, IEnumerable<Guid> itemIds)
         => User(userId) is { } user ? itemIds.Where(id => Visible<BaseItem>(id, user) is not null).ToHashSet() : new HashSet<Guid>();
 

@@ -1,7 +1,7 @@
 // The unified franchise browser: a page of our own (#/franchise?id=...) drawn over Jellyfin Web's content area, using
 // Jellyfin's own item data, images and watched state. All ordering comes from the plugin's API; nothing is computed here.
 const PAGE = 50;
-const state = { params: null, franchise: null, views: null, entry: null, source: null, next: null, token: 0 };
+const state = { params: null, franchise: null, views: null, source: null, next: null, token: 0 };
 let root;
 
 const api = (path, params) => ApiClient.ajax({ type: 'GET', url: ApiClient.getUrl('FranchiseOrganizer/' + path, params), dataType: 'json' });
@@ -51,12 +51,11 @@ export async function show(params) {
   try {
     if (!state.franchise || state.franchise.Id !== id) {
       app.replaceChildren(status('loading', 'Loading franchise…'));
-      const [franchise, views, entries] = await Promise.all([api('Franchises/' + id), api(`Franchises/${id}/Views`), api('LibraryEntries').catch(() => ({ Franchises: [] }))]);
+      const [franchise, views] = await Promise.all([api('Franchises/' + id), api(`Franchises/${id}/Views`)]);
       if (token !== state.token) { return; }
       state.franchise = franchise;
       state.views = views;
-      state.entry = (entries.Franchises || []).find((f) => f.FranchiseId.replace(/-/g, '') === id.replace(/-/g, '')) || null;
-      state.source = await sourceItem(franchise, state.entry);
+      state.source = await sourceItem(franchise);
       if (token !== state.token) { return; }
     }
     const view = state.views.find((v) => v.Id === params.get('view')) || state.views[0];
@@ -79,13 +78,20 @@ function status(kind, text, retry) {
 
 // ---- layout: a native series page. Artwork and overview come from the franchise's collection if it has them,
 // otherwise from its first series; nothing is written anywhere.
-async function sourceItem(franchise, entry) {
+async function sourceItem(franchise) {
   const user = ApiClient.getCurrentUserId();
-  const ids = [franchise.CollectionId, entry?.ImageItemId].filter(Boolean);
-  const items = [];
-  for (const id of [...new Set(ids)]) { const item = await ApiClient.getItem(user, id).catch(() => null); if (item) { items.push(item); } }
-  const pick = (f) => items.find(f);
-  return { poster: pick((i) => i.ImageTags?.Primary), backdrop: pick((i) => i.BackdropImageTags?.length), overview: pick((i) => i.Overview)?.Overview, rating: pick((i) => i.OfficialRating)?.OfficialRating };
+  const info = await api('PageInfo/' + franchise.Id).catch(() => null);
+  if (!info) { return {}; }
+  const one = (id) => (id ? ApiClient.getItem(user, id).catch(() => null) : null);
+  const [poster, backdrop] = await Promise.all([one(info.PosterItemId), one(info.BackdropItemId)]);
+  // The first accessible member's own description, never a join of several. A custom description wins.
+  const members = info.MemberIds?.length ? (await ApiClient.getItems(user, { Ids: info.MemberIds.join(','), Fields: 'Overview' }).catch(() => ({ Items: [] }))).Items : [];
+  const ordered = info.MemberIds.map((id) => members.find((m) => m.Id.replace(/-/g, '') === id.replace(/-/g, ''))).filter(Boolean);
+  return {
+    poster: poster?.ImageTags?.Primary ? poster : null,
+    backdrop: backdrop?.BackdropImageTags?.length ? backdrop : null,
+    overview: info.Description || ordered.find((m) => m.Overview)?.Overview || null,
+    rating: ordered.find((m) => m.OfficialRating)?.OfficialRating || null };
 }
 
 const MODES = [['flat', 'Seasons'], ['grouped', 'By series'], ['manual', 'Timeline'], ['chronological', 'Chronological']];
@@ -97,6 +103,10 @@ function years(items) {
   return a === z ? String(a) : `${a} - ${z}`;
 }
 
+// Jellyfin's own placeholder: a theme-coloured card background with a Material icon, as native cards without artwork.
+const placeholderClass = (name) => 'defaultCardBackground defaultCardBackground' + (1 + ([...String(name)].reduce((n, c) => n + c.charCodeAt(0), 0) % 5));
+const placeholderIcon = (icon) => h('span', { class: 'material-icons cardImageIcon foIcon', 'aria-hidden': 'true' }, icon);
+
 function header(view, mode) {
   const src = state.source || {};
   const poster = src.poster ? ApiClient.getImageUrl(src.poster.Id, { type: 'Primary', maxHeight: 600, tag: src.poster.ImageTags.Primary, quality: 90 }) : null;
@@ -105,7 +115,7 @@ function header(view, mode) {
   return h('div', { class: 'foHero' },
     backdrop ? h('div', { class: 'foBackdrop', style: `background-image:url("${backdrop}")` }) : null,
     h('div', { class: 'foHeroInner' },
-      h('div', { class: 'foPoster' + (poster ? '' : ' foNoPoster'), style: poster ? `background-image:url("${poster}")` : null }, poster ? null : h('span', { class: 'foInitial' }, state.franchise.Name.trim()[0])),
+      h('div', { class: 'foPoster' + (poster ? '' : ' foNoPoster ' + placeholderClass(state.franchise.Name)), style: poster ? `background-image:url("${poster}")` : null }, poster ? null : placeholderIcon('tv')),
       h('div', { class: 'foInfo foHeroText' },
         h('h1', { class: 'itemName foItemName' }, h('bdi', {}, state.franchise.Name)),
         h('div', { class: 'itemMiscInfo foMeta', id: 'foMeta' }, src.rating ? h('span', { class: 'mediaInfoItem mediaInfoOfficialRating' }, src.rating) : null),
@@ -175,8 +185,8 @@ function badges(item) {
 function card({ item, title, subtitle, href, onclick, wide, tag, play }) {
   const url = imageOf(item, wide ? 300 : 450);
   const pct = progress(item);
-  const media = h('div', { class: 'foImage' + (wide ? ' foWide' : ''), style: url ? `background-image:url("${url}")` : null },
-    url ? null : h('span', { class: 'foInitial' }, (title || '?').trim()[0]), badges(item),
+  const media = h('div', { class: 'foImage' + (wide ? ' foWide' : '') + (url ? '' : ' ' + placeholderClass(title || item?.Name || '?')), style: url ? `background-image:url("${url}")` : null },
+    url ? null : placeholderIcon(item?.Type === 'Movie' ? 'movie' : item?.Type === 'Episode' ? 'videocam' : 'tv'), badges(item),
     pct !== null ? h('div', { class: 'foProgress', title: pct + '% watched' }, h('div', { style: `width:${pct}%` })) : null,
     tag ? h('span', { class: 'foTag' }, tag) : null);
   const link = h('a', { class: 'foCard', href: href || '#', onclick: onclick ? (e) => { e.preventDefault(); onclick(e); } : null }, media,

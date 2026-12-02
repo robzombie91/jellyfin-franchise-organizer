@@ -44,7 +44,18 @@ function build(template, entry) {
   });
   const image = c.querySelector('.cardImageContainer');
   if (image) {
+    // Start from Jellyfin's own placeholder (theme background and icon), whatever the template card looked like.
     image.style.backgroundImage = '';
+    image.classList.remove('coveredImage', 'lazy', 'lazy-hidden', 'blurhashed');
+    for (const a of ['data-src', 'data-blurhash']) { image.removeAttribute(a); } // Jellyfin's lazy loader would otherwise paint the template's artwork
+    image.querySelectorAll('canvas').forEach((e) => e.remove());
+    const content = c.querySelector('.cardContent');
+    if (content && !/defaultCardBackground\d/.test(content.className)) { content.classList.add('defaultCardBackground', 'defaultCardBackground' + (1 + ([...entry.Name].reduce((n, ch) => n + ch.charCodeAt(0), 0) % 5))); }
+    if (!image.querySelector('.cardImageIcon')) {
+      const icon = Object.assign(document.createElement('span'), { className: 'material-icons cardImageIcon', textContent: template.dataset.type === 'Movie' ? 'movie' : 'tv' });
+      icon.setAttribute('aria-hidden', 'true');
+      image.append(icon);
+    }
     const url = ApiClient.getImageUrl(entry.ImageItemId, { type: 'Primary', maxHeight: 500, quality: 90 });
     const probe = new Image();
     probe.onload = () => { image.style.backgroundImage = `url("${url}")`; image.classList.add('coveredImage'); image.querySelector('.cardImageIcon')?.remove(); };

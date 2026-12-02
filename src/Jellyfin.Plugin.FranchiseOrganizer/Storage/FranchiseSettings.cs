@@ -9,7 +9,10 @@ namespace Jellyfin.Plugin.FranchiseOrganizer.Storage;
 /// </summary>
 public sealed class FranchiseSettings
 {
-    private sealed record Content(List<Guid>? HideOriginals, List<Guid>? NotInLibrary);
+    private sealed record Content(List<Guid>? HideOriginals, List<Guid>? NotInLibrary, Dictionary<Guid, string>? Descriptions);
+
+    /// <summary>Longest custom description.</summary>
+    public const int MaxDescription = 4000;
 
     private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, WriteIndented = true };
     private readonly string _path;
@@ -17,6 +20,7 @@ public sealed class FranchiseSettings
     private readonly object _gate = new();
     private HashSet<Guid>? _hide;
     private HashSet<Guid>? _notInLibrary;
+    private Dictionary<Guid, string>? _descriptions;
     private long _generation;
 
     /// <summary>Initializes a new instance of the <see cref="FranchiseSettings"/> class.</summary>
@@ -88,6 +92,34 @@ public sealed class FranchiseSettings
         }
     }
 
+    /// <summary>The administrator's own description of a franchise, or null to use the first series' description.</summary>
+    /// <param name="franchiseId">Franchise.</param>
+    /// <returns>Text or null.</returns>
+    public string? DescriptionOf(Guid franchiseId)
+    {
+        lock (_gate)
+        {
+            Load();
+            return _descriptions!.GetValueOrDefault(franchiseId);
+        }
+    }
+
+    /// <summary>Sets or clears (null or blank) the custom description. Stored here only; no series metadata is touched.</summary>
+    /// <param name="franchiseId">Franchise.</param>
+    /// <param name="text">Description.</param>
+    public void SetDescription(Guid franchiseId, string? text)
+    {
+        text = text?.Trim();
+        if (text is { Length: > MaxDescription }) { throw new Services.FranchiseException(Services.FranchiseError.Invalid, $"A description is at most {MaxDescription} characters."); }
+        lock (_gate)
+        {
+            Load();
+            if (string.IsNullOrEmpty(text) ? !_descriptions!.Remove(franchiseId) : _descriptions!.TryGetValue(franchiseId, out var old) && old == text) { return; }
+            if (!string.IsNullOrEmpty(text)) { _descriptions![franchiseId] = text; }
+            Save();
+        }
+    }
+
     /// <summary>Turns the franchise's library card on or off.</summary>
     /// <param name="franchiseId">Franchise.</param>
     /// <param name="show">New state.</param>
@@ -104,7 +136,7 @@ public sealed class FranchiseSettings
     // Caller holds the gate and has loaded.
     private void Save()
     {
-        FranchiseStore.WriteAtomic(_path, JsonSerializer.SerializeToUtf8Bytes(new Content(_hide!.Order().ToList(), _notInLibrary!.Order().ToList()), Json));
+        FranchiseStore.WriteAtomic(_path, JsonSerializer.SerializeToUtf8Bytes(new Content(_hide!.Order().ToList(), _notInLibrary!.Order().ToList(), _descriptions!.Count == 0 ? null : _descriptions), Json));
         Interlocked.Increment(ref _generation);
     }
 
@@ -116,12 +148,14 @@ public sealed class FranchiseSettings
             var content = File.Exists(_path) ? JsonSerializer.Deserialize<Content>(File.ReadAllBytes(_path), Json) : null;
             _hide = (content?.HideOriginals ?? []).ToHashSet();
             _notInLibrary = (content?.NotInLibrary ?? []).ToHashSet();
+            _descriptions = content?.Descriptions ?? [];
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
         {
             _logger.LogWarning(ex, "Franchise settings are unreadable; hiding is off and cards are shown for every franchise");
             _hide = [];
             _notInLibrary = [];
+            _descriptions = [];
         }
 
         return _hide;

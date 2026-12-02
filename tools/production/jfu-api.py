@@ -303,10 +303,13 @@ def verify_upgrade(args):
             result("original-item hiding is off by default", get(f"{ADMIN}/Franchises/{fid}/Hiding") == {"Enabled": False}, get(f"{ADMIN}/Franchises/{fid}/Hiding"))
         except SystemExit as e:
             result("hiding setting readable", False, e)
+        if tuple(int(x) for x in expected.split(".")) >= (0, 3, 1, 0):
+            pres = get(f"{ADMIN}/Franchises/{fid}/Presentation")
+            result("library card on, hiding off by default", pres.get("ShowInLibrary") is True and pres.get("HideOriginals") is False, pres)
         # The browse routes need a user session, so sections and timelines are checked in the browser (rehearsal and manual checklist).
         views = detail.get("Views") or []
         result("the franchise has a default view over both series", bool(views) and len(detail["Sources"]) >= 2 and all(x["Status"] == "Resolved" for x in detail["Sources"]), detail.get("Views"))
-        client = ("main.js", "browser.js", "editor.js", "library.js", "dom.js", "franchise.css") if tuple(int(x) for x in expected.split(".")) >= (0, 4, 0, 0) \
+        client = ("main.js", "browser.js", "editor.js", "library.js", "dom.js", "franchise.css") if tuple(int(x) for x in expected.split(".")) >= (0, 3, 1, 0) \
             else ("main.js", "browser.js", "editor.js", "hiding.js", "franchise.css")
         for name in client:
             code = urllib.request.urlopen(f"{URL}/FranchiseOrganizer/Client/{name}", timeout=20).status

@@ -161,6 +161,18 @@
           var show = toggle(switches, 'Show in library', presentation.ShowInLibrary, save);
           var hide = toggle(switches, 'Hide original series and movies in library lists', presentation.HideOriginals, save);
           hide.disabled = !show.checked;
+          var desc = document.createElement('textarea');
+          desc.className = 'foInput foDescription'; desc.rows = 3; desc.maxLength = 4000;
+          desc.value = presentation.Description || '';
+          desc.setAttribute('aria-label', 'Description of ' + detail.Name);
+          desc.placeholder = 'Description (optional). Left empty, the first series\' own description is shown.';
+          var descRow = line(row, 'div', '');
+          descRow.className = 'foFormRow';
+          descRow.appendChild(desc);
+          button(descRow, 'Save description', function () {
+            json('PUT', admin + '/' + detail.Id + '/Presentation', { ShowInLibrary: show.checked, HideOriginals: hide.checked && show.checked, Description: desc.value.trim() })
+              .then(function () { el('foMessage').textContent = desc.value.trim() ? 'Description saved.' : 'Description cleared.'; }, failure);
+          });
           var actions = line(row, 'div', '');
           actions.className = 'foRowActions';
           button(actions, 'Edit', function () { openEditor(detail); });
