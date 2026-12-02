@@ -8,6 +8,7 @@ using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.TV;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Model.Dto;
+using MediaBrowser.Model.Entities;
 using MediaBrowser.Model.Querying;
 using User = Jellyfin.Database.Implementations.Entities.User;
 
@@ -49,6 +50,15 @@ public sealed class JellyfinUserLibrary : IUserLibrary
 
     /// <inheritdoc />
     public long ItemsVersion => Interlocked.Read(ref _libraryVersion);
+
+    /// <inheritdoc />
+    public IReadOnlyList<Guid> LibrariesOf(Guid userId, Guid itemId)
+        => User(userId) is { } user && Visible<BaseItem>(itemId, user) is { } item
+            ? _libraryManager.GetCollectionFolders(item).Select(f => f.Id).Distinct().ToList()
+            : [];
+
+    /// <inheritdoc />
+    public bool HasPrimaryImage(Guid itemId) => _libraryManager.GetItemById(itemId)?.HasImage(ImageType.Primary) == true;
 
     /// <inheritdoc />
     public IReadOnlySet<Guid> VisibleIds(Guid userId, IEnumerable<Guid> itemIds)

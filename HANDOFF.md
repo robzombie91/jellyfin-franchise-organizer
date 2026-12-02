@@ -4,9 +4,12 @@
 - The "Error executing Scheduled Task" was 0.1.0.0's reconciler hit by shutdown (`upgrade` stopped Jellyfin 4 s after start): `Reconciler.Dispose` disposes the semaphore that `RunAsync` releases. Cosmetic; same code in 0.3.0.0; fix planned in 6.1.
 - Still open with the user: the manual acceptance checklist; delete the `jfu-upgrade` API key and `~/jellyfin-unified-prod/api-key` when done.
 
-## Phase 6.1 (planned, not started; nothing implemented or deployed)
-- Plan in `ROADMAP.md` ("Phase 6.1 plan"), design D-036, evidence W10–W13. Franchise cards in the library grid (on by default, per-franchise opt-out), redirect from the collection page to `#/franchise`, series-like page opening on unified seasons, editing only in the dashboard page (our `IHasWebPages` page; the Plugin Pages plugin is not needed), plus the reconciler and verification-script fixes.
-- Next: user approves D-036 and the plan (or changes the defaults: "Show in library" on by default; redirect from the collection page), then implement in the isolated instance. Phase 7 not started.
+## Phase 6.1 implemented in the isolated instance; stopped at gate P61-G (not deployed, Phase 7 not started)
+- Done per D-036: `LibraryEntries` route + `Presentation` settings (`notInLibrary`), `library.js` (cards by name, originals hidden only with the card), redirect from the collection page (`main.js`), series-like `browser.js`, secondary "Show as"/"View" selectors, no Edit in browsing, `dom.js`, dashboard page (create/edit/delete/switches, no File Transformation needed), Reconciler shutdown fix, verification scripts fixed with regression test. Results: `TEST_PLAN.md` "Phase 6.1 results". 224 unit tests.
+- Run: `node research/phase0/phase61.mjs <base> <out>`, `phase61_dashboard.mjs <base> <out> [noft]`, `phase61_shutdown.sh` (instance as left by `run_phase6.sh`). Python: `python3 -B tools/production/test_jfu_api.py`.
+- Not done: version still 0.3.0.0 (no new artifact, pins or upgrade rehearsal yet: needed before any production step); `rehearse_upgrade.sh` change not rerun; production never touched.
+- Rollback note: 0.3.0.0 rewrites `settings.json` without `notInLibrary` if hiding is toggled there.
+- Next: user approves P61-G, then version bump, artifact, rehearsal, production approval.
 
 ## Phase 6 status (completion gate P6-G pending approval)
 - Done: web client (`src/.../Web/`), hiding, editor panel, backend corrections, D-035; targeted validation round complete. 215 unit tests pass (`HiddenMembersTests`, `FranchiseSettingsTests` added).

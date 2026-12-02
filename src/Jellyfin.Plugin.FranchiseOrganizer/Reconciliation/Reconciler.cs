@@ -37,7 +37,10 @@ public sealed record ReconcileReport(DateTimeOffset CompletedAt, IReadOnlyList<F
 /// </summary>
 public sealed class Reconciler : IDisposable
 {
+    // Never disposed: a run still holding the gate releases it after shutdown began (D-036, W-shutdown). SemaphoreSlim
+    // owns no unmanaged resource unless AvailableWaitHandle is used, which it is not.
     private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly CancellationTokenSource _shutdown = new();
     private readonly FranchiseStore _store;
     private readonly CollectionProjector _projector;
     private readonly string _statusPath;
@@ -69,12 +72,16 @@ public sealed class Reconciler : IDisposable
     /// <summary>
     /// Reconciles all franchises. Requests made while a run is in progress share one following run.
     /// </summary>
-    /// <param name="cancellationToken">Cancels between franchises.</param>
+    /// <param name="cancellationToken">Cancels between franchises. Disposing the reconciler cancels as well.</param>
     /// <returns>A report of a run that started after this call.</returns>
+    /// <exception cref="OperationCanceledException">The token was cancelled or the reconciler is shutting down.</exception>
     public async Task<ReconcileReport> RunAsync(CancellationToken cancellationToken = default)
     {
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _shutdown.Token);
+        var token = linked.Token;
+        token.ThrowIfCancellationRequested();
         var ticket = Interlocked.Increment(ref _requested);
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        await _gate.WaitAsync(token).ConfigureAwait(false);
         ReconcileReport report;
         try
         {
@@ -84,7 +91,7 @@ public sealed class Reconciler : IDisposable
             }
 
             var covers = Interlocked.Read(ref _requested);
-            report = await RunOnceAsync(cancellationToken).ConfigureAwait(false);
+            report = await RunOnceAsync(token).ConfigureAwait(false);
             _covered = covers;
         }
         finally
@@ -97,7 +104,7 @@ public sealed class Reconciler : IDisposable
     }
 
     /// <inheritdoc />
-    public void Dispose() => _gate.Dispose();
+    public void Dispose() => _shutdown.Cancel();
 
     private async Task<ReconcileReport> RunOnceAsync(CancellationToken cancellationToken)
     {

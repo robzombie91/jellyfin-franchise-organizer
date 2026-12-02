@@ -1,28 +1,14 @@
 // The unified franchise browser: a page of our own (#/franchise?id=...) drawn over Jellyfin Web's content area, using
 // Jellyfin's own item data, images and watched state. All ordering comes from the plugin's API; nothing is computed here.
 const PAGE = 50;
-const state = { params: null, franchise: null, views: null, isAdmin: false, next: null, token: 0 };
+const state = { params: null, franchise: null, views: null, entry: null, source: null, next: null, token: 0 };
 let root;
 
 const api = (path, params) => ApiClient.ajax({ type: 'GET', url: ApiClient.getUrl('FranchiseOrganizer/' + path, params), dataType: 'json' });
 const TICKS = 10000000;
 
-// ---- small DOM helpers (text only, never innerHTML: names come from the library and from administrators)
-export function h(tag, attrs, ...kids) {
-  const e = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs || {})) {
-    if (v === undefined || v === null || v === false) { continue; }
-    if (k === 'class') { e.className = v; } else if (k.startsWith('on')) { e.addEventListener(k.slice(2), v); } else { e.setAttribute(k, v === true ? '' : v); }
-  }
-  for (const kid of kids.flat()) { if (kid !== null && kid !== undefined && kid !== false) { e.append(kid.nodeType ? kid : document.createTextNode(String(kid))); } }
-  return e;
-}
-
-export function toast(text) {
-  const t = h('div', { class: 'foToast', role: 'status' }, text);
-  document.body.append(t);
-  setTimeout(() => t.remove(), 5000);
-}
+import { h, toast } from './dom.js';
+export { h, toast };
 
 // ---- hash state: the hash is the single source of truth, so Back and reload work
 function go(changes, replace) {
@@ -65,11 +51,13 @@ export async function show(params) {
   try {
     if (!state.franchise || state.franchise.Id !== id) {
       app.replaceChildren(status('loading', 'Loading franchise…'));
-      const [franchise, views, user] = await Promise.all([api('Franchises/' + id), api(`Franchises/${id}/Views`), ApiClient.getCurrentUser()]);
+      const [franchise, views, entries] = await Promise.all([api('Franchises/' + id), api(`Franchises/${id}/Views`), api('LibraryEntries').catch(() => ({ Franchises: [] }))]);
       if (token !== state.token) { return; }
       state.franchise = franchise;
       state.views = views;
-      state.isAdmin = !!user?.Policy?.IsAdministrator;
+      state.entry = (entries.Franchises || []).find((f) => f.FranchiseId.replace(/-/g, '') === id.replace(/-/g, '')) || null;
+      state.source = await sourceItem(franchise, state.entry);
+      if (token !== state.token) { return; }
     }
     const view = state.views.find((v) => v.Id === params.get('view')) || state.views[0];
     if (!view) { app.replaceChildren(status('empty', 'This franchise has no views.')); return; }
@@ -89,26 +77,58 @@ function status(kind, text, retry) {
     retry ? h('button', { is: 'emby-button', class: 'raised emby-button', onclick: retry }, 'Try again') : null);
 }
 
-// ---- layout
+// ---- layout: a native series page. Artwork and overview come from the franchise's collection if it has them,
+// otherwise from its first series; nothing is written anywhere.
+async function sourceItem(franchise, entry) {
+  const user = ApiClient.getCurrentUserId();
+  const ids = [franchise.CollectionId, entry?.ImageItemId].filter(Boolean);
+  const items = [];
+  for (const id of [...new Set(ids)]) { const item = await ApiClient.getItem(user, id).catch(() => null); if (item) { items.push(item); } }
+  const pick = (f) => items.find(f);
+  return { poster: pick((i) => i.ImageTags?.Primary), backdrop: pick((i) => i.BackdropImageTags?.length), overview: pick((i) => i.Overview)?.Overview, rating: pick((i) => i.OfficialRating)?.OfficialRating };
+}
+
+const MODES = [['flat', 'Seasons'], ['grouped', 'By series'], ['manual', 'Timeline'], ['chronological', 'Chronological']];
+
+function years(items) {
+  const ys = items.map((i) => i?.ProductionYear).filter(Boolean);
+  if (!ys.length) { return null; }
+  const a = Math.min(...ys), z = Math.max(...ys);
+  return a === z ? String(a) : `${a} - ${z}`;
+}
+
+function header(view, mode) {
+  const src = state.source || {};
+  const poster = src.poster ? ApiClient.getImageUrl(src.poster.Id, { type: 'Primary', maxHeight: 600, tag: src.poster.ImageTags.Primary, quality: 90 }) : null;
+  const backdrop = src.backdrop ? ApiClient.getImageUrl(src.backdrop.Id, { type: 'Backdrop', maxWidth: 1600, tag: src.backdrop.BackdropImageTags[0], quality: 80 }) : null;
+  const choose = (changes) => go({ ...changes, node: null, season: null, from: null });
+  return h('div', { class: 'foHero' },
+    backdrop ? h('div', { class: 'foBackdrop', style: `background-image:url("${backdrop}")` }) : null,
+    h('div', { class: 'foHeroInner' },
+      h('div', { class: 'foPoster' + (poster ? '' : ' foNoPoster'), style: poster ? `background-image:url("${poster}")` : null }, poster ? null : h('span', { class: 'foInitial' }, state.franchise.Name.trim()[0])),
+      h('div', { class: 'foInfo foHeroText' },
+        h('h1', { class: 'itemName foItemName' }, h('bdi', {}, state.franchise.Name)),
+        h('div', { class: 'itemMiscInfo foMeta', id: 'foMeta' }, src.rating ? h('span', { class: 'mediaInfoItem mediaInfoOfficialRating' }, src.rating) : null),
+        h('div', { class: 'foActions' },
+          h('div', { id: 'foNext', class: 'foNext' }),
+          h('label', { class: 'foSelect' }, h('span', {}, 'Show as'),
+            h('select', { class: 'emby-select-withcolor foSelectBox', 'aria-label': 'Show as', onchange: (e) => choose({ mode: e.target.value }) },
+              MODES.map(([m, label]) => h('option', { value: m, selected: m === mode }, label)))),
+          state.views.length > 1 ? h('label', { class: 'foSelect' }, h('span', {}, 'View'),
+            h('select', { class: 'emby-select-withcolor foSelectBox', 'aria-label': 'View', onchange: (e) => choose({ view: e.target.value }) },
+              state.views.map((v) => h('option', { value: v.Id, selected: v.Id === view.Id }, v.Name)))) : null),
+        src.overview ? h('p', { class: 'overview foOverview' }, src.overview) : null)));
+}
+
 async function render(token, view) {
   const p = state.params;
-  const mode = p.get('mode') || (view.Presentation === 'Flat' ? 'flat' : 'grouped');
+  const mode = MODES.some(([m]) => m === p.get('mode')) ? p.get('mode') : 'flat';
   const app = root;
   const body = h('div', { class: 'foBody' });
-  const modes = [['grouped', 'Series'], ['flat', 'Seasons'], ['manual', 'Timeline'], ['chronological', 'Chronological']];
-  const bar = h('div', { class: 'foBar' },
-    h('div', { class: 'foTitle' },
-      h('a', { class: 'foBack emby-button', href: state.franchise.CollectionId ? '#/details?id=' + state.franchise.CollectionId : '#/home', title: 'Back to the collection' }, '‹'),
-      h('h1', {}, state.franchise.Name)),
-    h('div', { class: 'foControls' },
-      state.views.length > 1 ? h('select', { class: 'emby-select-withcolor', 'aria-label': 'View', onchange: (e) => go({ view: e.target.value, node: null, season: null, from: null }) },
-        state.views.map((v) => h('option', { value: v.Id, selected: v.Id === view.Id }, v.Name))) : null,
-      h('div', { class: 'foTabs', role: 'tablist' }, modes.map(([m, label]) => h('button', {
-        class: 'foTab emby-button' + (m === mode ? ' foActive' : ''), role: 'tab', 'aria-selected': String(m === mode),
-        onclick: () => go({ mode: m, node: null, season: null, from: null }) }, label))),
-      state.isAdmin ? h('button', { class: 'foTab emby-button foEdit', onclick: openEditor }, 'Edit') : null),
-    h('div', { class: 'foNext', id: 'foNext' }));
-  app.replaceChildren(bar, body);
+  const head = header(view, mode);
+  if (p.get('node') && mode !== 'manual' && mode !== 'chronological') { head.classList.add('foCompact'); }
+  app.replaceChildren(head, body);
+  app.scrollTop = 0;
   refreshNext();
 
   if (mode === 'manual' || mode === 'chronological') { await renderTimeline(token, body, view, mode); }
@@ -116,9 +136,11 @@ async function render(token, view) {
   else { await renderSections(token, body, view, mode === 'flat'); }
 }
 
-async function openEditor() {
-  const editor = await import(new URL('editor.js', import.meta.url).href);
-  editor.open({ franchise: state.franchise, view: state.view, views: state.views, h, toast, reload: async () => { state.franchise = null; show(state.params); } });
+function meta(parts) {
+  const slot = document.getElementById('foMeta');
+  if (!slot) { return; }
+  for (const old of slot.querySelectorAll('.foMetaItem')) { old.remove(); }
+  slot.prepend(...parts.filter(Boolean).map((t) => h('span', { class: 'mediaInfoItem foMetaItem' }, t)));
 }
 
 // ---- cards
@@ -219,7 +241,10 @@ async function renderSections(token, body, view, flat) {
   });
   if (token !== state.token) { return; }
   for (const s of all) { grid.append(sectionCard(s, view)); }
-  body.replaceChildren(all.length ? grid : status('empty', 'Nothing in this view is available to you.'));
+  const seasons = all.filter((s) => s.Kind === 'Season').length;
+  const total = all.reduce((n, s) => n + (s.Item?.ChildCount || 0), 0);
+  meta([years(all.map((s) => s.Item)), seasons ? `${seasons} season${seasons === 1 ? '' : 's'}` : null, flat && total ? `${total} episodes` : null]);
+  body.replaceChildren(all.length ? h('div', { class: 'foSection' }, h('h2', { class: 'sectionTitle foSectionTitle' }, flat ? 'Seasons' : 'Series'), grid) : status('empty', 'Nothing in this view is available to you.'));
 }
 
 const KIND = { Movie: 'Movie', Special: 'Special', Ova: 'OVA', Short: 'Short', Featurette: 'Featurette', Other: 'Other' };
@@ -253,9 +278,20 @@ async function renderItems(token, body, view) {
     return;
   }
   const ids = list.map((i) => i.Id);
-  body.replaceChildren(up, h('div', { class: 'foGrid foGridWide' }, list.map((i, n) => card({
-    item: i, title: label(i), subtitle: i.Type === 'Episode' ? i.SeriesName : i.Type, wide: i.Type === 'Episode', href: '#/details?id=' + i.Id,
-    play: { resume: progress(i) !== null, run: () => playItems(ids.slice(n), resumeTicks(i)) } }))));
+  body.replaceChildren(up, h('div', { class: 'foEpisodes' }, list.map((i, n) => episodeRow(i, ids, n))));
+}
+
+// An episode as a native-style list entry: thumbnail with progress, number and title, runtime, play.
+function episodeRow(i, ids, n) {
+  const minutes = i.RunTimeTicks && i.RunTimeTicks >= 30 * TICKS ? Math.max(1, Math.round(i.RunTimeTicks / TICKS / 60)) + ' min' : null;
+  const thumb = card({ item: i, title: '', wide: true, href: '#/details?id=' + i.Id }).querySelector('.foImage');
+  return h('div', { class: 'listItem foEpisode' },
+    h('a', { class: 'foThumb', href: '#/details?id=' + i.Id, 'aria-label': i.Name }, thumb),
+    h('div', { class: 'listItemBody foInfo' },
+      h('a', { class: 'foName listItemBodyText', href: '#/details?id=' + i.Id }, label(i)),
+      h('div', { class: 'foSub' }, [i.Type === 'Episode' ? null : i.Type, minutes, i.UserData?.Played ? '✓ watched' : null].filter(Boolean).join(' · ')),
+      i.Overview ? h('div', { class: 'foOverviewLine' }, i.Overview) : null),
+    playButton({ resume: progress(i) !== null, run: () => playItems(ids.slice(n), resumeTicks(i)) }));
 }
 
 // ---- timelines
@@ -346,26 +382,25 @@ function timelineRow(e) {
 
 // Plays an entry and queues the next ones in the same timeline.
 async function playFrom(entry) {
-  const t = state.timeline;
+  const order = state.params.get('mode') === 'chronological' ? 'chronological' : 'manual';
   try {
-    const page = await api(t.base, { order: t.order, startIndex: entry.Index, limit: 50 });
-    const ids = page.Items.map((x) => x.Item.Id);
-    await playItems(ids, resumeTicks(page.Items[0].Item));
+    const page = await api(`Franchises/${state.franchise.Id}/Views/${state.view.Id}/Timeline`, { order, startIndex: entry.Index, limit: 50 });
+    await playItems(page.Items.map((x) => x.Item.Id), resumeTicks(page.Items[0].Item));
   } catch (e) { playItems([entry.Item.Id], resumeTicks(entry.Item)); }
 }
 
-// ---- "next up" in the franchise, from the existing API
+// ---- "next up" in the franchise, from the existing API: the Play / Resume button of the page
 export async function refreshNext() {
   const slot = document.getElementById('foNext');
   if (!slot || !state.franchise || !state.view) { return; }
-  const view = state.view;
   const order = state.params.get('mode') === 'chronological' ? 'chronological' : 'manual';
   try {
-    const next = await ApiClient.ajax({ type: 'GET', url: ApiClient.getUrl(`FranchiseOrganizer/Franchises/${state.franchise.Id}/Views/${view.Id}/Timeline/Next`, { order }), dataType: 'json' });
+    const next = await ApiClient.ajax({ type: 'GET', url: ApiClient.getUrl(`FranchiseOrganizer/Franchises/${state.franchise.Id}/Views/${state.view.Id}/Timeline/Next`, { order }), dataType: 'json' });
     if (!next || !next.Item) { slot.replaceChildren(h('span', { class: 'foSub' }, 'All watched')); return; }
     state.next = next;
+    const resume = progress(next.Item) !== null;
     slot.replaceChildren(
-      h('button', { class: 'raised emby-button foNextButton', title: 'Play the next unwatched entry', onclick: () => playFrom(next) }, '▶ ', (progress(next.Item) !== null ? 'Resume ' : 'Next up: ') + label(next.Item)),
-      h('button', { class: 'emby-button foShow', onclick: () => (state.params.get('mode') === 'chronological' || state.params.get('mode') === 'manual' ? state.timeline?.reveal(next.Index) : go({ mode: order, from: Math.max(0, next.Index - 5) })) }, 'Show in timeline'));
+      h('button', { class: 'raised button-submit emby-button foPlayButton', title: resume ? 'Resume' : 'Play the next unwatched entry', onclick: () => playFrom(next) }, '▶ ', resume ? 'Resume' : 'Play'),
+      h('span', { class: 'foSub foNextInfo' }, label(next.Item)));
   } catch (e) { slot.replaceChildren(); }
 }

@@ -75,3 +75,8 @@ public record WriteResult(AdminFranchise Franchise, ProjectionResult Projection)
 /// <summary>Whether a franchise replaces its originals in library listings.</summary>
 /// <param name="Enabled">On or off.</param>
 public record HidingSetting(bool Enabled);
+
+/// <summary>Presentation of a franchise in Jellyfin Web: its library card and the hiding of its originals.</summary>
+/// <param name="ShowInLibrary">Whether a card appears in the libraries holding its members.</param>
+/// <param name="HideOriginals">Whether the members' own cards are replaced by that card.</param>
+public record PresentationSetting(bool ShowInLibrary, bool HideOriginals);

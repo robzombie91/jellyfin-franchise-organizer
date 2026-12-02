@@ -54,7 +54,10 @@ python3 -I "$api" check
 python3 -I "$api" baseline "/media/tv/$(basename "$a")" "/media/tv/$(basename "$b")"
 python3 -I "$api" create --nfo-savers-reviewed
 sleep 45
-check "0.1.0.0 state verifies" python3 -I "$api" verify
+check "0.1.0.0 state verifies (pre-install baseline)" python3 -I "$api" verify
+# Production procedure step 4 re-takes the baseline once the franchise exists; the checks must accept that baseline too.
+python3 -I "$api" baseline "/media/tv/$(basename "$a")" "/media/tv/$(basename "$b")"
+check "0.1.0.0 state verifies (post-install baseline, as in production)" python3 -I "$api" verify
 python3 -I "$api" export
 before_files="$(files)"; echo "$before_files"
 grep -ho '"schemaVersion": *[0-9]*' "$FR"/*.json || true

@@ -194,3 +194,22 @@ Not covered at runtime: parental-rating limits (library access and blocked tags 
 
 Covered by the new runtime suite: seasons numbered by year; a multi-episode file; whole-series hide; anchors to a missing season and for a user without the series library; schema stability through collection recreation; refusal of unnumbered-season references and partial anchors; anchor-only series not in the collection; stale pages after an edit and after a policy change; no null entries after a policy change.
 
+
+## Phase 6.1 results (2026-12-01, isolated instance, gate P61-G)
+| Id | Check | Result |
+|---|---|---|
+| 61-1 | Franchise card in the Shows and Movies grids of each library holding a member; placed by name; once per franchise after 4 back/forward rounds; link is `#/franchise?id=` and carries no item id or native action; `viewer` (Shows only) and `moviegoer` (Movies only) get cards only where they see a member | PASS (`phase61.mjs`) |
+| 61-2 | Card opens unified seasons of both series directly | PASS |
+| 61-3 | Collection URL replaced by the franchise page; Back goes to the previous page, no loop; Back from the franchise returns to the list | PASS |
+| 61-4 | `&fo=native` shows the native collection | PASS |
+| 61-5 | Play queues original Episode/Movie ids | PASS (decoding itself is not testable headless, see HANDOFF) |
+| 61-6 | "Show in library" off: card gone at once, originals stay (hiding without a card fails open) | PASS |
+| 61-7 | Hiding on replaces Kai and Super by the card; off restores; defaults shown/not hidden | PASS |
+| 61-8 | Dashboard creates (series search), switches, edits (editor inline), renames, deletes; also with File Transformation removed | PASS (`phase61_dashboard.mjs`, also `noft`) |
+| 61-9 | No Edit control in the browsing experience; admin routes keep their 403 for non-admins (existing `phase6_nonadmin.sh`, controller tests) | PASS |
+| 61-10 | Media, metadata, user data unchanged: no write path was added (`LibraryEntries` computing never writes, unit tested); `verify`/`jfu-media.py compare` run in the next rehearsal | unit-tested; rehearsal not rerun |
+| 61-11 | File Transformation + Home Screen Sections: 3 cold starts, registration OK, index.html carries both scripts (`phase61_shutdown.sh`) | PASS |
+| 61-12 | Stop 1-4 s after start, 6 times: no `ObjectDisposedException` or scheduled-task error; deterministic unit test `DisposingDuringARunRaisesNothing...` fails on the old code | PASS |
+| tooling | `tools/production/test_jfu_api.py` replays pre-install and post-install (step 4) baselines through `verify` and `verify-upgrade`; fails against the old script, passes now. `rehearse_upgrade.sh` now re-takes the baseline after `create` (not rerun) | PASS |
+Also: 224 unit tests; mobile (390 px) no overflow; light theme checked (screenshots `research/phase0/.data/shots/p61-*.png`, git-ignored). `phase6.mjs`, `phase6_editor.mjs` and `phase6_play.mjs` test the superseded collection button, Edit panel and `hiding.js` and are replaced by `phase61*.mjs` for those parts.
+Known cosmetic: when the collection URL is replaced, Jellyfin's own details view logs one console error ("item or serverId cannot be null") because its hash changed under it. Library counts, A-Z jump and non-name sorts do not include the card (documented limits).

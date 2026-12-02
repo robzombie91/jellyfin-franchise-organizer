@@ -12,12 +12,15 @@ namespace Jellyfin.Plugin.FranchiseOrganizer.Api;
 public class WebController : ControllerBase
 {
     private readonly HiddenMembers _hidden;
+    private readonly LibraryEntries _entries;
 
     /// <summary>Initializes a new instance of the <see cref="WebController"/> class.</summary>
     /// <param name="hidden">Hidden members.</param>
-    public WebController(HiddenMembers hidden)
+    /// <param name="entries">Library entries.</param>
+    public WebController(HiddenMembers hidden, LibraryEntries entries)
     {
         _hidden = hidden;
+        _entries = entries;
     }
 
     /// <summary>
@@ -28,6 +31,14 @@ public class WebController : ControllerBase
     [HttpGet("HiddenMembers")]
     public async Task<ActionResult<HiddenMembersResult>> HiddenMembers()
         => ApiRequest.UserId(User) is not { } user ? Forbid() : await _hidden.ForUserAsync(user).ConfigureAwait(false);
+    /// <summary>
+    /// The franchise cards the calling user's library listings may show, per library, and which originals a card replaces.
+    /// Client-side presentation data only: it changes nothing on the server.
+    /// </summary>
+    /// <returns>The entries.</returns>
+    [HttpGet("LibraryEntries")]
+    public async Task<ActionResult<LibraryEntriesResult>> Entries()
+        => ApiRequest.UserId(User) is not { } user ? Forbid() : await _entries.ForUserAsync(user).ConfigureAwait(false);
 }
 
 /// <summary>
@@ -38,7 +49,7 @@ public class WebController : ControllerBase
 [Route("FranchiseOrganizer/Client")]
 public class ClientFilesController : ControllerBase
 {
-    private static readonly HashSet<string> Files = ["main.js", "browser.js", "editor.js", "hiding.js", "franchise.css"];
+    private static readonly HashSet<string> Files = ["main.js", "browser.js", "editor.js", "library.js", "dom.js", "franchise.css"];
 
     /// <summary>A script or stylesheet of the franchise browser.</summary>
     /// <param name="file">File name.</param>

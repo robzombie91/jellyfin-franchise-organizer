@@ -67,6 +67,26 @@ public class AdminController : ControllerBase
         return new HidingSetting(request.Enabled);
     }
 
+    /// <summary>How the franchise is presented in Jellyfin Web libraries.</summary>
+    /// <param name="id">Franchise.</param>
+    /// <returns>The settings.</returns>
+    [HttpGet("{id}/Presentation")]
+    public async Task<ActionResult<PresentationSetting>> Presentation(Guid id)
+        => await _store.GetAsync(id).ConfigureAwait(false) is null ? NotFound() : new PresentationSetting(_settings.ShowsInLibrary(id), _settings.HidesOriginals(id));
+
+    /// <summary>Sets both presentation switches. Stored outside the franchise document: its revision and ETag do not change.</summary>
+    /// <param name="id">Franchise.</param>
+    /// <param name="request">New state.</param>
+    /// <returns>The settings.</returns>
+    [HttpPut("{id}/Presentation")]
+    public async Task<ActionResult<PresentationSetting>> SetPresentation(Guid id, [FromBody] PresentationSetting request)
+    {
+        if (await _store.GetAsync(id).ConfigureAwait(false) is null) { return NotFound(); }
+        _settings.SetShowInLibrary(id, request.ShowInLibrary);
+        _settings.SetHideOriginals(id, request.HideOriginals);
+        return request;
+    }
+
     /// <summary>Lists all franchises, including broken ones.</summary>
     /// <param name="startIndex">Offset.</param>
     /// <param name="limit">Page size.</param>

@@ -213,6 +213,12 @@ def differences(label, old, new):
     return found
 
 
+def post_install(base, cid):
+    """True if the baseline was taken after the franchise existed (procedure step 4 re-takes it), so it already holds the
+    franchise's collection. Then the server must match it exactly; with a pre-install baseline the collection is the one addition."""
+    return cid is not None and cid in base["collections"]
+
+
 def verify(args=()):
     edited = "--edited" in args   # after franchise edits that add entries: the two series must still be there, extra members are expected
     base = load("baseline.json")
@@ -256,10 +262,12 @@ def verify(args=()):
         found = differences("library listing", seen, now["visible"].get(user, {}))
         result(f"series, movies and episode count each user finds are unchanged (user {user[:6]})", not found, found)
     others = {k: v for k, v in now["collections"].items() if k != cid}
-    found = differences("collection", base["collections"], others)
+    before = {k: v for k, v in base["collections"].items() if k != cid}
+    found = differences("collection", before, others)
     result("other collections unchanged", not found, found[:20])
-    expected = {**base["counts"], "BoxSet": base["counts"]["BoxSet"] + 1}
-    result("item counts unchanged except one collection (no duplicate playable items)", now["counts"] == expected, (base["counts"], now["counts"]))
+    after_install = post_install(base, cid)
+    expected = base["counts"] if after_install else {**base["counts"], "BoxSet": base["counts"]["BoxSet"] + 1}
+    result("item counts " + ("identical to the post-install baseline" if after_install else "unchanged except one collection") + " (no duplicate playable items)", now["counts"] == expected, (base["counts"], now["counts"]))
     after = {f["Name"]: saver_summary(f) for f in libraries()}
     result("saver settings of the existing libraries unchanged", {k: after.get(k) for k in base["libraries"]} == base["libraries"])
     print("INFO libraries added since the baseline:", sorted(set(after) - set(base["libraries"])) or "none")
@@ -287,7 +295,9 @@ def verify_upgrade(args):
     result("native collection ID unchanged", detail.get("CollectionId") == created.get("CollectionId") or created.get("CollectionId") is None,
            (detail.get("CollectionId"), created.get("CollectionId")))
     boxes = items(IncludeItemTypes="BoxSet", Recursive="true")
-    result("exactly one collection of the franchise (no duplicate)", sum(1 for b in boxes if b["Id"] == detail.get("CollectionId")) == 1 and len(boxes) == len(load("baseline.json")["collections"]) + 1, [b["Name"] for b in boxes])
+    base = load("baseline.json")
+    wanted = len(base["collections"]) + (0 if post_install(base, detail.get("CollectionId")) else 1)
+    result("exactly one collection of the franchise (no duplicate)", sum(1 for b in boxes if b["Id"] == detail.get("CollectionId")) == 1 and len(boxes) == wanted, [b["Name"] for b in boxes])
     if tuple(int(x) for x in expected.split(".")) >= (0, 3, 0, 0):
         try:
             result("original-item hiding is off by default", get(f"{ADMIN}/Franchises/{fid}/Hiding") == {"Enabled": False}, get(f"{ADMIN}/Franchises/{fid}/Hiding"))
@@ -296,7 +306,9 @@ def verify_upgrade(args):
         # The browse routes need a user session, so sections and timelines are checked in the browser (rehearsal and manual checklist).
         views = detail.get("Views") or []
         result("the franchise has a default view over both series", bool(views) and len(detail["Sources"]) >= 2 and all(x["Status"] == "Resolved" for x in detail["Sources"]), detail.get("Views"))
-        for name in ("main.js", "browser.js", "editor.js", "hiding.js", "franchise.css"):
+        client = ("main.js", "browser.js", "editor.js", "library.js", "dom.js", "franchise.css") if tuple(int(x) for x in expected.split(".")) >= (0, 4, 0, 0) \
+            else ("main.js", "browser.js", "editor.js", "hiding.js", "franchise.css")
+        for name in client:
             code = urllib.request.urlopen(f"{URL}/FranchiseOrganizer/Client/{name}", timeout=20).status
             result(f"client file {name} is served", code == 200, code)
         index = urllib.request.urlopen(f"{URL}/web/index.html", timeout=20).read().decode()

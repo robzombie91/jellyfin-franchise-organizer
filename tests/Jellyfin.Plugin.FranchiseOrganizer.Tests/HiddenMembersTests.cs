@@ -146,6 +146,10 @@ public sealed class HiddenMembersTests : IDisposable
 
         public bool CanSee(Guid userId, Guid itemId) => throw new InvalidOperationException("boom");
 
+        public IReadOnlyList<Guid> LibrariesOf(Guid userId, Guid itemId) => throw new InvalidOperationException();
+
+        public bool HasPrimaryImage(Guid itemId) => throw new InvalidOperationException();
+
         public string IndexRevision(Guid userId) => "x";
 
         public IReadOnlySet<Guid> VisibleIds(Guid userId, IEnumerable<Guid> itemIds) => throw new InvalidOperationException();

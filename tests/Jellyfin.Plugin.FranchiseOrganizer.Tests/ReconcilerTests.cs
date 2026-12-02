@@ -25,6 +25,24 @@ public sealed class ReconcilerTests : IDisposable
 
     private async Task<FranchiseState> Reconcile() => Assert.Single((await _w.Reconciler.RunAsync()).Franchises);
 
+    /// <summary>Production log: ObjectDisposedException when Jellyfin stopped during a run (PRODUCTION_UPGRADE.md).</summary>
+    [Fact]
+    public async Task DisposingDuringARunRaisesNothingAndLaterRunsAreCancelled()
+    {
+        await Franchise();
+        var release = new TaskCompletionSource();
+        _w.Collections.HoldAdd = release;
+        var run = _w.Reconciler.RunAsync();
+        await _w.Collections.AddStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        _w.Reconciler.Dispose();
+        release.SetResult();
+        // The run in flight ends by cancellation between franchises or completes; it must never throw ObjectDisposedException.
+        var outcome = await Record.ExceptionAsync(() => run);
+        Assert.True(outcome is null or OperationCanceledException, outcome?.ToString());
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => _w.Reconciler.RunAsync());
+        _w.Reconciler.Dispose(); // idempotent
+    }
+
     [Fact]
     public async Task RepeatedRunsWriteNothingAndRunNoSearches()
     {

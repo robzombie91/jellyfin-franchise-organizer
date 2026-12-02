@@ -82,3 +82,49 @@ a.foOpen { text-decoration: none; }
 .foWarn { color: #f0a63a; }
 .foShow, .foNext .emby-button:not(.raised) { color: inherit; background: transparent; }
 .foNext .foShow { color: inherit !important; background: rgba(128,128,128,.2) !important; }
+
+/* ---- Phase 6.1: native-style franchise page and library cards ---- */
+.foHero { position: relative; overflow: hidden; }
+.foBackdrop { position: absolute; inset: 0; background: center top / cover no-repeat; opacity: .35; filter: blur(2px); mask-image: linear-gradient(#000 40%, transparent); -webkit-mask-image: linear-gradient(#000 40%, transparent); }
+.foHeroInner { position: relative; display: flex; gap: 2em; padding: 2em 3% 1em; align-items: flex-start; }
+.foPoster { flex: 0 0 min(18em, 30%); aspect-ratio: 2 / 3; background: #2a2a2a center / cover no-repeat; border-radius: .4em; box-shadow: 0 .4em 1.2em rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; }
+.foHeroText { flex: 1 1 0; min-width: 0; }
+.foItemName { margin: 0 0 .3em; font-size: 2.1em; font-weight: 500; }
+.foMeta { display: flex; flex-wrap: wrap; gap: .3em 1.2em; opacity: .8; min-height: 1.4em; margin-bottom: 1em; }
+.foActions { display: flex; flex-wrap: wrap; gap: .6em 1.2em; align-items: center; margin-bottom: 1.2em; }
+.foNext { display: flex; align-items: center; gap: .8em; min-width: 0; }
+.foPlayButton { margin: 0; white-space: nowrap; }
+.foNextInfo { max-width: 22em; }
+.foSelect { display: inline-flex; align-items: center; gap: .5em; font-size: .9em; opacity: .9; }
+.foSelectBox { background: rgba(128,128,128,.18); color: inherit; border: 1px solid rgba(128,128,128,.4); border-radius: .3em; padding: .35em .6em; font: inherit; }
+.foSelectBox option { color: #000; }
+.foOverview { max-width: 60em; line-height: 1.5; margin: 0; white-space: pre-line; }
+.foSection { padding: 0 0 1em; }
+.foSectionTitle { margin: 0 0 .6em; font-size: 1.4em; font-weight: 400; }
+.foEpisodes { display: flex; flex-direction: column; }
+.foEpisode { display: grid; grid-template-columns: 11em 1fr auto; gap: 1em; align-items: center; padding: .6em 0; border-bottom: 1px solid rgba(128,128,128,.15); }
+.foEpisode .foPlay { position: static; opacity: 1; }
+.foOverviewLine { opacity: .65; font-size: .85em; margin-top: .3em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.foEpisode .foName { white-space: normal; }
+/* franchise card inserted into a library grid: one link over the whole card, nothing else clickable */
+.foCardLink { position: absolute; inset: 0; z-index: 1; }
+[data-fo-franchise] .cardScalable { position: relative; }
+@media (max-width: 640px) {
+  .foHeroInner { flex-direction: column; align-items: stretch; padding-top: 1em; gap: 1em; }
+  .foPoster { display: none; }
+  .foItemName { font-size: 1.5em; }
+  .foEpisode { grid-template-columns: 7em 1fr auto; gap: .6em; }
+}
+
+/* editor inside the dashboard page */
+.foPanel.foInline { position: static; width: auto; box-shadow: none; border: 1px solid rgba(128,128,128,.3); border-radius: .4em; margin: 1em 0; display: block; background: transparent; color: inherit; }
+.foInline .foPanelBody { overflow: visible; }
+.foDash { max-width: 70em; }
+.foFranchiseRow { border: 1px solid rgba(128,128,128,.3); border-radius: .4em; padding: .8em 1em; margin: .8em 0; }
+.foFranchiseRow h3 { margin: 0 0 .3em; }
+.foSwitches { display: flex; flex-wrap: wrap; gap: .4em 1.5em; margin: .4em 0; }
+.foRowActions { display: flex; flex-wrap: wrap; gap: .4em; margin-top: .5em; }
+
+.foCompact .foPoster, .foCompact .foOverview { display: none; }
+.foCompact .foHeroInner { padding-bottom: 0; }
+.foCompact .foMeta { margin-bottom: .5em; }

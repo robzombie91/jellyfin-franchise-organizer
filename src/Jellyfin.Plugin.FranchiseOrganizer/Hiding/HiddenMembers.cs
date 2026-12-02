@@ -82,17 +82,28 @@ public sealed class HiddenMembers
             var doc = stored.Document;
             if (!enabled.Contains(doc.Id) || doc.CollectionId is not { } collection || !_library.CanSee(user, collection)) { continue; }
 
-            // Series and movies the views list; a series used only as an anchor target is not a member (D-034).
-            var listed = doc.Views.SelectMany(v => v.All()).Select(ViewNodes.SourceOf).OfType<Guid>().ToHashSet();
-            var members = new List<Guid>();
-            foreach (var source in doc.Sources.Where(s => s.Ref.Kind != MediaKind.Episode && listed.Contains(s.Id)))
-            {
-                if (_resolver.Resolve(source.Ref).Item is { } item && _library.CanSee(user, item.Id)) { members.Add(item.Id); }
-            }
-
-            if (members.Count > 0) { found.Add(new Replacement(doc.Id, doc.Name, collection, members.Distinct().ToList())); }
+            var members = VisibleMembers(doc, _resolver, _library, user);
+            if (members.Count > 0) { found.Add(new Replacement(doc.Id, doc.Name, collection, members)); }
         }
 
         return found.OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase).ThenBy(f => f.FranchiseId).ToList();
+    }
+
+    /// <summary>The series and movies a franchise lists that the user can see. A series used only as an anchor target is not a member (D-034).</summary>
+    /// <param name="doc">Franchise.</param>
+    /// <param name="resolver">Resolver.</param>
+    /// <param name="library">User library.</param>
+    /// <param name="user">User.</param>
+    /// <returns>Item IDs, distinct, in source order.</returns>
+    internal static List<Guid> VisibleMembers(FranchiseDocument doc, ReferenceResolver resolver, IUserLibrary library, Guid user)
+    {
+        var listed = doc.Views.SelectMany(v => v.All()).Select(ViewNodes.SourceOf).OfType<Guid>().ToHashSet();
+        var members = new List<Guid>();
+        foreach (var source in doc.Sources.Where(s => s.Ref.Kind != MediaKind.Episode && listed.Contains(s.Id)))
+        {
+            if (resolver.Resolve(source.Ref).Item is { } item && library.CanSee(user, item.Id)) { members.Add(item.Id); }
+        }
+
+        return members.Distinct().ToList();
     }
 }

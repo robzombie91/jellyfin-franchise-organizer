@@ -1,3 +1,4 @@
+// SUPERSEDED in Phase 6.1 for the collection button, Edit panel and hiding.js: see phase61.mjs and phase61_dashboard.mjs.
 // Phase 6 editor acceptance (browser-driven). Usage: node phase6_editor.mjs <base> <outdir> <phase|restart-check>
 import { resolve } from 'node:path';
 import { session } from './bidi.mjs';

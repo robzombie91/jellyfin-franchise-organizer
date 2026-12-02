@@ -81,6 +81,10 @@ public sealed class Debouncer : IDisposable
 
             await _action().ConfigureAwait(false);
         }
+        catch (OperationCanceledException)
+        {
+            // Shutdown: nothing to report.
+        }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Delayed reconciliation failed");

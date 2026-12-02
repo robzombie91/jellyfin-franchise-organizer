@@ -13,6 +13,17 @@ public interface IUserLibrary
     /// <returns>True if visible. False for unknown users or items.</returns>
     bool CanSee(Guid userId, Guid itemId);
 
+    /// <summary>The libraries (top-level library folders) an item the user can see belongs to.</summary>
+    /// <param name="userId">User.</param>
+    /// <param name="itemId">Item.</param>
+    /// <returns>Library IDs; empty if the item is not visible or in no library.</returns>
+    IReadOnlyList<Guid> LibrariesOf(Guid userId, Guid itemId);
+
+    /// <summary>Whether the item has a primary image.</summary>
+    /// <param name="itemId">Item.</param>
+    /// <returns>True if it has one.</returns>
+    bool HasPrimaryImage(Guid itemId);
+
     /// <summary>The subset of items the user may see, checked live (nothing cached).</summary>
     /// <param name="userId">User.</param>
     /// <param name="itemIds">Items.</param>

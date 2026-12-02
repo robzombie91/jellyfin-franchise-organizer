@@ -8,6 +8,23 @@
       <h2>Franchise Organizer</h2>
       <p>Franchise collections are managed by the plugin. Changes made to their members by hand are not kept. A replacement candidate is not used until it is approved.</p>
       <p id="foMessage" role="status"></p>
+      <h3>Franchises</h3>
+      <p class="fieldDescription">A franchise appears as a card beside the ordinary series in each library that holds one of its series, and opens straight onto its unified seasons. Nothing is moved, renamed or copied; the cards need the File Transformation plugin, this page does not.</p>
+      <div id="foFranchises"></div>
+      <div id="foEditor"></div>
+      <details id="foNewBox" class="foFranchiseRow">
+        <summary>New franchise</summary>
+        <div class="foFormRow"><input id="foNewName" class="foInput" type="text" placeholder="Franchise name" aria-label="Franchise name" size="30" /></div>
+        <div class="foFormRow">
+          <input id="foSearch" class="foInput" type="search" placeholder="Search series to add" aria-label="Search series" size="30" />
+          <button is="emby-button" type="button" id="foSearchGo" class="raised"><span>Search</span></button>
+        </div>
+        <ul id="foResults" class="foResults"></ul>
+        <p class="foHint">Selected series (in order):</p>
+        <ul id="foPicked" class="foResults"></ul>
+        <p><button is="emby-button" type="button" id="foCreate" class="raised button-submit"><span>Create franchise</span></button></p>
+      </details>
+      <h3>Reconciliation</h3>
       <p id="foSummary"></p>
       <div id="foScanNotice" role="alert" hidden>
         <h3>Library scan required</h3>
@@ -83,7 +100,147 @@
         });
       }
 
-      page.addEventListener('pageshow', function () { run(Promise.resolve()); });
+      // ---- franchise management (administrators; needs no File Transformation)
+      var admin = 'FranchiseOrganizer/Admin/Franchises';
+      var json = function (method, url, body, etag) {
+        var request = { type: method, url: ApiClient.getUrl(url), dataType: 'json' };
+        if (body !== undefined) { request.data = JSON.stringify(body); request.contentType = 'application/json'; }
+        if (etag) { request.headers = { 'If-Match': etag }; }
+        return ApiClient.ajax(request);
+      };
+      var text = function (method, url, etag) {
+        return ApiClient.ajax({ type: method, url: ApiClient.getUrl(url), dataType: 'text', headers: etag ? { 'If-Match': etag } : undefined });
+      };
+      function ensureStyle() {
+        if (document.getElementById('foStyle')) { return; }
+        var link = document.createElement('link');
+        link.id = 'foStyle'; link.rel = 'stylesheet'; link.href = ApiClient.getUrl('FranchiseOrganizer/Client/franchise.css');
+        document.head.appendChild(link);
+      }
+      function failure(response) {
+        el('foMessage').textContent = 'Request failed' + (response && response.status ? ' (' + response.status + ')' : '') + '.';
+      }
+      function button(parent, label, onclick, cls) {
+        var b = document.createElement('button');
+        b.type = 'button'; b.className = 'emby-button raised ' + (cls || ''); b.setAttribute('is', 'emby-button');
+        b.textContent = label; b.addEventListener('click', onclick);
+        parent.appendChild(b);
+        return b;
+      }
+      function link(parent, label, href) {
+        var a = document.createElement('a');
+        a.className = 'emby-button raised'; a.setAttribute('is', 'emby-linkbutton'); a.href = href; a.textContent = label;
+        parent.appendChild(a);
+      }
+      function toggle(parent, label, checked, onchange) {
+        var wrap = document.createElement('label');
+        var box = document.createElement('input');
+        box.type = 'checkbox'; box.checked = checked;
+        box.addEventListener('change', function () { onchange(box); });
+        wrap.appendChild(box);
+        wrap.appendChild(document.createTextNode(' ' + label));
+        parent.appendChild(wrap);
+        return box;
+      }
+
+      function franchiseRow(summary) {
+        return Promise.all([json('GET', admin + '/' + summary.Id), json('GET', admin + '/' + summary.Id + '/Presentation')]).then(function (both) {
+          var detail = both[0], presentation = both[1];
+          var row = document.createElement('div');
+          row.className = 'foFranchiseRow';
+          line(row, 'h3', detail.Name);
+          var series = detail.Sources.length + ' source' + (detail.Sources.length === 1 ? '' : 's');
+          var missing = detail.Sources.filter(function (x) { return x.Status !== 'Resolved'; }).length;
+          line(row, 'p', series + (missing ? ', ' + missing + ' missing or awaiting approval' : '') + '.');
+          var switches = line(row, 'div', '');
+          switches.className = 'foSwitches';
+          var save = function () {
+            return json('PUT', admin + '/' + detail.Id + '/Presentation', { ShowInLibrary: show.checked, HideOriginals: hide.checked && show.checked })
+              .then(function () { hide.disabled = !show.checked; el('foMessage').textContent = 'Saved.'; }, failure);
+          };
+          var show = toggle(switches, 'Show in library', presentation.ShowInLibrary, save);
+          var hide = toggle(switches, 'Hide original series and movies in library lists', presentation.HideOriginals, save);
+          hide.disabled = !show.checked;
+          var actions = line(row, 'div', '');
+          actions.className = 'foRowActions';
+          button(actions, 'Edit', function () { openEditor(detail); });
+          button(actions, 'Rename', function () {
+            var name = window.prompt('Franchise name', detail.Name);
+            if (name && name.trim() && name !== detail.Name) {
+              json('PUT', admin + '/' + detail.Id, { Name: name.trim(), Sources: detail.Sources.map(function (x) { return { SourceId: x.SourceId }; }) }, detail.ETag).then(function () { renderFranchises(); }, failure);
+            }
+          });
+          link(actions, 'Open', '#/franchise?id=' + detail.Id);
+          if (detail.CollectionId) { link(actions, 'Native collection', '#/details?id=' + detail.CollectionId + '&fo=native'); }
+          button(actions, 'Delete', function () {
+            if (window.confirm('Delete the franchise “' + detail.Name + '” and its collection? Your series, movies and watch history are not touched.')) {
+              text('DELETE', admin + '/' + detail.Id + '?deleteCollection=true', detail.ETag).then(function () { el('foMessage').textContent = 'Deleted.'; renderFranchises(); }, failure);
+            }
+          }, 'button-delete');
+          return row;
+        });
+      }
+
+      function renderFranchises() {
+        return json('GET', admin + '?limit=200').then(function (pageOfFranchises) {
+          return Promise.all(pageOfFranchises.Items.map(franchiseRow)).then(function (rows) {
+            var list = el('foFranchises');
+            list.textContent = '';
+            if (!rows.length) { line(list, 'p', 'No franchises yet. Create one below.'); }
+            rows.forEach(function (r) { list.appendChild(r); });
+          });
+        }).catch(failure);
+      }
+
+      function openEditor(detail) {
+        ensureStyle();
+        var box = el('foEditor');
+        box.textContent = 'Loading…';
+        import(ApiClient.getUrl('FranchiseOrganizer/Client/editor.js')).then(function (editor) {
+          box.textContent = '';
+          return editor.open({ franchise: { Id: detail.Id }, container: box, onClose: function () { box.textContent = ''; renderFranchises(); } });
+        }).catch(function () { box.textContent = 'The editor could not be loaded.'; });
+        box.scrollIntoView();
+      }
+
+      var picked = [];
+      function renderPicked() {
+        var list = el('foPicked');
+        list.textContent = '';
+        picked.forEach(function (item, index) {
+          var li = line(list, 'li', '');
+          line(li, 'span', item.Name + (item.ProductionYear ? ' (' + item.ProductionYear + ')' : ''));
+          button(li, 'Remove', function () { picked.splice(index, 1); renderPicked(); });
+        });
+      }
+      el('foSearchGo').addEventListener('click', function () {
+        var term = el('foSearch').value.trim();
+        if (!term) { return; }
+        ApiClient.getItems(ApiClient.getCurrentUserId(), { IncludeItemTypes: 'Series', Recursive: true, SearchTerm: term, Limit: 20, SortBy: 'SortName' }).then(function (result) {
+          var list = el('foResults');
+          list.textContent = '';
+          if (!result.Items.length) { line(list, 'li', 'No series found.'); }
+          result.Items.forEach(function (item) {
+            var li = line(list, 'li', '');
+            line(li, 'span', item.Name + (item.ProductionYear ? ' (' + item.ProductionYear + ')' : ''));
+            button(li, 'Add', function () {
+              if (!picked.some(function (p) { return p.Id === item.Id; })) { picked.push(item); renderPicked(); }
+            });
+          });
+        }, failure);
+      });
+      el('foSearch').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); el('foSearchGo').click(); } });
+      el('foCreate').addEventListener('click', function () {
+        var name = el('foNewName').value.trim();
+        if (!name || !picked.length) { el('foMessage').textContent = 'Give the franchise a name and add at least one series.'; return; }
+        json('POST', admin, { Name: name, SeriesIds: picked.map(function (p) { return p.Id; }) }).then(function () {
+          picked = []; renderPicked(); el('foNewName').value = ''; el('foResults').textContent = '';
+          el('foNewBox').open = false; el('foMessage').textContent = 'Created.';
+          return renderFranchises();
+        }, failure);
+      });
+
+      page.addEventListener('pageshow', function () { ensureStyle(); renderFranchises(); run(Promise.resolve()); });
       el('foReconcile').addEventListener('click', function () { run(call('POST', 'Reconciliation'), function () { return 'Reconciled.'; }); });
       el('foResume').addEventListener('click', function () { run(call('POST', 'Resume'), function () { return 'Resumed.'; }); });
 

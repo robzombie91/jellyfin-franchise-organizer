@@ -1,5 +1,7 @@
+// Franchise editor (administrators), drawn into a container of the plugin's dashboard page: open({ franchise: { Id }, container, onClose }).
 // Franchise management panel (administrators). Every change is one call to the plugin's existing Admin API with the
 // franchise's ETag; the server validates, orders and stores. Nothing about ordering is decided here.
+import { h, toast } from './dom.js';
 let panel;
 const ADMIN = 'FranchiseOrganizer/Admin/Franchises/';
 
@@ -10,12 +12,12 @@ function raw(method, path, body, etag) {
 }
 
 export async function open(ctx) {
-  const { h, toast } = ctx;
   panel?.remove();
-  let detail, names = {}, viewId = ctx.view.Id, busy = false, changed = false;
+  let detail, names = {}, viewId = ctx.view?.Id, busy = false, changed = false;
 
   const load = async () => {
     detail = await ApiClient.ajax({ type: 'GET', url: ApiClient.getUrl(ADMIN + ctx.franchise.Id), dataType: 'json' });
+    if (!detail.Views.some((v) => v.Id === viewId)) { viewId = detail.Views[0]?.Id; }
     const ids = [...new Set(detail.Sources.map((s) => s.ItemId).filter(Boolean))];
     if (ids.length) {
       const r = await ApiClient.getItems(ApiClient.getCurrentUserId(), { Ids: ids.join(',') });
@@ -191,28 +193,12 @@ export async function open(ctx) {
         detail.Views.length > 1 ? btn('Delete this view', () => confirm('Delete this view? The franchise and its other views stay.') && act('DELETE', `${ctx.franchise.Id}/Views/${view.Id}`).then(() => { viewId = detail.Views[0].Id; draw(); })) : null));
   };
 
-  let hiding = false;
-  const settingsForm = () => {
-    const box = h('input', { type: 'checkbox', checked: hiding ? true : null, id: 'foHide' });
-    box.addEventListener('change', async () => {
-      try {
-        await raw('PUT', ctx.franchise.Id + '/Hiding', { Enabled: box.checked });
-        const hide = await import(new URL('hiding.js', import.meta.url).href);
-        hide.refresh();
-        toast(box.checked ? 'Library listings now show this franchise instead of its series and movies.' : 'Library listings show the original series and movies again.');
-      } catch (e) { box.checked = !box.checked; toast('The setting could not be saved.'); }
-    });
-    return h('div', {}, h('h3', {}, 'Library listings'),
-      h('label', {}, box, ' Show this franchise instead of its original series and movies in the Movies and Shows lists'),
-      h('p', { class: 'foHint' }, 'Off by default. Only changes what those lists display in this web client: the items stay in your library, play from anywhere else, and are still listed inside the franchise. Turn it off to see them again immediately.'));
-  };
-
   const warnings = () => {
     const unstable = detail.Views.flatMap((v) => [...v.SectionOverrides.filter((o) => o.Key.SeasonNumber < 0).map((o) => 'a season setting'), ...v.EntryOverrides.filter((o) => o.Key.Season < 0).map(() => 'an episode setting'),
       ...v.Nodes.filter((n) => n.type === 'season' && n.SeasonNumber < 0).map(() => 'a season entry'), ...v.Nodes.filter((n) => n.Anchor && n.Anchor.Season < 0).map(() => 'an anchor')]);
     const missing = detail.Sources.filter((s) => s.Status !== 'Resolved').length;
     return [unstable.length ? h('p', { class: 'foWarn' }, `This franchise has ${unstable.length} reference(s) to unnumbered seasons (${[...new Set(unstable)].join(', ')}). Their position in Jellyfin's season order can change, so they may point at a different season later. They can be cleared or removed here but not created.`) : null,
-      missing ? h('p', { class: 'foWarn' }, `${missing} source(s) are missing or need approval; see the Franchise Organizer dashboard page.`) : null];
+      missing ? h('p', { class: 'foWarn' }, `${missing} source(s) are missing or need approval; see the Reconciliation list on this page.`) : null];
   };
 
   function draw() {
@@ -220,22 +206,21 @@ export async function open(ctx) {
     const view = currentView();
     const scroll = panel.querySelector('.foPanelBody')?.scrollTop || 0;
     const body = h('div', { class: 'foPanelBody' },
-      ...warnings(), viewForm(), settingsForm(),
+      ...warnings(), viewForm(),
       h('h3', {}, `Entries in “${view.Name}”`),
       view.Nodes.length ? h('ul', { class: 'foNodes' }, view.Nodes.map((n, i) => nodeRow(n, i, null))) : h('p', {}, 'No entries.'),
       editing && flat(view).find((n) => n.Id === editing.Id) ? detailForm(flat(view).find((n) => n.Id === editing.Id)) : null,
       addForm());
-    panel.replaceChildren(h('div', { class: 'foPanelHead' }, h('h2', {}, 'Edit franchise'), h('button', { class: 'emby-button foBtn', 'aria-label': 'Close', onclick: close }, '✕')), body);
+    panel.replaceChildren(h('div', { class: 'foPanelHead' }, h('h2', {}, 'Edit “' + (detail?.Name || 'franchise') + '”'), h('button', { class: 'emby-button raised foBtn', onclick: close }, 'Done')), body);
     body.scrollTop = scroll;
   }
   const flat = (view) => view.Nodes.flatMap((n) => (n.type === 'group' ? [n, ...n.Children] : [n]));
-  function close() { panel?.remove(); panel = null; if (changed) { ctx.reload(); } }
+  function close() { panel?.remove(); panel = null; ctx.onClose?.(changed); }
 
-  panel = h('aside', { class: 'foPanel', role: 'dialog', 'aria-label': 'Edit franchise' }, h('div', { class: 'foStatus' }, h('div', { class: 'foSpinner' }), h('p', {}, 'Loading…')));
-  document.getElementById('foApp')?.append(panel);
+  panel = h('section', { class: 'foPanel foInline', 'aria-label': 'Edit franchise' }, h('div', { class: 'foStatus' }, h('div', { class: 'foSpinner' }), h('p', {}, 'Loading…')));
+  ctx.container.replaceChildren(panel);
   try {
     await load();
-    hiding = !!(await ApiClient.ajax({ type: 'GET', url: ApiClient.getUrl(ADMIN + ctx.franchise.Id + '/Hiding'), dataType: 'json' }).catch(() => ({}))).Enabled;
     draw();
   } catch (e) { panel.replaceChildren(h('div', { class: 'foStatus' }, h('p', {}, 'The franchise could not be loaded for editing.'), btn('Close', close))); }
 }

@@ -1,0 +1,145 @@
+// Franchise cards in Jellyfin Web's library listings, and optional hiding of the originals (presentation only).
+//
+// The server never filters anything: it tells this script, per user, which franchises have a member in which library
+// (GET FranchiseOrganizer/LibraryEntries). On a library's listing page (#/tv, #/movies, #/list with a library id) a card
+// built from a native card is inserted into the grid and links straight to #/franchise?id=. If a franchise hides its
+// originals, their cards are hidden in the same listing. Nothing else is touched: not item pages, search, home rows,
+// playback, nor any request. Anything that goes wrong leaves the stock listing as Jellyfin drew it.
+const LISTING = /^#\/(movies|tv|list)(\?|$|\/)/;
+const dash = (id) => (id || '').replace(/-/g, '').toLowerCase();
+let observer = null;
+let data = null;
+let busy = false;
+
+const api = (path) => ApiClient.ajax({ type: 'GET', url: ApiClient.getUrl('FranchiseOrganizer/' + path), dataType: 'json' });
+const libraryId = () => dash(new URLSearchParams(location.hash.split('?')[1] || '').get('topParentId') || new URLSearchParams(location.hash.split('?')[1] || '').get('parentId'));
+const nameOf = (card) => (card.querySelector('.cardText bdi, .cardText')?.textContent || '').trim();
+const natives = (container) => [...container.querySelectorAll('.card[data-id]')].filter((c) => !c.dataset.foFranchise);
+
+// The paged, vertically wrapping grid of the active library page, not the horizontal rows of other tabs.
+function grids() {
+  return [...document.querySelectorAll('.page:not(.hide) .itemsContainer.vertical-wrap')].filter((c) => c.offsetParent !== null && natives(c).length > 0);
+}
+
+function build(template, entry) {
+  const c = template.cloneNode(true);
+  for (const a of [...c.attributes]) { if (/^data-(?!fo-)/.test(a.name)) { c.removeAttribute(a.name); } }
+  c.dataset.foFranchise = entry.FranchiseId;
+  c.removeAttribute('data-fo-hidden');
+  c.style.display = '';
+  c.classList.remove('card-hoverable');
+  // Jellyfin's delegated handlers act on .itemAction / data-id: none of them may see this card. A plain link does the work.
+  c.querySelectorAll('.cardOverlayContainer, .indicators, .cardIndicators, .innerCardFooter, .cardOverlayButton, .cardProgressBar, .playedIndicator').forEach((e) => e.remove());
+  c.querySelectorAll('[data-id], [data-action]').forEach((e) => { e.removeAttribute('data-id'); e.removeAttribute('data-action'); e.classList.remove('itemAction'); });
+  const href = '#/franchise?id=' + entry.FranchiseId;
+  const scalable = c.querySelector('.cardScalable') || c;
+  const link = Object.assign(document.createElement('a'), { className: 'foCardLink', href });
+  link.setAttribute('aria-label', entry.Name);
+  scalable.append(link);
+  const texts = c.querySelectorAll('.cardText');
+  texts.forEach((t, i) => {
+    t.querySelectorAll('a').forEach((a) => { a.setAttribute('href', href); });
+    const target = t.querySelector('bdi') || t.querySelector('a') || t;
+    target.textContent = i === 0 ? entry.Name : 'Franchise';
+  });
+  const image = c.querySelector('.cardImageContainer');
+  if (image) {
+    image.style.backgroundImage = '';
+    const url = ApiClient.getImageUrl(entry.ImageItemId, { type: 'Primary', maxHeight: 500, quality: 90 });
+    const probe = new Image();
+    probe.onload = () => { image.style.backgroundImage = `url("${url}")`; image.classList.add('coveredImage'); image.querySelector('.cardImageIcon')?.remove(); };
+    probe.src = url;
+  }
+  return c;
+}
+
+function sortedByName(cards) {
+  const names = cards.map(nameOf).map((n) => n.toLowerCase());
+  return names.length > 1 && names.every((n, i) => i === 0 || names[i - 1].localeCompare(n, undefined, { sensitivity: 'base', numeric: true }) <= 0);
+}
+
+function nextPageAvailable() {
+  const next = document.querySelector('.page:not(.hide) .btnNextPage');
+  return !!next && !next.disabled;
+}
+
+function place(container, made, entry) {
+  const cards = natives(container);
+  if (!sortedByName(cards)) { cards[0].before(made); return true; } // another sort order: first, where it is easy to find
+  const after = cards.find((c) => nameOf(c).localeCompare(entry.Name, undefined, { sensitivity: 'base', numeric: true }) > 0);
+  if (after) { after.before(made); return true; }
+  if (nextPageAvailable()) { return false; } // belongs on a later page
+  cards[cards.length - 1].after(made);
+  return true;
+}
+
+function apply() {
+  if (busy || !data || !LISTING.test(location.hash)) { return; }
+  busy = true;
+  try {
+    const library = libraryId();
+    const entries = library ? (data.Franchises || []).filter((f) => f.LibraryIds.some((l) => dash(l) === library)) : [];
+    const wanted = new Map(entries.map((f) => [f.FranchiseId, f]));
+    const owner = new Map();
+    for (const f of entries) { if (f.HideOriginals) { for (const m of f.MemberIds) { if (!owner.has(dash(m))) { owner.set(dash(m), f); } } } }
+    for (const container of grids()) {
+      // Reconcile: drop cards of franchises that no longer apply, never double up.
+      const seen = new Set();
+      for (const c of container.querySelectorAll('[data-fo-franchise]')) {
+        const id = c.dataset.foFranchise;
+        if (!wanted.has(id) || seen.has(id)) { c.remove(); } else { seen.add(id); }
+      }
+      const cards = natives(container);
+      for (const f of entries) {
+        if (seen.has(f.FranchiseId)) { continue; }
+        if (place(container, build(cards[0], f), f)) { seen.add(f.FranchiseId); }
+      }
+      for (const card of cards) {
+        const f = owner.get(dash(card.dataset.id));
+        if (f && seen.has(f.FranchiseId) && !card.dataset.foHidden) { card.dataset.foHidden = '1'; card.style.display = 'none'; }
+      }
+    }
+  } catch (e) {
+    console.warn('[FranchiseOrganizer] library cards failed; showing the stock listing', e);
+    restore();
+  } finally { busy = false; }
+}
+
+/** Puts every card back as Jellyfin drew it. */
+export function restore() {
+  for (const c of document.querySelectorAll('[data-fo-franchise]')) { c.remove(); }
+  for (const c of document.querySelectorAll('[data-fo-hidden]')) { c.style.display = ''; c.removeAttribute('data-fo-hidden'); }
+}
+
+function stop() {
+  observer?.disconnect();
+  observer = null;
+}
+
+/** Called on every navigation. Does nothing off the library listing pages. */
+export async function listings() {
+  if (!LISTING.test(location.hash)) { stop(); return; }
+  try {
+    data = await api('LibraryEntries').catch(() => ({ Franchises: [] }));
+    if (!LISTING.test(location.hash)) { return; }
+    if (!(data.Franchises || []).length) { stop(); restore(); return; }
+    apply();
+    if (!observer) {
+      let timer = 0;
+      observer = new MutationObserver(() => { clearTimeout(timer); timer = setTimeout(apply, 150); });
+      observer.observe(document.body, { childList: true, subtree: true });
+    }
+  } catch (e) {
+    console.warn('[FranchiseOrganizer] library cards unavailable; showing the stock listing', e);
+    stop();
+    restore();
+  }
+}
+
+/** After a setting changed: forget the answer and start again. */
+export async function refresh() {
+  stop();
+  restore();
+  data = null;
+  await listings();
+}

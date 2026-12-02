@@ -179,6 +179,17 @@ internal sealed class FakeUserLibrary : IUserLibrary
 
     public IReadOnlySet<Guid> VisibleIds(Guid userId, IEnumerable<Guid> itemIds) => itemIds.Where(Visible.Contains).ToHashSet();
 
+    /// <summary>Libraries of items; items not listed are in <see cref="DefaultLibrary"/>.</summary>
+    public Dictionary<Guid, Guid[]> Libraries { get; } = [];
+
+    public static Guid DefaultLibrary { get; } = Guid.Parse("11111111-1111-1111-1111-111111111111");
+
+    public HashSet<Guid> WithImage { get; } = [];
+
+    public IReadOnlyList<Guid> LibrariesOf(Guid userId, Guid itemId) => Visible.Contains(itemId) ? Libraries.GetValueOrDefault(itemId) ?? [DefaultLibrary] : [];
+
+    public bool HasPrimaryImage(Guid itemId) => WithImage.Contains(itemId);
+
     public IReadOnlyList<BaseItemDto> Describe(Guid userId, IReadOnlyList<Guid> itemIds)
         => itemIds.Where(Visible.Contains).Select(i => new BaseItemDto
         {

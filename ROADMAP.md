@@ -34,7 +34,7 @@ This roadmap was revised from the brief using the Phase 0 findings. Each **gate*
 - **Fail open.** If the unified replacement cannot be shown (unreadable or newer-schema franchise, unresolved sources, switch off, error), the originals stay visible.
 - **Unsupported schema for non-admins.** A newer-schema franchise answers a non-admin as if it did not exist (404) and exposes no internal configuration detail; administrators get the explanation (earlier L-2).
 
-## Phase 6.1 plan (proposed 2026-12-01, not started; design D-036, evidence W10–W13)
+## Phase 6.1 plan (implemented 2026-12-01 in the isolated instance, gate P61-G pending; design D-036, evidence W10–W13)
 Smallest changes that reach the wanted experience. No schema, API-contract or reconciler-semantics change; the server gains one read-only route and one settings property.
 
 **Server**

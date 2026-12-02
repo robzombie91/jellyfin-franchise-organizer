@@ -34,4 +34,29 @@ public sealed class FranchiseSettingsTests : IDisposable
         var s = new FranchiseSettings(_root, NullLogger<FranchiseSettings>.Instance);
         Assert.Empty(s.HiddenOriginals());
     }
+
+    [Fact]
+    public void LibraryCardIsOnByDefaultAndTheTwoSettingsDoNotDisturbEachOther()
+    {
+        var id = Guid.NewGuid();
+        var s = new FranchiseSettings(_root, NullLogger<FranchiseSettings>.Instance);
+        Assert.True(s.ShowsInLibrary(id));
+        s.SetShowInLibrary(id, false);
+        s.SetHideOriginals(id, true);
+        var again = new FranchiseSettings(_root, NullLogger<FranchiseSettings>.Instance);
+        Assert.False(again.ShowsInLibrary(id));
+        Assert.True(again.HidesOriginals(id));
+        again.SetShowInLibrary(id, true);
+        Assert.True(new FranchiseSettings(_root, NullLogger<FranchiseSettings>.Instance).HidesOriginals(id));
+    }
+
+    [Fact]
+    public void AFileFromTheOlderVersionWithoutTheNewPropertyMeansShown()
+    {
+        var id = Guid.NewGuid();
+        File.WriteAllText(Path.Combine(_root, "settings.json"), $"{{\"hideOriginals\":[\"{id}\"]}}");
+        var s = new FranchiseSettings(_root, NullLogger<FranchiseSettings>.Instance);
+        Assert.True(s.ShowsInLibrary(id));
+        Assert.True(s.HidesOriginals(id));
+    }
 }
