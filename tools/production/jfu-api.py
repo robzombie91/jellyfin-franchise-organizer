@@ -309,7 +309,8 @@ def verify_upgrade(args):
         # The browse routes need a user session, so sections and timelines are checked in the browser (rehearsal and manual checklist).
         views = detail.get("Views") or []
         result("the franchise has a default view over both series", bool(views) and len(detail["Sources"]) >= 2 and all(x["Status"] == "Resolved" for x in detail["Sources"]), detail.get("Views"))
-        client = ("main.js", "browser.js", "editor.js", "library.js", "dom.js", "franchise.css") if tuple(int(x) for x in expected.split(".")) >= (0, 3, 1, 0) \
+        client = ("main.js", "browser.js", "editor.js", "library.js", "dom.js", "order.js", "routes.js", "franchise.css") if tuple(int(x) for x in expected.split(".")) >= (0, 3, 1, 1) \
+            else ("main.js", "browser.js", "editor.js", "library.js", "dom.js", "franchise.css") if tuple(int(x) for x in expected.split(".")) >= (0, 3, 1, 0) \
             else ("main.js", "browser.js", "editor.js", "hiding.js", "franchise.css")
         for name in client:
             code = urllib.request.urlopen(f"{URL}/FranchiseOrganizer/Client/{name}", timeout=20).status

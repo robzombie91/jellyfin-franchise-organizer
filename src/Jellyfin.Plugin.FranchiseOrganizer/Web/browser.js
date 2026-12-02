@@ -3,6 +3,8 @@
 const PAGE = 50;
 const state = { params: null, franchise: null, views: null, source: null, next: null, token: 0 };
 let root;
+let onResize = null;
+let placeTimer = 0;
 
 const api = (path, params) => ApiClient.ajax({ type: 'GET', url: ApiClient.getUrl('FranchiseOrganizer/' + path, params), dataType: 'json' });
 const TICKS = 10000000;
@@ -15,13 +17,21 @@ function go(changes, replace) {
   const p = new URLSearchParams(state.params);
   for (const [k, v] of Object.entries(changes)) { v === null || v === undefined ? p.delete(k) : p.set(k, v); }
   const hash = '#/franchise?' + p.toString();
-  if (replace) { history.replaceState(null, '', hash); show(new URLSearchParams(p)); } else { location.hash = hash; }
+  if (replace) { history.replaceState(null, '', hash); } else { location.hash = hash; } // either way the route watcher shows it
 }
 
+// Everything the franchise page started is stopped here: in-flight loads (their token is stale, so their results are dropped),
+// the lazy-loading observer, the resize listener and the layout timer. Safe to call at any time, also twice.
 export function hide() {
   state.token++;
   state.franchise = null; // data is fetched again on the next visit: views may have changed meanwhile
+  state.sentinel?.disconnect();
+  state.sentinel = null;
+  state.timeline = null;
+  if (onResize) { window.removeEventListener('resize', onResize); onResize = null; }
+  clearTimeout(placeTimer);
   if (root) { root.remove(); root = null; }
+  document.getElementById('foApp')?.remove();
   document.body.classList.remove('foShown');
 }
 
@@ -36,8 +46,9 @@ function mount() {
   // Below Jellyfin's header. It may not be laid out yet on a first load, so measure again shortly after.
   const place = () => { const header = document.querySelector('.skinHeader'); const bottom = header ? header.getBoundingClientRect().bottom : 0; if (root) { root.style.top = (bottom > 20 ? bottom : 64) + 'px'; } };
   place();
-  setTimeout(place, 800);
-  window.addEventListener('resize', place);
+  placeTimer = setTimeout(place, 800);
+  onResize = place;
+  window.addEventListener('resize', onResize);
   document.body.append(root);
   document.body.classList.add('foShown');
   return root;

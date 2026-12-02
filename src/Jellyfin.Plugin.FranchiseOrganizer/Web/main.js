@@ -2,6 +2,7 @@
 // It must never break Jellyfin Web: every entry point is guarded. It reacts to its own route (#/franchise), shows it over the
 // native collection page of a franchise, and adds franchise cards to library
 // listing pages (library.js). Management lives in the plugin's dashboard page, not here.
+import { watchRoutes } from './routes.js';
 const BASE = new URL('.', import.meta.url).href;
 const warn = (e) => console.warn('[FranchiseOrganizer]', e);
 const guarded = (fn) => (...args) => { try { const r = fn(...args); if (r && r.catch) { r.catch(warn); } } catch (e) { warn(e); } };
@@ -47,7 +48,9 @@ const route = guarded(async () => {
   if (hash !== location.hash) { return; } // navigated meanwhile
   if (match || viaCollection) {
     style();
-    (await load('browser.js')).show(match ? new URLSearchParams(match[1]) : new URLSearchParams({ id: viaCollection.Id }));
+    const browser = await load('browser.js');
+    if (hash !== location.hash) { return; } // left again while the module loaded
+    browser.show(match ? new URLSearchParams(match[1]) : new URLSearchParams({ id: viaCollection.Id }));
   } else if (modules['browser.js']) {
     (await modules['browser.js']).hide();
   }
@@ -57,8 +60,8 @@ const route = guarded(async () => {
 
 if (!window.__franchiseOrganizer) {
   window.__franchiseOrganizer = { base: BASE };
-  window.addEventListener('hashchange', route);
-  window.addEventListener('popstate', route);
+  // Jellyfin's router navigates with pushState, which fires neither event: routes.js observes the history calls as well.
+  watchRoutes(window, route);
   document.addEventListener('visibilitychange', guarded(() => document.visibilityState === 'visible' && modules['browser.js']?.then((m) => m.refreshNext())));
   const wait = setInterval(() => { if (ready()) { clearInterval(wait); refreshFranchises(); route(); } }, 300);
   setTimeout(() => clearInterval(wait), 120000);

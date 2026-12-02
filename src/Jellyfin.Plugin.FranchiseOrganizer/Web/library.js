@@ -5,6 +5,7 @@
 // built from a native card is inserted into the grid and links straight to #/franchise?id=. If a franchise hides its
 // originals, their cards are hidden in the same listing. Nothing else is touched: not item pages, search, home rows,
 // playback, nor any request. Anything that goes wrong leaves the stock listing as Jellyfin drew it.
+import { keyOf, insertionIndex } from './order.js';
 const LISTING = /^#\/(movies|tv|list)(\?|$|\/)/;
 const dash = (id) => (id || '').replace(/-/g, '').toLowerCase();
 let observer = null;
@@ -64,25 +65,20 @@ function build(template, entry) {
   return c;
 }
 
-function sortedByName(cards) {
-  const names = cards.map(nameOf).map((n) => n.toLowerCase());
-  return names.length > 1 && names.every((n, i) => i === 0 || names[i - 1].localeCompare(n, undefined, { sensitivity: 'base', numeric: true }) <= 0);
+function pagesAround() {
+  const enabled = (selector) => { const b = document.querySelector('.page:not(.hide) ' + selector); return !!b && !b.disabled; };
+  return { previous: enabled('.btnPreviousPage'), next: enabled('.btnNextPage') };
 }
 
-function nextPageAvailable() {
-  const next = document.querySelector('.page:not(.hide) .btnNextPage');
-  return !!next && !next.disabled;
+/** Index among the native cards before which the franchise card goes, or null when it belongs on another page. */
+const targetIndex = (cards, entry) => insertionIndex(cards.map((c) => keyOf(nameOf(c))), entry.Name, pagesAround());
+
+function insertAt(card, cards, index) {
+  if (index < cards.length) { cards[index].before(card); } else { cards[cards.length - 1].after(card); }
 }
 
-function place(container, made, entry) {
-  const cards = natives(container);
-  if (!sortedByName(cards)) { cards[0].before(made); return true; } // another sort order: first, where it is easy to find
-  const after = cards.find((c) => nameOf(c).localeCompare(entry.Name, undefined, { sensitivity: 'base', numeric: true }) > 0);
-  if (after) { after.before(made); return true; }
-  if (nextPageAvailable()) { return false; } // belongs on a later page
-  cards[cards.length - 1].after(made);
-  return true;
-}
+// Number of native cards in front of a card, in document order.
+const nativesBefore = (card, cards) => cards.filter((c) => c.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).length;
 
 function apply() {
   if (busy || !data || !LISTING.test(location.hash)) { return; }
@@ -102,8 +98,14 @@ function apply() {
       }
       const cards = natives(container);
       for (const f of entries) {
-        if (seen.has(f.FranchiseId)) { continue; }
-        if (place(container, build(cards[0], f), f)) { seen.add(f.FranchiseId); }
+        const index = targetIndex(cards, f);
+        const existing = [...container.querySelectorAll('[data-fo-franchise]')].find((c) => c.dataset.foFranchise === f.FranchiseId);
+        if (index === null) { existing?.remove(); seen.delete(f.FranchiseId); continue; } // belongs on another page
+        if (existing) {
+          // Rendering is asynchronous (cards arrive, the sort or the page changes): put an already placed card right if it is not.
+          if (nativesBefore(existing, cards) !== index) { insertAt(existing, cards, index); }
+        } else { insertAt(build(cards[0], f), cards, index); }
+        seen.add(f.FranchiseId);
       }
       for (const card of cards) {
         const f = owner.get(dash(card.dataset.id));
