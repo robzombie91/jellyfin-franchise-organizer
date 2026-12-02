@@ -11,6 +11,7 @@ and only after the copy at the destination re-hashes to the manifest hash.
   execute   --execute --confirm <plan sha256>: archives the sidecars (NFO, thumbs, subtitles) into the plan directory, then per file:
             same filesystem -> atomic rename; other filesystem -> copy to <name>.part, fsync, re-read, compare sha256, then link into place.
             Sources of copies stay where they are. Every step is appended to journal.jsonl.
+  preflight run right before execute: re-hashes every source and sidecar against the manifest and checks mapping.csv, the plan and the source tree agree (read-only).
   verify    re-hashes every destination against the manifest (read-only).
   finalize  --execute --confirm <sha>: removes the SOURCE of each verified copy (re-checks both hashes first). Do this only after Jellyfin
             shows the new items correctly and the playback state was restored.
@@ -246,6 +247,34 @@ def cmd_execute(a):
     print("executed. Sources of copies are still in place; run verify, check Jellyfin, then finalize.")
 
 
+def cmd_preflight(a):
+    """Run immediately before execute: does the reviewed manifest still describe the filesystem exactly? Read-only, re-reads every source byte."""
+    plan = load_plan(a.plan); bad = 0
+    errors, _ = check(plan)
+    for e in errors: print("ERROR", e); bad += 1
+    if not (plan["hashed"] and all(r["sha256"] for r in plan["rows"])): print("ERROR plan has no sha256 values"); bad += 1
+    # 1. mapping.csv still equals the plan, and no video appeared or vanished under the source tree
+    want = {(os.path.join(plan["source_root"], r["source"]), r["dest"]) for r in csv.DictReader(open(a.mapping, encoding="utf-8")) if r["action"] != "hold" and r["dest"]}
+    have = {(r["source"], r["dest"]) for r in plan["rows"]}
+    for x in sorted(want ^ have): print("ERROR mapping.csv and plan differ:", x); bad += 1
+    held = {os.path.join(plan["source_root"], r["source"]) for r in csv.DictReader(open(a.mapping, encoding="utf-8")) if r["action"] == "hold"}
+    known = {r["source"] for r in plan["rows"]} | held
+    for d, _, fs in os.walk(os.path.join(plan["source_root"], "Season 0")):
+        for f in fs:
+            p = os.path.join(d, f)
+            if os.path.splitext(f)[1].lower() in VIDEO_EXT and p not in known: print("ERROR video file not in the plan or the hold list:", p); bad += 1
+    for p in sorted(known - {os.path.join(d, f) for d, _, fs in os.walk(os.path.join(plan["source_root"], "Season 0")) for f in fs}): print("ERROR planned/held file is gone:", p); bad += 1
+    # 2. every source and sidecar re-read and compared to the manifest hash
+    for i, r in enumerate(plan["rows"], 1):
+        if not a.skip_hash:
+            print(f"[{i}/{len(plan['rows'])}] hashing {os.path.basename(r['source'])}", flush=True)
+            if os.path.isfile(r["source"]) and sha256(r["source"]) != r["sha256"]: print("ERROR source content differs from the manifest:", r["source"]); bad += 1
+        for sc in r["sidecars"]:
+            if os.path.isfile(sc["path"]) and sha256(sc["path"]) != sc["sha256"]: print("ERROR sidecar content differs:", sc["path"]); bad += 1
+    print(("MANIFEST MATCHES THE FILESYSTEM" if not bad else f"MANIFEST DOES NOT MATCH ({bad} problem(s)): do not execute") + f"; plan sha256 {plan['plan_sha256']}" + ("; (source content hashing skipped)" if a.skip_hash else ""))
+    return 1 if bad else 0
+
+
 def cmd_verify(a):
     plan = load_plan(a.plan); bad = 0
     for i, r in enumerate(plan["rows"]):
@@ -314,14 +343,15 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     m = sub.add_parser("manifest"); m.add_argument("--mapping", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "mapping.csv")); m.add_argument("--out", required=True)
     m.add_argument("--source-root", default="/mnt/disk1/Anime/Pokemon"); m.add_argument("--dest-root", action="append", default=None); m.add_argument("--hash", action="store_true"); m.add_argument("--no-probe", action="store_true"); m.add_argument("--group")
-    for n in ("dry-run", "execute", "verify", "finalize", "rollback"):
+    for n in ("dry-run", "preflight", "execute", "verify", "finalize", "rollback"):
         p = sub.add_parser(n); p.add_argument("--plan", required=True)
         if n in ("execute", "finalize", "rollback"): p.add_argument("--execute", action="store_true")
         if n in ("execute", "finalize"): p.add_argument("--confirm")
         if n == "execute": p.add_argument("--resume", action="store_true")
+        if n == "preflight": p.add_argument("--mapping", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "mapping.csv")); p.add_argument("--skip-hash", action="store_true")
     a = ap.parse_args()
     if a.cmd == "manifest" and not a.dest_root: a.dest_root = ["/mnt/media/Movies", "/mnt/disk1/Anime"]
-    code = {"manifest": cmd_manifest, "dry-run": cmd_dry_run, "execute": cmd_execute, "verify": cmd_verify, "finalize": cmd_finalize, "rollback": cmd_rollback}[a.cmd](a)
+    code = {"manifest": cmd_manifest, "dry-run": cmd_dry_run, "preflight": cmd_preflight, "execute": cmd_execute, "verify": cmd_verify, "finalize": cmd_finalize, "rollback": cmd_rollback}[a.cmd](a)
     sys.exit(code or 0)
 
 

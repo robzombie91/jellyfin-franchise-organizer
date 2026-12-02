@@ -68,6 +68,13 @@ class Sandbox(unittest.TestCase):
             self.assertEqual(__import__("hashlib").sha256(open(p, "rb").read()).hexdigest(), self.hashes[k])
         self.assertFalse(os.path.exists(film_dst))
 
+    def test_preflight_detects_drift(self):
+        self.manifest("--hash"); open(os.path.join(self.src, "Season 0", "none.mkv"), "wb").write(b"held")
+        pf = lambda: run("preflight", "--plan", self.plan, "--mapping", self.mapping)
+        r = pf(); self.assertEqual(r.returncode, 0, r.stdout + r.stderr); self.assertIn("MANIFEST MATCHES", r.stdout)
+        self.corrupt_in_place("filmB"); r = pf(); self.assertEqual(r.returncode, 1); self.assertIn("content differs", r.stdout)
+        open(os.path.join(self.src, "Season 0", "New Film.mkv"), "wb").write(b"x"); r = pf(); self.assertIn("not in the plan or the hold list", r.stdout)
+
     def test_refuses_to_overwrite(self):
         self.manifest("--hash")
         dst = f"{self.movies}/Film A (1998) [tmdbid-1]/Film A (1998).mkv"
