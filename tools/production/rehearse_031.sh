@@ -87,7 +87,7 @@ check "no media or NFO change after the upgrade" python3 -I "$media" compare "$m
 echo "--- edits in 0.3.1.0 through the dashboard"
 check "browser: hiding on/off, description, create view, card off/on" browser edit
 sleep 5
-check "settings.json holds the description and no hiding is left on" bash -c "grep -q 'Rehearsal description' '$SETTINGS' && ! grep -A3 '\"hideOriginals\"' '$SETTINGS' | grep -q '[0-9a-f]\{8\}-'"
+check "settings.json holds the description and no hiding is left on" python3 -I -c "import json,sys; d=json.load(open(sys.argv[1])); sys.exit(0 if d.get('hideOriginals')==[] and 'Rehearsal description' in json.dumps(d.get('descriptions')) else 1)" "$SETTINGS"
 edited_files="$(files)"; echo "$edited_files"
 check "the franchise file changed only by the new view" test "$edited_files" != "$before_files"
 grep -ho '"schemaVersion": *[0-9]*' "$FR"/*.json || true
