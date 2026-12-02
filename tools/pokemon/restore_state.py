@@ -46,18 +46,24 @@ def main():
         old = items[(users[c["user"]], c["id"])]
         todo.append((users[c["user"]], c["user"], old, row))
     print("restorable:", len(todo), "skipped:", skipped)
+    paths = {}                                      # one paged read of the current library: exact Path -> item id (the API has no Path filter)
+    start = 0
+    while todo:
+        page = call(a.url, key, "GET", "/Items", {"userId": todo[0][0], "Recursive": "true", "IncludeItemTypes": "Movie,Episode,Video", "Fields": "Path", "StartIndex": start, "Limit": 500})
+        for it in page["Items"]:
+            paths.setdefault(it.get("Path"), []).append(it["Id"])
+        start += len(page["Items"])
+        if not page["Items"] or start >= page["TotalRecordCount"]: break
     for uid, uname, old, row in todo:
         ud = old.get("UserData") or {}
-        found = (call(a.url, key, "GET", "/Items", {"userId": uid, "Path": row["dest"], "Fields": "Path"}) or {}).get("Items", [])
-        found = [f for f in found if f.get("Path") == row["dest"]]
+        found = paths.get(row["dest"], [])
         if len(found) != 1:
-            print(f"SKIP {uname}: {os.path.basename(row['dest'])}: {len(found)} items at the destination path (scan finished?)"); continue
+            print(f"SKIP {uname}: {os.path.basename(row['dest'])}: {len(found)} items at the destination path (library scan finished?)"); continue
         body = {"Played": ud.get("Played", False), "PlayCount": ud.get("PlayCount", 0), "PlaybackPositionTicks": ud.get("PlaybackPositionTicks", 0), "IsFavorite": ud.get("IsFavorite", False)}
         if ud.get("LastPlayedDate"): body["LastPlayedDate"] = ud["LastPlayedDate"]
         print(("APPLY " if a.apply else "would apply ") + f"{uname}: {os.path.basename(row['dest'])} <- {body}")
         if a.apply:
-            call(a.url, key, "POST", f"/UserItems/{found[0]['Id']}/UserData", {"userId": uid}, body)
-
+            call(a.url, key, "POST", f"/UserItems/{found[0]}/UserData", {"userId": uid}, body)
 
 if __name__ == "__main__":
     main()

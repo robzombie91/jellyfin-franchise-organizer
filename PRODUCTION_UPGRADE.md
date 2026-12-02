@@ -1,4 +1,4 @@
-# Supervised production upgrade: 0.3.1.0 to 0.3.1.1 (prepared 2026-12-02; NOT applied, awaiting approval)
+# Supervised production upgrade: 0.3.1.0 to 0.3.1.1 (prepared 2026-12-02; APPLIED successfully, production runs 0.3.1.1 Active, confirmed by the user)
 | | |
 |---|---|
 | Artifact | `~/jellyfin-unified-prod/artifact-0.3.1.1-7935392/` (source commit `7935392`; rebuilt from the same commit by `make-artifact.sh`, embedded in the DLL's version string) |
