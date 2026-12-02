@@ -71,7 +71,7 @@ def verify(a, key):
     seen, out, conflicts = {}, [], 0
     done = set()
     for r in rows(a.mapping):
-        if not r["tmdb_id"]:
+        if not r["tmdb_id"] or r["action"] == "hold":
             continue
         k = (r["tmdb_type"], r["tmdb_id"])
         if r["group"].startswith("miniseries:"):   # rows are episodes: check the series once, by its name
@@ -134,7 +134,7 @@ def episodes(a, key):
             for e in season.get("episodes", []):
                 tm[(e["season_number"], e["episode_number"])] = e["name"]
         used = set()
-        for m in (x for x in allrows if x["tmdb_id"] == r["tmdb_id"]):
+        for m in (x for x in allrows if x["tmdb_id"] == r["tmdb_id"] and x["dest"] and x["group"].startswith("miniseries:")):
             mm = re.search(r"S(\d+)E(\d+)(?:-E(\d+))?", m["dest"])
             season, ep = int(mm.group(1)), int(mm.group(2)); last = int(mm.group(3) or ep)
             same = tm.get((season, ep))

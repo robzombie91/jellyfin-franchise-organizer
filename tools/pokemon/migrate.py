@@ -96,6 +96,9 @@ def journal(d, **entry):
 # ---------------------------------------------------------------- manifest
 def cmd_manifest(a):
     rows = []
+    old = {}
+    if a.reuse:                                    # reuse hashes of an earlier plan for files whose size, mtime and inode are unchanged (preflight re-hashes everything before execute anyway)
+        old = {r["source"]: r for r in load_plan(a.reuse)["rows"] if r["sha256"]}
     for r in csv.DictReader(open(a.mapping, encoding="utf-8")):
         if r["action"] == "hold" or not r["dest"] or (a.group and not r["group"].startswith(a.group)):
             continue
@@ -106,7 +109,10 @@ def cmd_manifest(a):
         row = {"source": src, "dest": r["dest"], "group": r["group"], "title": r["title"], "tmdb_type": r["tmdb_type"], "tmdb_id": r["tmdb_id"], "status": r["status"],
                "size": st.st_size, "mtime_ns": st.st_mtime_ns, "inode": st.st_ino, "dev": st.st_dev, "sha256": None, "media": media_info(src) if not a.no_probe else None,
                "sidecars": [{"path": s, "size": os.path.getsize(s), "sha256": sha256(s)} for s in sidecars_of(src)]}
-        if a.hash:
+        prev = old.get(src)
+        if a.hash and prev and (prev["size"], prev["mtime_ns"], prev["inode"]) == (row["size"], row["mtime_ns"], row["inode"]):
+            row["sha256"] = prev["sha256"]
+        elif a.hash:
             print("hashing", os.path.basename(src), flush=True)
             row["sha256"] = sha256(src)
         rows.append(row)
@@ -342,7 +348,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     m = sub.add_parser("manifest"); m.add_argument("--mapping", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "mapping.csv")); m.add_argument("--out", required=True)
-    m.add_argument("--source-root", default="/mnt/disk1/Anime/Pokemon"); m.add_argument("--dest-root", action="append", default=None); m.add_argument("--hash", action="store_true"); m.add_argument("--no-probe", action="store_true"); m.add_argument("--group")
+    m.add_argument("--source-root", default="/mnt/disk1/Anime/Pokemon"); m.add_argument("--dest-root", action="append", default=None); m.add_argument("--hash", action="store_true"); m.add_argument("--no-probe", action="store_true"); m.add_argument("--reuse"); m.add_argument("--group")
     for n in ("dry-run", "preflight", "execute", "verify", "finalize", "rollback"):
         p = sub.add_parser(n); p.add_argument("--plan", required=True)
         if n in ("execute", "finalize", "rollback"): p.add_argument("--execute", action="store_true")
