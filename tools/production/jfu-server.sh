@@ -29,9 +29,9 @@ V1_META_SHA=ea8df25d8bc7d74fea5f48df00c4f631641d4894ba0e24114599755c32dd2839
 V3_NAME=FranchiseOrganizer_0.3.0.0   # commit 981ed31 (Phase 6), reproducible with tools/production/make-artifact.sh
 V3_DLL_SHA=d1b679ea18e71320b5e3dfcb3936058530dd7940eb6a92cc1718aed6ecd1941a
 V3_META_SHA=761b371241eab2ca06dcfa5fc71efc3cc89d11e5de71bfffca6a69fdc3d05646
-V31_NAME=FranchiseOrganizer_0.3.1.0  # Phase 6.1 build, reproducible with tools/production/make-artifact.sh
-V31_DLL_SHA=PENDING
-V31_META_SHA=PENDING
+V31_NAME=FranchiseOrganizer_0.3.1.0  # commit 6717cfb (Phase 6.1), reproducible with tools/production/make-artifact.sh
+V31_DLL_SHA=b7675290f84a8ccd49671ce9d6dea452ac9d174c491034f659284896676c728c
+V31_META_SHA=ac2e4dbddeec058e66271338b0540b2092f055d72b31746b844c16a233f6e0e8
 FO_DATA="$DATA/plugins/configurations/FranchiseOrganizer"
 FO_XML="$DATA/plugins/configurations/Jellyfin.Plugin.FranchiseOrganizer.xml"
 
