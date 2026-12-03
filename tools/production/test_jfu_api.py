@@ -199,6 +199,20 @@ class MultiFranchise(unittest.TestCase):
         self.pres["f1"]["HideOriginals"] = False
         self.assertEqual(self.run_command(api.config_verify, ["0.3.2.0", "--display-set"])[0], 1)
 
+    def test_a_new_user_is_not_a_regression_but_a_changed_listing_is(self):
+        visible = {"u": {"series": ["a"]}}
+        self.snapshot_visible = visible
+        original = api.snapshot
+        api.snapshot = lambda ids: {**original(ids), "visible": json_copy(self.snapshot_visible)}
+        self.run_command(api.config_baseline)
+        self.version = "0.3.2.0"
+        for p in self.pres.values():
+            p["DisplayLibraryIds"] = []
+        self.snapshot_visible = {**visible, "newuser": {"series": []}}
+        self.assertEqual(self.run_command(api.config_verify, ["0.3.2.0"])[0], 0)
+        self.snapshot_visible = {"u": {"series": []}}
+        self.assertEqual(self.run_command(api.config_verify, ["0.3.2.0"])[0], 1)
+
     def test_no_franchise_is_refused(self):
         self.docs.clear()
         self.assertNotEqual(self.run_command(api.config_baseline)[0], 0)

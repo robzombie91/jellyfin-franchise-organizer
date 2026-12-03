@@ -396,9 +396,12 @@ def config_verify(args):
             result(f"{name}: automatic placement (no display libraries chosen)", cur["presentation"]["DisplayLibraryIds"] == [], cur["presentation"])
         result(f"{name}: every source still resolves", all(s.get("Status") == "Resolved" for s in (cur["document"].get("Sources") or [])), cur["document"].get("Sources"))
     snap = snapshot(base["seriesIds"])
-    for label in ("media", "playback", "collections", "counts", "visible"):
+    for label in ("media", "playback", "collections", "counts"):
         found = differences(label, base[label], snap[label])
         result(f"{label} identical to the baseline", not found, found[:20])
+    # Per user: the users of the baseline must see exactly what they saw; users created since are not a regression.
+    found = differences("library listing", base["visible"], {u: v for u, v in snap["visible"].items() if u in base["visible"]})
+    result("series, movies and episode count each baseline user finds are unchanged", not found, found[:20])
     for user, states in base["userData"].items():
         found = differences("watch state", states, snap["userData"].get(user, {}))
         result(f"watch states and resume positions identical (user {user[:6]})", not found, found[:20])
