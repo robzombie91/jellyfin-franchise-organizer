@@ -1,3 +1,7 @@
+## Phase 7.4 isolated validation DONE; stopped at the production franchise approval gate (2026-12-02)
+- Proposal, results, measurements and limitations: `POKEMON_FRANCHISE.md`. Isolated: phase74.py 27/27, phase74.mjs all pass. Builder: `tools/pokemon/franchise/build_franchise.py` (dry run default). Production franchise NOT created, no release, hiding off, Dragon Ball untouched.
+- Next (needs approval): decide franchise name and section DisplayNames (limitations 1-2), then build in production with `--apply`. Do not begin Phase 8.
+
 ## Migration phase CLOSED; Phase 7.4 (unified Pokémon franchise) in progress (2026-12-02)
 - Production postcheck ALL CHECKS PASSED (75 files, 33 movies/specials + 42 episodes indexed, IDs and numbering match, playback records unchanged); results in `POKEMON_AUDIT.md` section 13. Migration archive and rollback records are preserved; nothing further to do for the migration.
 - Phase 7.4 constraints: no media/NFO changes, Dragon Ball untouched, no plugin release without approval, no production franchise before isolated validation and review, original-item hiding stays disabled, no Phase 8. Stop at the production franchise creation approval gate.

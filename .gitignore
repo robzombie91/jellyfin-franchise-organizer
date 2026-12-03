@@ -11,3 +11,7 @@ __pycache__/
 # Pokémon audit outputs (library data, watch history, keys)
 pokemon-export/
 tools/pokemon/plan*/
+
+# Pokémon franchise snapshot (library metadata)
+tools/pokemon/franchise/snapshot.json
+tools/pokemon/franchise/out/
