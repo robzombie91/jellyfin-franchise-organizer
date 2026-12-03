@@ -12,6 +12,7 @@ This is a personal-use Jellyfin 12.4 plugin that presents existing media as unif
 - No external services, and no library data sent to third parties.
 - **Never touch the production server** (`jellyfin.service`, `/var/lib/jellyfin`, `/etc/jellyfin`) without explicit permission. Experiments run in the Docker test instance (`research/phase0/`, internal network, read-only media).
 - Do not install development dependencies without asking first.
+- **Secrets never appear on a command line** (no `curl -H ... Token=`, no inline env vars, no `--key` arguments) or in output. Read keys from mode-600 files inside Python/Fish (`--key-file`); use the provided scripts for authenticated calls.
 - Commit only when asked.
 
 ## Stack

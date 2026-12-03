@@ -41,7 +41,7 @@ await session(base, O, async ({ js, waitFor, shot, navigate, sleep, errors }) =>
   console.log('cards', await cards(), 'in', ms, 'ms');
   ok((await cards()) === 62, 'Seasons mode lists 62 cards (25 seasons + 4 series seasons + 33 movies)');
   const viewNames = await js(`[...document.querySelectorAll('.foApp select[aria-label="View"] option')].map(o => o.textContent)`);
-  ok(JSON.stringify(viewNames) === JSON.stringify(['Release order', "Ash's story (proposed order)"]), 'view selector: ' + viewNames);
+  ok(JSON.stringify(viewNames) === JSON.stringify(['Release order', "Ash's story (provisional order)"]), 'view selector: ' + viewNames);
   await sleep(1500); await shot('02-release-order-seasons');
   const reveal = (re) => js(`(() => { const c = [...document.querySelectorAll('.foApp .foCard')].find(x => ${re}.test(x.textContent)); if (!c) { return false; } c.scrollIntoView({ block: 'center' }); return true; })()`);
   ok(await reveal('/Chronicles|Season 1\\b.*Pokémon Chronicles/'), 'the miniseries seasons are present in the flat list'); await sleep(500); await shot('02b-release-order-seasons-miniseries-and-movies');
@@ -53,12 +53,12 @@ await session(base, O, async ({ js, waitFor, shot, navigate, sleep, errors }) =>
   // load every page the way a user does: scroll the page / press "Load more" until all entries are there
   const t0 = Date.now();
   let loads = 0;
-  for (let i = 0; i < 80 && (await rows()) < 1300; i++) { const clicked = await js(`(() => { const b = document.querySelector('.foApp .foMore'); if (b && /Load more/.test(b.textContent)) { b.click(); return true; } return false; })()`); if (!clicked) { await sleep(300); } else { loads++; await sleep(350); } }
-  timings.push([`load all 1,300 rows via "Load more" (${loads} presses, 50 per page)`, Date.now() - t0]);
+  for (let i = 0; i < 80 && (await rows()) < 1297; i++) { const clicked = await js(`(() => { const b = document.querySelector('.foApp .foMore'); if (b && /Load more/.test(b.textContent)) { b.click(); return true; } return false; })()`); if (!clicked) { await sleep(300); } else { loads++; await sleep(350); } }
+  timings.push([`load all 1,297 rows via "Load more" (${loads} presses, 50 per page)`, Date.now() - t0]);
   n = await rows();
-  ok(n === 1300, `chronological mode loads all 1,300 rows (${n})`);
+  ok(n === 1297, `chronological mode loads all 1,297 rows (${n})`);
   const domNodes = await js(`document.querySelectorAll('*').length`);
-  console.log('DOM nodes with 1,300 rows:', domNodes);
+  console.log('DOM nodes with 1,297 rows:', domNodes);
   const movieRows = await js(`[...document.querySelectorAll('.foApp .foRow')].map((r, i) => [i, r.textContent]).filter(([, t]) => /First Movie/.test(t)).map(([i]) => i)`);
   const around = await js(`(() => { const r = [...document.querySelectorAll('.foApp .foRow')]; const i = r.findIndex(x => /The First Movie/.test(x.textContent)); return r.slice(i - 2, i + 3).map(x => x.querySelector('.foName')?.textContent.trim() + ' | ' + (x.querySelector('.foSub')?.textContent.trim() || '')); })()`);
   console.log(JSON.stringify(around));
@@ -163,7 +163,7 @@ await session(base, O, async ({ js, waitFor, shot, navigate, sleep, errors }) =>
 });
 
 // ---- other users: library access decides what the franchise shows
-for (const [user, expectCards] of [['animeonly', 1267], ['movieonly', 33]]) {
+for (const [user, expectCards] of [['animeonly', 1264], ['movieonly', 33]]) {
   await session(base, O, async ({ js, waitFor, shot, navigate, sleep }) => {
     const v = await js(`ApiClient.getUserViews({}, ApiClient.getCurrentUserId()).then(r => r.Items.map(x => x.Name))`);
     ok(user === 'animeonly' ? (v.includes('Anime') && !v.includes('Movies')) : (v.includes('Movies') && !v.includes('Anime')), `${user} sees only their library: ${v}`);

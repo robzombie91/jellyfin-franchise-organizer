@@ -1,3 +1,8 @@
+## Phase 7 closeout: hiding ENABLED for the Pokémon franchise; awaiting the user's final hiding acceptance (2026-12-03)
+- Only change: Presentation `HideOriginals: true` for franchise be5d41323c0f4789bcc3421e2c752312 (document/ETag unchanged). `verify_production.py` (`JF_EXPECT_HIDING=1`) ALL CHECKS PASSED; isolated `phase74.py` 33/33, `phase74.mjs` ALL PASSED with the corrected 1,297 expectation and a fixture reproducing the physical `Season 0/Specials` layout. Manual browser checklist: `POKEMON_FRANCHISE.md` section 7. Rollback: `HideOriginals:false`.
+- API-key-on-command-line incident documented (section 8) and a CLAUDE.md rule added; key rotation recommended as hygiene.
+- Phase 9 usability backlog recorded in `ROADMAP.md`. Do not begin Phase 8 until the user accepts hiding.
+
 ## Phase 7.5 acceptance follow-up: both discrepancies explained, no plugin defect (2026-12-03)
 - 1,297 vs 1,300: the 3 missing entries are main-series files in the physical `Season 0/Specials/` folder with metadata S1E44 (x2) and S1E48; the Season 0 override hides the season container, which is the approved exclusion. The verifier's expectation was wrong (counted metadata season) and the isolated fixture did not reproduce the folder layout. Verifier corrected (expects 1,297, lists excluded ids), not loosened. Details and ids: `POKEMON_FRANCHISE.md` section 6.
 - 5 vs 3 user-data records: baseline 3 unchanged; 2 added (S1E54, The First Movie, played 14 s apart after creation) = manual acceptance testing. Nothing restored.

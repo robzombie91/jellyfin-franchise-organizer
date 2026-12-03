@@ -6,7 +6,7 @@ import hashlib, json, os, sys, urllib.parse, urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pokemon_franchise as spec
 URL = os.environ.get("JF_URL", "http://localhost:8096")
-KEY = open(os.path.expanduser("~/.config/jfu/jellyfin-key")).read().strip()
+KEY = open(os.path.expanduser("~/.config/jfu/jellyfin-key")).read().strip()  # read from a mode-600 file; never pass keys on a command line
 
 
 def get(p):
@@ -98,9 +98,10 @@ def main():
     nar = views["Ash's story (provisional order)"]
     ok(sum(1 for n in nar["Nodes"] if n["type"] == "item" and n.get("Anchor")) == 28, "Ash's view: 28 anchored original-continuity items")
     ok([n["Name"] for n in nar["Nodes"] if n["type"] == "group"] == ["Alternate Continuity", "Standalone Productions"], "groups Alternate Continuity and Standalone Productions")
-    ok(f.get("Projection", {}).get("Status", "InSync") == "InSync" if isinstance(f.get("Projection"), dict) else True, "projection in sync")
+    # Projection status is only reported by POST Sync (a write); the read-only proxy is: collection members == franchise sources (checked above).
     pres = get(f"/FranchiseOrganizer/Admin/Franchises/{f['Id']}/Presentation")
-    ok(pres["ShowInLibrary"] is True and pres["HideOriginals"] is False, f"presentation {pres}")
+    want = os.environ.get("JF_EXPECT_HIDING") == "1"
+    ok(pres["ShowInLibrary"] is True and pres["HideOriginals"] is want, f"presentation {pres} (expected HideOriginals={want})")
     ud = state()
     for k in sorted(set(ud) | set(base["userdata"])):
         a, b = base["userdata"].get(k), ud.get(k)

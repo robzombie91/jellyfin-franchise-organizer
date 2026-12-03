@@ -12,9 +12,19 @@ This roadmap was revised from the brief using the Phase 0 findings. Each **gate*
 | 5 ✔ | Multiple views per franchise, chronological and manual ordering, franchise next-item | Two views of one franchise, each with an independent order | Sonnet; Opus reviews ordering semantics |
 | 6 | Web franchise browser (plugin route, posters, grouped **and flattened** season presentation, groups, resume, play buttons, continuous play queue) and standalone fallback page | Usable in jellyfin-web 12.4; degrades cleanly without FT | Sonnet |
 | 6.1 | Presentation: franchise cards in libraries, direct entry, series-like page, management only in the dashboard (D-036); reconciler shutdown fix; upgrade-verification fix | Plan below; acceptance 61-1…61-12; **gate P61-G** before any deployment | Sonnet; Opus reviews the settings change and the redirect |
-| 7 | Pokémon validation on production (read-only to the library; writes only plugin JSON and BoxSets) | User acceptance | Sonnet; Opus for any data issue |
+| 7 ✔* | Pokémon validation on production (read-only to the library; writes only plugin JSON and BoxSets). Franchise created 2026-12-02 (38 members, 1,297 timeline entries), hiding enabled 2026-12-03; *final browser acceptance of hiding by the user pending* | User acceptance | Sonnet; Opus for any data issue |
 | 8 | `dateWindow()` rules; grouping by year, month, era, promotion, show and event type; WWE validation | Timeline pages of 50 render in under 300 ms at ≥3k items | Opus designs facets, Sonnet implements |
-| 9 | Upgrade drill (12.x minor bump in the test instance), config migration tests, maintenance docs | Upgrade checklist is green | Sonnet |
+| 9 | Upgrade drill (12.x minor bump in the test instance), config migration tests, maintenance docs; **plus the usability backlog below** | Upgrade checklist is green | Sonnet |
+
+## Phase 9 backlog (from Pokémon, Phase 7)
+- Timeline needs 25 "Load more" presses for ~1,300 entries (50 per page); consider a larger page, jump-to-season/index, or virtualised list.
+- Scroll-triggered automatic loading was not demonstrated in headless Firefox; confirm in a real browser or fix the observer.
+- Supplementary series cannot be grouped (groups hold item nodes only, no nesting): evaluate series in groups / a "supplementary" section kind.
+- Actual Watchlist (KefinTweaks) compatibility on production is only URL-tested; needs the user's manual check.
+- `ReferenceError: e is not defined` in a `blob:` (hls.js worker) script at playback; reproduces with Jellyfin's native Play, no plugin code involved; retest in a real browser.
+- Editor note: a hidden Season 0 container can hold files whose metadata names another season (3 such files in Pokémon).
+- Franchise card and main series card share the name "Pokémon" while hiding is off.
+- Fixtures: keep physical-layout fidelity (done for Pokémon, Phase 7 closeout).
 
 ## Deferred review findings (`CODE_REVIEW.md`, D-030)
 | Finding | Work | When |

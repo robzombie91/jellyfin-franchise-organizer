@@ -47,6 +47,8 @@ for i, s in enumerate(snap["series"]):
     for e in s["episodes"]:
         season = e["season"] if e["season"] is not None else 0
         sdir = os.path.join(base, f"Season {season}" if "Pokemon" in s["path"] else f"Season {season:02d}")
+        if "Pokemon" in s["path"] and season > 0 and "[Anime Time]" in (e["file"] or ""):
+            sdir = os.path.join(base, "Season 0", "Specials")  # production layout: held specials sit in Season 0/Specials but their NFO/metadata say S1E44/S1E48
         f = os.path.join(sdir, e["file"] or f'{s["name"]} - S{season:02d}E{(e["episode"] or 0):02d}.mkv')
         link(f)
         aired = f"<aired>{e['date']}</aired>" if e["date"] else ""

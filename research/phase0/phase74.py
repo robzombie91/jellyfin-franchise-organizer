@@ -6,7 +6,7 @@ from testlib import *
 SERIES_N, MOVIES_N, MAIN_EPS = 5, 33, 1225
 fid = get(ADMIN)["Items"][0]["Id"]
 views = {v["Name"]: v["Id"] for v in get(f"{API}/Franchises/{fid}/Views")}
-REL, NAR = views["Release order"], views["Ash's story (proposed order)"]
+REL, NAR = views["Release order"], views["Ash's story (provisional order)"]
 perf = []
 
 
@@ -40,7 +40,7 @@ for name, vid in (("release", REL), ("narrative", NAR)):
     for order in ("manual", "chronological"):
         tl = timeline(vid, order)
         ids = [e["Item"]["Id"] for e in tl]
-        check(f"P74-4-{name}-{order}", f"timeline holds 1,300 entries (1,225 + 42 + 33), all original item ids, none twice, in {order} order", len(tl) == 1300 and len(set(ids)) == 1300 and set(ids) <= set(native), (len(tl), len(set(ids))))
+        check(f"P74-4-{name}-{order}", f"timeline holds 1,297 entries (1,222 + 42 + 33), all original item ids, none twice, in {order} order", len(tl) == 1297 and len(set(ids)) == 1297 and set(ids) <= set(native), (len(tl), len(set(ids))))
         check(f"P74-5-{name}-{order}", "Season 0 (held specials) never appears", all(e.get("SeasonNumber") != 0 for e in tl if e["Kind"] == "Episode") and not any(native[i]["Path"] and "/Season 0/" in native[i]["Path"] for i in ids))
     tl = timeline(vid, "chronological")
     dates = [e["Date"][:10] for e in tl]
@@ -103,7 +103,7 @@ check("P74-14", "playback info for a franchise entry resolves through its origin
 libs_v = {v["Name"]: v["ItemId"] for v in get("/Library/VirtualFolders")}
 uid_a, tok_a = make_user("animeonly", [libs_v["Anime"]]); uid_m, tok_m = make_user("movieonly", [libs_v["Movies"]])
 ta = timeline(REL, "chronological", token=tok_a); tm = timeline(REL, "chronological", token=tok_m)
-check("P74-15", "an Anime-only user's timeline has 1,267 entries and no movie; a Movies-only user's has 33 and no episode", len(ta) == 1267 and all(e["Kind"] == "Episode" for e in ta) and len(tm) == 33 and all(e["Kind"] == "Item" and e["Item"]["Type"] == "Movie" for e in tm), (len(ta), len(tm)))
+check("P74-15", "an Anime-only user's timeline has 1,264 entries and no movie; a Movies-only user's has 33 and no episode", len(ta) == 1264 and all(e["Kind"] == "Episode" for e in ta) and len(tm) == 33 and all(e["Kind"] == "Item" and e["Item"]["Type"] == "Movie" for e in tm), (len(ta), len(tm)))
 sa = get(f"{API}/Franchises/{fid}/Views/{REL}/Sections?presentation=grouped&startIndex=0&limit=200", tok_a)
 check("P74-16", "that user's section list omits the movies and reports the same revision on paging", sa["TotalRecordCount"] == 5, sa["TotalRecordCount"])
 code, _, _, _ = req("GET", f"{ADMIN}/{fid}", tok_a)
@@ -121,6 +121,21 @@ after_ = (detail(fid2)[0]["CollectionId"], [(e["Item"]["Id"]) for e in timeline(
 check("P74-19", "after a server restart the franchise, collection, narrative order and sections are identical", fid2 == fid and before == after_)
 nxt2 = get(f"{API}/Franchises/{fid}/Views/{REL}/Timeline/Next?order=chronological")
 check("P74-20", "watch state and Next survive the restart", nxt2["Index"] == 3)
+# ---- hiding (switched on for the check, off again afterwards): permission-aware replacements, fail open
+def hidden(tok): return get(f"{API}/HiddenMembers", tok)["Franchises"]
+check("P74-21", "hiding off: nobody gets a replacement (all originals stay listed)", hidden("admin") == [] and hidden(tok_a) == [] and hidden(tok_m) == [])
+req("PUT", f"{ADMIN}/{fid}/Presentation", "admin", {"ShowInLibrary": True, "HideOriginals": True})
+time.sleep(1)
+ha, hm, hx = hidden(tok_a), hidden(tok_m), hidden("admin")
+check("P74-22", "hiding on: admin replaces all 38 members with the franchise collection", len(hx) == 1 and len(hx[0]["MemberIds"]) == 38 and hx[0]["CollectionId"].replace("-", "") == col.replace("-", ""), [len(h["MemberIds"]) for h in hx])
+check("P74-23", "Anime-only user: only the 5 series are replaced, no movie id leaks; Movies-only user: only the 33 movies", len(ha) == 1 and len(ha[0]["MemberIds"]) == 5 and len(hm) == 1 and len(hm[0]["MemberIds"]) == 33 and not set(ha[0]["MemberIds"]) & set(hm[0]["MemberIds"]), (len(ha[0]["MemberIds"]) if ha else None, len(hm[0]["MemberIds"]) if hm else None))
+check("P74-24", "hiding on changes nothing server-side: originals and timeline intact", len(items("IncludeItemTypes=Series")) == 5 and len(items("IncludeItemTypes=Movie")) == 33 and len(timeline(REL, "chronological")) == 1297)
+req("PUT", f"{ADMIN}/{fid}/Presentation", "admin", {"ShowInLibrary": True, "HideOriginals": False}); time.sleep(1)
+check("P74-25", "hiding switched off again: no replacements", hidden("admin") == [])
+# physical layout: the three held Season 0/Specials files carry S1 metadata but stay out of every timeline
+held = [i for i, v in native.items() if v["Type"] == "Episode" and "/Season 0/Specials/[Anime Time]" in v["Path"] and v.get("ParentIndexNumber") == 1]
+tlids = {e["Item"]["Id"] for e in timeline(REL, "chronological")}
+check("P74-26", "the 3 metadata-S1 files in the physical Season 0 folder exist, are indexed, and are absent from the timeline", len(held) == 3 and not set(held) & tlids, len(held))
 print("\nPERFORMANCE (ms, median of 5 / max):")
 for label, med, mx in perf: print(f"  {label:58s} {med:8.0f} {mx:8.0f}")
 bad = [r for r in results if not r[2]]
