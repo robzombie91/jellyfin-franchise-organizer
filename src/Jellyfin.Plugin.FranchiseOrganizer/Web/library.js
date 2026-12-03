@@ -3,7 +3,8 @@
 // The server never filters anything: it tells this script, per user, which franchises have a member in which library
 // (GET FranchiseOrganizer/LibraryEntries). On a library's listing page (#/tv, #/movies, #/list with a library id) a card
 // built from a native card is inserted into the grid and links straight to #/franchise?id=. If a franchise hides its
-// originals, their cards are hidden in the same listing. Nothing else is touched: not item pages, search, home rows,
+// originals, their cards are hidden in the card's own listing and, once the replacement page is confirmed reachable,
+// in every other library listing too (the server only offers hiding to users who can open a library showing the card). Nothing else is touched: not item pages, search, home rows,
 // playback, nor any request. Anything that goes wrong leaves the stock listing as Jellyfin drew it.
 import { keyOf, insertionIndex } from './order.js';
 const LISTING = /^#\/(movies|tv|list)(\?|$|\/)/;
@@ -11,6 +12,7 @@ const dash = (id) => (id || '').replace(/-/g, '').toLowerCase();
 let observer = null;
 let data = null;
 let busy = false;
+let reachable = new Set(); // franchises whose replacement page answered for this user just now (needed before hiding in a library without the card)
 
 const api = (path) => ApiClient.ajax({ type: 'GET', url: ApiClient.getUrl('FranchiseOrganizer/' + path), dataType: 'json' });
 const libraryId = () => dash(new URLSearchParams(location.hash.split('?')[1] || '').get('topParentId') || new URLSearchParams(location.hash.split('?')[1] || '').get('parentId'));
@@ -89,6 +91,10 @@ function apply() {
     const wanted = new Map(entries.map((f) => [f.FranchiseId, f]));
     const owner = new Map();
     for (const f of entries) { if (f.HideOriginals) { for (const m of f.MemberIds) { if (!owner.has(dash(m))) { owner.set(dash(m), f); } } } }
+    // Other libraries: hide the originals of franchises placed elsewhere, but only while their replacement page is confirmed reachable.
+    for (const f of data.Franchises || []) {
+      if (f.HideOriginals && !wanted.has(f.FranchiseId) && reachable.has(f.FranchiseId)) { for (const m of f.MemberIds) { if (!owner.has(dash(m))) { owner.set(dash(m), f); } } }
+    }
     for (const container of grids()) {
       // Reconcile: drop cards of franchises that no longer apply, never double up.
       const seen = new Set();
@@ -109,13 +115,20 @@ function apply() {
       }
       for (const card of cards) {
         const f = owner.get(dash(card.dataset.id));
-        if (f && seen.has(f.FranchiseId) && !card.dataset.foHidden) { card.dataset.foHidden = '1'; card.style.display = 'none'; }
+        if (f && (seen.has(f.FranchiseId) || !wanted.has(f.FranchiseId)) && !card.dataset.foHidden) { card.dataset.foHidden = '1'; card.style.display = 'none'; }
       }
     }
   } catch (e) {
     console.warn('[FranchiseOrganizer] library cards failed; showing the stock listing', e);
     restore();
   } finally { busy = false; }
+}
+
+/** Confirms, for this user, that the franchise pages that would replace originals in this library really answer. Anything else: no hiding here. */
+async function probe(entries) {
+  const ok = new Set();
+  await Promise.all(entries.map((f) => api('PageInfo/' + f.FranchiseId).then(() => ok.add(f.FranchiseId), () => {})));
+  reachable = ok;
 }
 
 /** Puts every card back as Jellyfin drew it. */
@@ -136,6 +149,9 @@ export async function listings() {
     data = await api('LibraryEntries').catch(() => ({ Franchises: [] }));
     if (!LISTING.test(location.hash)) { return; }
     if (!(data.Franchises || []).length) { stop(); restore(); return; }
+    const here = libraryId();
+    await probe((data.Franchises || []).filter((f) => f.HideOriginals && f.MemberIds.length && !f.LibraryIds.some((l) => dash(l) === here)));
+    if (!LISTING.test(location.hash)) { return; }
     apply();
     if (!observer) {
       let timer = 0;

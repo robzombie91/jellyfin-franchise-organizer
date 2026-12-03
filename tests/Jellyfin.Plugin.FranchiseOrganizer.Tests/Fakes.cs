@@ -188,6 +188,20 @@ internal sealed class FakeUserLibrary : IUserLibrary
 
     public IReadOnlyList<Guid> LibrariesOf(Guid userId, Guid itemId) => Visible.Contains(itemId) ? Libraries.GetValueOrDefault(itemId) ?? [DefaultLibrary] : [];
 
+    /// <summary>Libraries that exist (ids only; named and located by id). Null = every library any item is in.</summary>
+    public HashSet<Guid>? ExistingLibraries { get; set; }
+
+    /// <summary>Full library definitions, for rename tests; wins over <see cref="ExistingLibraries"/> when set.</summary>
+    public List<LibraryInfo>? LibraryInfos { get; set; }
+
+    /// <summary>Libraries the user cannot open (accessible by default).</summary>
+    public HashSet<Guid> BlockedLibraries { get; } = [];
+
+    public IReadOnlyList<LibraryInfo> AllLibraries()
+        => LibraryInfos ?? (ExistingLibraries ?? Libraries.Values.SelectMany(v => v).Append(DefaultLibrary).ToHashSet()).Select(i => new LibraryInfo(i, i.ToString("N"), [$"/lib/{i:N}"])).ToList();
+
+    public bool CanAccessLibrary(Guid userId, Guid libraryId) => !BlockedLibraries.Contains(libraryId);
+
     public bool HasPrimaryImage(Guid itemId) => WithImage.Contains(itemId);
 
     public HashSet<Guid> WithBackdrop { get; } = [];

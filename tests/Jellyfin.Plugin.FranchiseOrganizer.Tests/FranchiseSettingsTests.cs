@@ -1,3 +1,4 @@
+using Jellyfin.Plugin.FranchiseOrganizer.Library;
 using Jellyfin.Plugin.FranchiseOrganizer.Storage;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
@@ -58,5 +59,70 @@ public sealed class FranchiseSettingsTests : IDisposable
         var s = new FranchiseSettings(_root, NullLogger<FranchiseSettings>.Instance);
         Assert.True(s.ShowsInLibrary(id));
         Assert.True(s.HidesOriginals(id));
+    }
+
+    [Fact]
+    public void DisplayLibrariesAreAutomaticByDefaultPersistAndClear()
+    {
+        var id = Guid.NewGuid();
+        var a = Guid.NewGuid();
+        var b = Guid.NewGuid();
+        var s = new FranchiseSettings(_root, NullLogger<FranchiseSettings>.Instance);
+        Assert.Empty(s.DisplayLibrariesOf(id));
+        var g = s.Generation;
+        s.SetDisplayLibraries(id, new[] { b, a, a, Guid.Empty });
+        Assert.NotEqual(g, s.Generation);
+        Assert.Equal(new[] { a, b }.Order(), new FranchiseSettings(_root, NullLogger<FranchiseSettings>.Instance).DisplayLibrariesOf(id).Select(l => l.Id).Order());
+        g = s.Generation;
+        s.SetDisplayLibraries(id, new[] { a, b }); // same content: nothing written
+        Assert.Equal(g, s.Generation);
+        s.SetDisplayLibraries(id, Array.Empty<Guid>());
+        Assert.Empty(new FranchiseSettings(_root, NullLogger<FranchiseSettings>.Instance).DisplayLibrariesOf(id));
+        Assert.Contains("\"displayLibraries\": null", File.ReadAllText(Path.Combine(_root, "settings.json")));
+    }
+
+    [Fact]
+    public void LegacySettingsFilesLoadAsAutomaticAndKeepEverythingElse()
+    {
+        var id = Guid.NewGuid();
+        File.WriteAllText(Path.Combine(_root, "settings.json"), $"{{\"hideOriginals\":[\"{id}\"],\"notInLibrary\":[],\"descriptions\":{{\"{id}\":\"kept\"}}}}");
+        var s = new FranchiseSettings(_root, NullLogger<FranchiseSettings>.Instance);
+        Assert.Empty(s.DisplayLibrariesOf(id));
+        Assert.True(s.HidesOriginals(id));
+        Assert.Equal("kept", s.DescriptionOf(id));
+        s.SetDisplayLibraries(id, new[] { Guid.NewGuid() });
+        Assert.True(s.HidesOriginals(id)); // writing the new field keeps the old ones
+        Assert.Equal("kept", new FranchiseSettings(_root, NullLogger<FranchiseSettings>.Instance).DescriptionOf(id));
+    }
+
+    [Fact]
+    public void DisplayLibrarySettingsDoNotDisturbHidingOrTheCard()
+    {
+        var id = Guid.NewGuid();
+        var s = new FranchiseSettings(_root, NullLogger<FranchiseSettings>.Instance);
+        s.SetHideOriginals(id, true);
+        s.SetShowInLibrary(id, false);
+        s.SetDisplayLibraries(id, new[] { Guid.NewGuid() });
+        s.SetDisplayLibraries(id, Array.Empty<Guid>());
+        Assert.True(s.HidesOriginals(id));
+        Assert.False(s.ShowsInLibrary(id));
+    }
+
+    [Fact]
+    public void UnreadableSettingsMeanAutomaticPlacement()
+    {
+        File.WriteAllText(Path.Combine(_root, "settings.json"), "{ not json");
+        Assert.Empty(new FranchiseSettings(_root, NullLogger<FranchiseSettings>.Instance).DisplayLibraries());
+    }
+
+    [Fact]
+    public void DisplayLibraryNamesAndPathsPersistForRenameTracking()
+    {
+        var id = Guid.NewGuid();
+        var lib = Guid.NewGuid();
+        new FranchiseSettings(_root, NullLogger<FranchiseSettings>.Instance).SetDisplayLibraries(id, [new DisplayLibrary(lib, "Anime", ["/media/tv"])]);
+        var back = new FranchiseSettings(_root, NullLogger<FranchiseSettings>.Instance).DisplayLibrariesOf(id).Single();
+        Assert.Equal((lib, "Anime"), (back.Id, back.Name));
+        Assert.Equal(["/media/tv"], back.Locations);
     }
 }

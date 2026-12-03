@@ -19,6 +19,16 @@ public interface IUserLibrary
     /// <returns>Library IDs; empty if the item is not visible or in no library.</returns>
     IReadOnlyList<Guid> LibrariesOf(Guid userId, Guid itemId);
 
+    /// <summary>The libraries that exist now, read from Jellyfin's library definitions (not from cached items, which outlive a deleted or renamed library).</summary>
+    /// <returns>The libraries.</returns>
+    IReadOnlyList<LibraryInfo> AllLibraries();
+
+    /// <summary>Whether the user's account may open a library (all folders enabled, or the library is among their enabled folders).</summary>
+    /// <param name="userId">User.</param>
+    /// <param name="libraryId">Library.</param>
+    /// <returns>True if the user may use it.</returns>
+    bool CanAccessLibrary(Guid userId, Guid libraryId);
+
     /// <summary>Whether the item has a primary image.</summary>
     /// <param name="itemId">Item.</param>
     /// <returns>True if it has one.</returns>

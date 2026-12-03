@@ -133,3 +133,5 @@ a.foOpen { text-decoration: none; }
 .foWide .foIcon { font-size: 2.5em; }
 .foNoPoster { color: #fff; }
 .foDescription { width: min(40em, 100%); font: inherit; resize: vertical; }
+.foWarning { opacity: 1; color: #e0a030; }
+.foWarning:empty { display: none; }

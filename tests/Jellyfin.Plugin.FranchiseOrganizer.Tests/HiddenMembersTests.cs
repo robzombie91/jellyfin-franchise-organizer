@@ -148,6 +148,10 @@ public sealed class HiddenMembersTests : IDisposable
 
         public IReadOnlyList<Guid> LibrariesOf(Guid userId, Guid itemId) => throw new InvalidOperationException();
 
+        public IReadOnlyList<LibraryInfo> AllLibraries() => throw new InvalidOperationException();
+
+        public bool CanAccessLibrary(Guid userId, Guid libraryId) => throw new InvalidOperationException();
+
         public bool HasPrimaryImage(Guid itemId) => throw new InvalidOperationException();
 
         public bool HasBackdrop(Guid itemId) => throw new InvalidOperationException();

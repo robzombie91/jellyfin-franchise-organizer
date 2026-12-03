@@ -9,7 +9,7 @@ namespace Jellyfin.Plugin.FranchiseOrganizer.Storage;
 /// </summary>
 public sealed class FranchiseSettings
 {
-    private sealed record Content(List<Guid>? HideOriginals, List<Guid>? NotInLibrary, Dictionary<Guid, string>? Descriptions);
+    private sealed record Content(List<Guid>? HideOriginals, List<Guid>? NotInLibrary, Dictionary<Guid, string>? Descriptions, Dictionary<Guid, List<Library.DisplayLibrary>>? DisplayLibraries = null);
 
     /// <summary>Longest custom description.</summary>
     public const int MaxDescription = 4000;
@@ -21,6 +21,7 @@ public sealed class FranchiseSettings
     private HashSet<Guid>? _hide;
     private HashSet<Guid>? _notInLibrary;
     private Dictionary<Guid, string>? _descriptions;
+    private Dictionary<Guid, List<Library.DisplayLibrary>>? _display;
     private long _generation;
 
     /// <summary>Initializes a new instance of the <see cref="FranchiseSettings"/> class.</summary>
@@ -133,10 +134,54 @@ public sealed class FranchiseSettings
         }
     }
 
+    /// <summary>The libraries an administrator chose to show the franchise card in. Empty means automatic placement: every library holding a member.</summary>
+    /// <param name="franchiseId">Franchise.</param>
+    /// <returns>The choices as stored (a library may since have been renamed or deleted).</returns>
+    public IReadOnlyList<Library.DisplayLibrary> DisplayLibrariesOf(Guid franchiseId)
+    {
+        lock (_gate)
+        {
+            Load();
+            return _display!.TryGetValue(franchiseId, out var ids) ? ids.ToList() : [];
+        }
+    }
+
+    /// <summary>Explicit display libraries per franchise (only franchises that have some).</summary>
+    /// <returns>Choices by franchise.</returns>
+    public IReadOnlyDictionary<Guid, IReadOnlyList<Library.DisplayLibrary>> DisplayLibraries()
+    {
+        lock (_gate)
+        {
+            Load();
+            return _display!.ToDictionary(kv => kv.Key, kv => (IReadOnlyList<Library.DisplayLibrary>)kv.Value.ToList());
+        }
+    }
+
+    /// <summary>Sets the display libraries; an empty list returns the franchise to automatic placement. Stored here only: no franchise file changes.</summary>
+    /// <param name="franchiseId">Franchise.</param>
+    /// <param name="libraries">Libraries (ID, and name and media paths for following a rename).</param>
+    public void SetDisplayLibraries(Guid franchiseId, IEnumerable<Library.DisplayLibrary> libraries)
+    {
+        var chosen = libraries.Where(l => l.Id != Guid.Empty).DistinctBy(l => l.Id).OrderBy(l => l.Id).ToList();
+        lock (_gate)
+        {
+            Load();
+            if (chosen.Count == 0) { if (!_display!.Remove(franchiseId)) { return; } }
+            else if (_display!.TryGetValue(franchiseId, out var old) && old.Count == chosen.Count && old.Zip(chosen).All(p => p.First.Id == p.Second.Id && p.First.Name == p.Second.Name && (p.First.Locations ?? []).SequenceEqual(p.Second.Locations ?? []))) { return; }
+            else { _display![franchiseId] = chosen; }
+            Save();
+        }
+    }
+
+    /// <summary>Sets the display libraries by ID only (no rename tracking).</summary>
+    /// <param name="franchiseId">Franchise.</param>
+    /// <param name="libraryIds">Library IDs.</param>
+    public void SetDisplayLibraries(Guid franchiseId, IEnumerable<Guid> libraryIds) => SetDisplayLibraries(franchiseId, libraryIds.Select(i => new Library.DisplayLibrary(i)));
+
     // Caller holds the gate and has loaded.
     private void Save()
     {
-        FranchiseStore.WriteAtomic(_path, JsonSerializer.SerializeToUtf8Bytes(new Content(_hide!.Order().ToList(), _notInLibrary!.Order().ToList(), _descriptions!.Count == 0 ? null : _descriptions), Json));
+        FranchiseStore.WriteAtomic(_path, JsonSerializer.SerializeToUtf8Bytes(new Content(_hide!.Order().ToList(), _notInLibrary!.Order().ToList(), _descriptions!.Count == 0 ? null : _descriptions, _display!.Count == 0 ? null : _display), Json));
         Interlocked.Increment(ref _generation);
     }
 
@@ -149,6 +194,7 @@ public sealed class FranchiseSettings
             _hide = (content?.HideOriginals ?? []).ToHashSet();
             _notInLibrary = (content?.NotInLibrary ?? []).ToHashSet();
             _descriptions = content?.Descriptions ?? [];
+            _display = content?.DisplayLibraries ?? [];
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
         {
@@ -156,6 +202,7 @@ public sealed class FranchiseSettings
             _hide = [];
             _notInLibrary = [];
             _descriptions = [];
+            _display = [];
         }
 
         return _hide;

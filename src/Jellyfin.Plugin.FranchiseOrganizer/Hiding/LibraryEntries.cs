@@ -9,9 +9,9 @@ namespace Jellyfin.Plugin.FranchiseOrganizer.Hiding;
 /// <param name="FranchiseId">Franchise.</param>
 /// <param name="Name">Name.</param>
 /// <param name="CollectionId">The native collection, if projected and visible to the user.</param>
-/// <param name="LibraryIds">Libraries holding at least one member the user can see.</param>
+/// <param name="LibraryIds">Libraries whose listings show the card: the user's accessible display libraries, or (automatic placement) every library holding a member the user can see.</param>
 /// <param name="ImageItemId">Item whose primary image the card shows: the collection if it has one, else the first visible member.</param>
-/// <param name="HideOriginals">Whether the members' own cards are replaced by this one.</param>
+/// <param name="HideOriginals">Whether the members' own cards are replaced by this one, in every library listing (the server only sets it when the user can open a library showing the card and the collection).</param>
 /// <param name="MemberIds">The user's visible members; only filled when <paramref name="HideOriginals"/> is on.</param>
 public sealed record LibraryEntry(Guid FranchiseId, string Name, Guid? CollectionId, IReadOnlyList<Guid> LibraryIds, Guid ImageItemId, bool HideOriginals, IReadOnlyList<Guid> MemberIds);
 
@@ -84,6 +84,8 @@ public sealed class LibraryEntries
     {
         var off = _settings.NotInLibrary();
         var hiding = _settings.HiddenOriginals();
+        var display = _settings.DisplayLibraries();
+        var current = _library.AllLibraries();
         var found = new List<LibraryEntry>();
         foreach (var stored in await _store.ListAsync().ConfigureAwait(false))
         {
@@ -94,6 +96,15 @@ public sealed class LibraryEntries
 
             var libraries = members.SelectMany(m => _library.LibrariesOf(user, m)).Distinct().ToList();
             if (libraries.Count == 0) { continue; }
+
+            // Explicit placement: the card goes only to the chosen libraries this user can open (a renamed library is followed by its media paths). Deleted libraries are ignored; if every
+            // chosen library is gone the franchise falls back to automatic placement (every library holding a member). A user who can open
+            // none of the chosen libraries gets no card and, because nothing replaces the originals for them, no hiding either.
+            if (display.TryGetValue(doc.Id, out var chosen) && DisplayLibrary.ResolveAll(chosen, current, out _) is { Count: > 0 } live)
+            {
+                libraries = live.Where(l => _library.CanAccessLibrary(user, l)).ToList();
+                if (libraries.Count == 0) { continue; }
+            }
 
             Guid? collection = doc.CollectionId is { } c && _library.CanSee(user, c) ? c : null;
             var image = collection is { } box && _library.HasPrimaryImage(box) ? box : members.FirstOrDefault(_library.HasPrimaryImage, members[0]);

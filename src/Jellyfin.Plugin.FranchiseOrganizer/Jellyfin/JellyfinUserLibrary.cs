@@ -58,6 +58,15 @@ public sealed class JellyfinUserLibrary : IUserLibrary
             : [];
 
     /// <inheritdoc />
+    public IReadOnlyList<LibraryInfo> AllLibraries()
+        => _libraryManager.GetVirtualFolders().Where(v => Guid.TryParse(v.ItemId, out _)).Select(v => new LibraryInfo(Guid.Parse(v.ItemId!), v.Name, v.Locations ?? [])).ToList();
+
+    /// <inheritdoc />
+    public bool CanAccessLibrary(Guid userId, Guid libraryId)
+        => User(userId) is { } user && !user.HasPermission(PermissionKind.IsDisabled)
+            && (user.HasPermission(PermissionKind.EnableAllFolders) || user.GetPreferenceValues<Guid>(PreferenceKind.EnabledFolders).Contains(libraryId));
+
+    /// <inheritdoc />
     public bool HasPrimaryImage(Guid itemId) => _libraryManager.GetItemById(itemId)?.HasImage(ImageType.Primary) == true;
 
     /// <inheritdoc />

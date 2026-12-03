@@ -6,7 +6,7 @@
   "description": "Presents existing media as unified franchises without modifying it.",
   "owner": "robzombie91",
   "targetAbi": "12.4.0.0",
-  "version": "0.3.1.1",
+  "version": "0.3.2.0",
   "status": "Active",
   "autoUpdate": false,
   "assemblies": ["Jellyfin.Plugin.FranchiseOrganizer.dll"]

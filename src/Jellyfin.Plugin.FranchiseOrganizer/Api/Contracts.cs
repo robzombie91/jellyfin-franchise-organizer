@@ -80,4 +80,6 @@ public record HidingSetting(bool Enabled);
 /// <param name="ShowInLibrary">Whether a card appears in the libraries holding its members.</param>
 /// <param name="HideOriginals">Whether the members' own cards are replaced by that card.</param>
 /// <param name="Description">The franchise's own description (null leaves it as it is when writing, empty clears it).</param>
-public record PresentationSetting(bool ShowInLibrary, bool HideOriginals, string? Description = null);
+/// <param name="DisplayLibraryIds">Libraries whose listings show the card (stable library IDs). Empty = automatic placement (every library holding a member). Null leaves it as it is when writing.</param>
+/// <param name="Warning">Read-only: set when a chosen library no longer exists.</param>
+public record PresentationSetting(bool ShowInLibrary, bool HideOriginals, string? Description = null, IReadOnlyList<Guid>? DisplayLibraryIds = null, string? Warning = null);

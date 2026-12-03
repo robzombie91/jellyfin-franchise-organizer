@@ -72,7 +72,17 @@ public class AdminController : ControllerBase
     /// <returns>The settings.</returns>
     [HttpGet("{id}/Presentation")]
     public async Task<ActionResult<PresentationSetting>> Presentation(Guid id)
-        => await _store.GetAsync(id).ConfigureAwait(false) is null ? NotFound() : new PresentationSetting(_settings.ShowsInLibrary(id), _settings.HidesOriginals(id), _settings.DescriptionOf(id));
+        => await _store.GetAsync(id).ConfigureAwait(false) is null ? NotFound() : PresentationOf(id);
+
+    private PresentationSetting PresentationOf(Guid id)
+    {
+        var chosen = _settings.DisplayLibrariesOf(id);
+        var now = DisplayLibrary.ResolveAll(chosen, _library.AllLibraries(), out var gone);
+        var warning = gone == 0 ? null
+            : gone == chosen.Count ? "Every chosen display library no longer exists, so the franchise is shown automatically (in each library holding a member). Choose new display libraries."
+            : $"{gone} chosen display librar{(gone == 1 ? "y" : "ies")} no longer exist{(gone == 1 ? "s" : string.Empty)} and {(gone == 1 ? "is" : "are")} ignored.";
+        return new PresentationSetting(_settings.ShowsInLibrary(id), _settings.HidesOriginals(id), _settings.DescriptionOf(id), now, warning);
+    }
 
     /// <summary>Sets both presentation switches. Stored outside the franchise document: its revision and ETag do not change.</summary>
     /// <param name="id">Franchise.</param>
@@ -82,10 +92,23 @@ public class AdminController : ControllerBase
     public async Task<ActionResult<PresentationSetting>> SetPresentation(Guid id, [FromBody] PresentationSetting request)
     {
         if (await _store.GetAsync(id).ConfigureAwait(false) is null) { return NotFound(); }
+        List<DisplayLibrary>? chosen = null;
+        if (request.DisplayLibraryIds is { } libraries)
+        {
+            var all = _library.AllLibraries();
+            chosen = [];
+            foreach (var l in libraries.Where(l => l != Guid.Empty).Distinct())
+            {
+                if (all.FirstOrDefault(x => x.Id == l) is not { } found) { return BadRequest($"Library {l:N} does not exist."); }
+                chosen.Add(new DisplayLibrary(found.Id, found.Name, found.Locations));
+            }
+        }
+
         _settings.SetShowInLibrary(id, request.ShowInLibrary);
         _settings.SetHideOriginals(id, request.HideOriginals);
         if (request.Description is not null) { _settings.SetDescription(id, request.Description); }
-        return new PresentationSetting(request.ShowInLibrary, request.HideOriginals, _settings.DescriptionOf(id));
+        if (chosen is not null) { _settings.SetDisplayLibraries(id, chosen); }
+        return PresentationOf(id);
     }
 
     /// <summary>Lists all franchises, including broken ones.</summary>
