@@ -1,6 +1,6 @@
 # Pokémon franchise: proposed configuration and isolated validation (Phase 7.4)
 
-Status: **validated in the isolated instance only. The production franchise has NOT been created** (approval gate).
+Status: **created in production (Phase 7.5, 2026-12-02); awaiting the user's manual acceptance. Original-item hiding stays OFF until then.**
 Evidence tags: [RUN] = measured in the isolated Docker instance (synthetic fixtures built from a read-only snapshot of the real library: real names, dates, TMDb ids and S/E numbering; tiny clips; generated flat-colour posters).
 
 ## 1. Proposed structure
@@ -18,7 +18,7 @@ One franchise "Pokémon" (one BoxSet, 38 top-level members: 5 series + 33 movies
 | Detective Pikachu | 447404 | standalone |
 
 **View 1, "Release order"** (Flat, Chronological): everything by release date; films land between the episodes aired around them (First Movie and Pikachu's Vacation between S1E54 and S1E55 [RUN]).
-**View 2, "Ash's story (proposed order)"** (Flat, Manual, proposal only): main series, with the 28 original-continuity films anchored directly after the last episode aired before their release (e.g. First Movie after S1E54, Movie 2000 after S2E24, Volcanion after S19E33) [RUN]; then Chronicles; group "Alternate continuity films" (4); Origins, Generations, Concierge as separate series sections; group "Standalone productions" (Detective Pikachu). Origins, Concierge and Detective Pikachu are never placed inside Ash's chronology.
+**View 2, "Ash's story (provisional order)"** (Flat, Manual, proposal only): main series, with the 28 original-continuity films anchored directly after the last episode aired before their release (e.g. First Movie after S1E54, Movie 2000 after S2E24, Volcanion after S19E33) [RUN]; then Chronicles; group "Alternate Continuity" (4); Origins, Generations, Concierge as separate series sections; group "Standalone Productions" (Detective Pikachu). Origins, Concierge and Detective Pikachu are never placed inside Ash's chronology.
 Built by `tools/pokemon/franchise/build_franchise.py` (dry run by default; `--apply` creates; refuses if the franchise already exists; finds items by TMDb id so it uses the real post-migration identities).
 
 ## 2. Validation results [RUN]
@@ -35,5 +35,26 @@ Built by `tools/pokemon/franchise/build_franchise.py` (dry run by default; `--ap
 6. Watchlist (KefinTweaks) cannot be reproduced in isolation by project rule; only the URL navigation (`home?pageTab=watchlist`) was tested. Playback itself cannot be decoded headless; verified that the original item is sent to the session.
 7. One uncaught `ReferenceError: e is not defined` appears in the console during the Play step together with Jellyfin's headless HLS error; attributed to Jellyfin Web's player by timing, not confirmed.
 
-## 4. Approval gate
-To create in production, the user approves: (a) the structure above, (b) the franchise name (limitation 1), (c) the section DisplayName overrides (limitation 2). Then run `build_franchise.py` against production with `--apply` (needs the user's authorization, key file). No plugin release is needed (0.3.1.1).
+## 4. Production (Phase 7.5)
+- Franchise `be5d41323c0f4789bcc3421e2c752312`, collection `e5b69bae3002039eea56eed8be211037`, views Release order `07e67403a64f4275a974da54d2c0a02f` (default, first) and Ash's story (provisional order) `94f9d74b2c4b4e7fb4e92f065508a073`. Plugin 0.3.1.1 Active (verified before applying); projection InSync; ShowInLibrary on, HideOriginals off.
+- Changes versus the isolated build: descriptive section names (Pokémon Chronicles / Origins / Generations / Concierge, both views), groups "Alternate Continuity" and "Standalone Productions", narrative view named "provisional". **The narrative anchors are computed from release dates and are NOT independently verified; the view stays provisional.**
+- Safeguards [RUN]: pre-creation export of all franchise configurations and a user-data baseline in `~/pokemon-migration/franchise-pre/` (outside Git); builder refuses an existing "Pokémon" franchise; all 38 identities found by unique TMDb id.
+- `tools/pokemon/franchise/verify_production.py check ~/pokemon-migration/franchise-pre/baseline.json` (read-only): ALL CHECKS PASSED: 38 sources Resolved and distinct, collection = the same 38 top-level members, expected timeline 1,225 + 42 + 33 = 1,300 unique original ids, Season 0 hidden and 4 section names in both views, 28 anchors, both groups, presentation, the 3 user-data records (S9E26 played, S1E38 resume 9,231,876,340, a Concierge S1E1 resume) unchanged, Dragon Ball admin detail byte-identical. An API key has no user session, so the browse endpoints (Timeline/Sections) return 403 for it: timeline counts above are derived from native items plus the document, and are measured by the browser snippet below.
+- Not yet verified: restart persistence (restarting `jellyfin.service` is the user's step).
+
+### Manual acceptance (user)
+1. Anime library: one "Pokémon" franchise card (subtitle Franchise) beside the five original series; open it: Seasons 1-25 named as before, then Pokémon Chronicles/Origins/Generations/Concierge, then 33 film/special cards; "Show as" Timeline and Chronological; View selector: Release order first.
+2. Browser console on the franchise page, counts (expect 1300 / 1300 / 62 and 31):
+```js
+(async()=>{const a=(p,q)=>ApiClient.ajax({type:'GET',url:ApiClient.getUrl('FranchiseOrganizer/'+p,q),dataType:'json'});const f=(await a('Franchises')).Items.find(x=>x.Name==='Pokémon');const vs=await a(`Franchises/${f.Id}/Views`);const r={};for(const v of vs){for(const o of ['manual','chronological']){let s=0,ids=[];for(;;){const p=await a(`Franchises/${f.Id}/Views/${v.Id}/Timeline`,{order:o,startIndex:s,limit:200});ids.push(...p.Items.map(e=>e.Item.Id));s+=p.Items.length;if(!p.Items.length||s>=p.TotalRecordCount)break}r[v.Name+'/'+o]=[ids.length,new Set(ids).size]}r[v.Name+'/sections']=(await a(`Franchises/${f.Id}/Views/${v.Id}/Sections`,{presentation:'flat',limit:200})).TotalRecordCount}return r})()
+```
+3. Playback: play a Movies-library film (e.g. Detective Pikachu) from the franchise page; play an episode; resume S1E38 "Cyber Soldier Porygon" (should offer 9,231,876,340 ticks ≈ 15 min) from the franchise page and from the native page; S9E26 stays Played.
+4. Restart `jellyfin.service`, rerun `python3 -I tools/pokemon/franchise/verify_production.py check ~/pokemon-migration/franchise-pre/baseline.json` and the franchise page.
+5. Only after you accept: tell me to enable original-item hiding (not done).
+
+## 5. Outstanding limitations (for later investigation)
+1. Excessive "Load more" presses (50 per page; 25 for the whole timeline).
+2. Automatic (scroll-triggered) timeline loading not demonstrated in headless Firefox.
+3. Supplementary series cannot be grouped.
+4. Actual Watchlist (KefinTweaks) compatibility untested here.
+5. The `ReferenceError: e is not defined` during playback: **investigated, not ours [RUN]**. `research/phase0/errtrace.mjs` captured it: `error` event from a `blob:` script at line 1 (hls.js transmuxer worker) with no stack, fired together with `HLS Error ... internalException`, and it reproduces identically with Jellyfin's native Play button on a native episode page. Cause inside the blob is not identified (no stack); no plugin code involved. `phase74.mjs` still filters this exact message only; revisit with a real browser.

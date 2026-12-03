@@ -103,6 +103,8 @@ def main():
     for t, (cont, cat) in spec.MOVIES.items():
         edit("POST", f"/Views/{view}/Nodes", {"Type": "item", "ItemId": movies[t]["Id"], "Category": cat})
     edit("PUT", f"/Views/{view}/Overrides", {"NodeId": main_node, "SeasonNumber": 0, "Hidden": True})
+    for k, nm in spec.SECTION_NAMES.items():
+        edit("PUT", f"/Views/{view}/Overrides", {"NodeId": node_of[src_of[series[k]["Id"].replace("-", "")]], "SeasonNumber": 1, "DisplayName": nm})
     # --- view 2: Ash's story, manual order, films anchored
     r, _ = api.call("POST", f"{A}/{fid}/Views", {"Name": spec.NARRATIVE_VIEW, "Presentation": "Flat", "Ordering": "Manual"}, {"If-Match": api.call("GET", f"{A}/{fid}")[1]["ETag"]})
     v2 = next(v["Id"] for v in doc()["Views"] if v["Name"] == spec.NARRATIVE_VIEW)
@@ -124,6 +126,8 @@ def main():
         if cont == "standalone": add({"Type": "item", "ItemId": movies[t]["Id"], "Category": cat, "ParentGroupId": g2})
     node2 = {n["SourceId"]: n["Id"] for n in next(v for v in doc()["Views"] if v["Id"] == v2)["Nodes"] if n.get("SourceId") and n["type"] == "series"}
     edit("PUT", f"/Views/{v2}/Overrides", {"NodeId": node2[src_of[series["main"]["Id"].replace("-", "")]], "SeasonNumber": 0, "Hidden": True})
+    for k, nm in spec.SECTION_NAMES.items():
+        edit("PUT", f"/Views/{v2}/Overrides", {"NodeId": node2[src_of[series[k]["Id"].replace("-", "")]], "SeasonNumber": 1, "DisplayName": nm})
     out, _ = api.call("POST", f"{A}/{fid}/Sync")
     print("done", json.dumps({"franchise": fid, "views": {v["Name"]: v["Id"] for v in doc()["Views"]}, "projection": out["Projection"]["Status"]}))
 

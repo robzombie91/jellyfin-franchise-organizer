@@ -1,3 +1,7 @@
+## Phase 7.5: Pokémon franchise CREATED in production; at the manual acceptance gate (2026-12-02)
+- Franchise be5d41323c0f4789bcc3421e2c752312, collection e5b69bae3002039eea56eed8be211037, 38 members, 1,300 expected timeline entries; `verify_production.py` ALL CHECKS PASSED; Dragon Ball and user-data records unchanged; plugin still 0.3.1.1; hiding OFF. Pre-creation exports in `~/pokemon-migration/franchise-pre/`. Restart persistence and browser/playback acceptance are the user's; instructions in `POKEMON_FRANCHISE.md` section 4. Ash's view is provisional (anchors unverified). Limitations: section 5 (ReferenceError investigated: hls blob worker, reproduces with native Play).
+- Next: user acceptance, then (on request) enable hiding. Do not begin Phase 8.
+
 ## Phase 7.4 isolated validation DONE; stopped at the production franchise approval gate (2026-12-02)
 - Proposal, results, measurements and limitations: `POKEMON_FRANCHISE.md`. Isolated: phase74.py 27/27, phase74.mjs all pass. Builder: `tools/pokemon/franchise/build_franchise.py` (dry run default). Production franchise NOT created, no release, hiding off, Dragon Ball untouched.
 - Next (needs approval): decide franchise name and section DisplayNames (limitations 1-2), then build in production with `--apply`. Do not begin Phase 8.

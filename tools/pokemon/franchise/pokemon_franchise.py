@@ -50,6 +50,9 @@ MOVIES = {
 }
 
 RELEASE_VIEW = "Release order"
-NARRATIVE_VIEW = "Ash's story (proposed order)"
-GROUP_ALTERNATE = "Alternate continuity films"
-GROUP_STANDALONE = "Standalone productions"
+NARRATIVE_VIEW = "Ash's story (provisional order)"
+GROUP_ALTERNATE = "Alternate Continuity"
+GROUP_STANDALONE = "Standalone Productions"
+
+# Descriptive names for the first (only) season section of each supplementary series, in both views.
+SECTION_NAMES = {"chronicles": "Pokémon Chronicles", "origins": "Pokémon Origins", "generations": "Pokémon Generations", "concierge": "Pokémon Concierge"}
