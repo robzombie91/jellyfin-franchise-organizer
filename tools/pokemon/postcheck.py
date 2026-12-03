@@ -36,6 +36,8 @@ def main():
         nonlocal fails
         print(("PASS " if ok else "FAIL ") + msg); fails += (not ok)
 
+    if not any(items.get(r["dest"]) for r in plan["rows"]) and all(items.get(r["source"]) for r in plan["rows"] if r["source"] in {i.get("Path") for i in old["users"][uid]["items"]}):
+        print("NOTE  the index is identical to the pre-migration state: no library scan has processed the changes yet (scan the Anime and Movies libraries, then run this again)")
     tmdb_movies = []
     for r in plan["rows"]:
         found = items.get(r["dest"], [])
@@ -53,10 +55,15 @@ def main():
     if a.sources_removed:
         left = [r["source"] for r in plan["rows"] if items.get(r["source"])]
         check(not left, f"no item remains at a migrated source path ({len(left)} left)")
-    held = [r for r in csv.DictReader(open(a.mapping, encoding="utf-8")) if r["action"] == "hold"]
-    miss = [r["source"] for r in held if not items.get(os.path.join(plan["source_root"], r["source"]))]
-    check(not miss, f"all {len(held)} held files are still indexed in place" + (f" (missing: {miss[:3]})" if miss else ""))
     oldmap = {i["Id"]: i for i in old["users"][uid]["items"]}
+    oldpaths = {i.get("Path") for i in oldmap.values()}
+    # Files in a folder named "Shorts" are treated by Jellyfin as extras and were never indexed as episodes; only files that WERE indexed
+    # before the migration are expected to be indexed now.
+    held = [(r, os.path.join(plan["source_root"], r["source"])) for r in csv.DictReader(open(a.mapping, encoding="utf-8")) if r["action"] == "hold"]
+    expected = [(r, p) for r, p in held if p in oldpaths]
+    miss = [r["source"] for r, p in expected if not items.get(p)]
+    check(not miss, f"all {len(expected)} held files that were indexed before are still indexed in place" + (f" (missing: {miss[:3]})" if miss else ""))
+    print(f"INFO  {len(held) - len(expected)} held files were not in the index before the migration either (not expected now)")
     for item_id, o in oldmap.items():
         ud = o.get("UserData") or {}
         if not (ud.get("Played") or ud.get("PlaybackPositionTicks")): continue

@@ -34,7 +34,7 @@ class T(unittest.TestCase):
         json.dump({"source_root": "/mnt/disk1/Anime/Pokemon", "rows": [{"source": SRC, "dest": DST, "tmdb_type": "movie", "tmdb_id": "1"}, {"source": EPS, "dest": EPD, "tmdb_type": "tv", "tmdb_id": "7"}]}, open(tmp + "/plan/plan.json", "w"))
         with open(tmp + "/m.csv", "w", newline="") as f:
             w = csv.DictWriter(f, fieldnames=["source", "action"]); w.writeheader(); w.writerow({"source": "Season 0/held.mkv", "action": "hold"})
-        json.dump({"users": {"u1": {"name": "rob", "items": [{"Id": "main", "Name": "Porygon", "UserData": {"Played": False, "PlayCount": 1, "PlaybackPositionTicks": 100}}]}}}, open(tmp + "/ex.json", "w"))
+        json.dump({"users": {"u1": {"name": "rob", "items": [{"Id": "h", "Path": HELD}, {"Id": "main", "Name": "Porygon", "UserData": {"Played": False, "PlayCount": 1, "PlaybackPositionTicks": 100}}]}}}, open(tmp + "/ex.json", "w"))
         r = subprocess.run([sys.executable, "-I", f"{HERE}/postcheck.py", "--plan", tmp + "/plan", "--mapping", tmp + "/m.csv", "--export", tmp + "/ex.json", "--url", f"http://127.0.0.1:{srv.server_port}", "--key-file", key, "--sources-removed"], capture_output=True, text=True)
         srv.shutdown(); return r
 
