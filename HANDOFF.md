@@ -1,3 +1,7 @@
+## Migration phase CLOSED; Phase 7.4 (unified Pokémon franchise) in progress (2026-12-02)
+- Production postcheck ALL CHECKS PASSED (75 files, 33 movies/specials + 42 episodes indexed, IDs and numbering match, playback records unchanged); results in `POKEMON_AUDIT.md` section 13. Migration archive and rollback records are preserved; nothing further to do for the migration.
+- Phase 7.4 constraints: no media/NFO changes, Dragon Ball untouched, no plugin release without approval, no production franchise before isolated validation and review, original-item hiding stays disabled, no Phase 8. Stop at the production franchise creation approval gate.
+
 ## Phase 7.1 migration executed and verified on disk; Jellyfin index not yet updated (scan pending) (2026-12-02)
 - User ran execute, verify, finalize: 75 files OK, 0 sources left. Postcheck reported 77 failures; investigated read-only (`POKEMON_AUDIT.md` section 12): **no library scan has processed the changes** (index identical to the pre-migration export, last Scan Media Library 2026-12-01 21:46, no scan lines in the journal); permissions are fine; the 6+7 shorts were never indexed because Jellyfin treats a `Shorts` folder as extras; `postcheck.py` fixed accordingly (held-file check now relative to the pre-migration export).
 - Next: the user scans the Anime and Movies libraries (supervised), then re-runs postcheck; only after `ALL CHECKS PASSED` may the unified Pokémon franchise be created. Rollback R2 remains available. Playback records (S9E26, S1E38) unchanged.

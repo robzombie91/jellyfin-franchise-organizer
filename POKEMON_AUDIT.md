@@ -236,3 +236,10 @@ GET only; keys are read from files (mode 600) or environment variables, never pr
 - **Postcheck defect fixed (affects 2 of the 77 failure lines)**: the 6 shorts moved and 7 of the held shorts live in a folder named `Shorts`, which Jellyfin treats as an extras folder, so they were **never indexed as episodes**, before or after (6 of the 75 "sources" and 7 of the 22 "held files" were never in the index; the user's report named 3 of those 7 because the script prints only the first 3). The script now expects a held file to be indexed only if it was in the pre-migration export, and prints a note when the index is unchanged. The 69 "obsolete sources remain" is real and will clear after the scan.
 - Pagination, parameters and path matching were checked: the same queries reproduce the pre-migration export exactly (1,306 items), so they are correct. Playback records: S9E26 and S1E38 unchanged [RUN].
 - Not done (as instructed): no scan, rollback, re-finalize, deletion, metadata change or franchise creation.
+
+## 13. Migration phase closed (2026-12-02)
+Production postcheck after the supervised scan: **ALL CHECKS PASSED** (exit statuses 0 0).
+- 75 media files migrated and hash-verified; 33 movies and standalone specials indexed in Movies, 42 episodes indexed across four independent series (Chronicles 16, Origins 4, Generations 18, Concierge 4); all expected TMDb ids and episode numbers match; no migrated source path remains indexed.
+- 15 previously indexed held files remain indexed; 7 further held files (all in `Shorts` folders, which Jellyfin treats as extras) were never indexed and stay outside scope.
+- Both original playback records (S9E26 played, S1E38 resume) are unchanged. The archive (`~/pokemon-migration/plan`, `plan-v1`, `plan-v2`, logs) and rollback records are preserved.
+- Read-only snapshot used for the franchise design [RUN]: main series "Pokémon" (TMDb 60572) has 25 seasons with 1,222 episodes plus a 17-item Specials season (the held files); movies carry their TMDb premiere dates (1998-07-18 ... 2020-12-25).
