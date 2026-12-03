@@ -15,3 +15,4 @@ tools/pokemon/plan*/
 # Pokémon franchise snapshot (library metadata)
 tools/pokemon/franchise/snapshot.json
 tools/pokemon/franchise/out/
+tools/pokemon/franchise/snapshot_*.json
