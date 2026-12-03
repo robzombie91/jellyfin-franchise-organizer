@@ -143,8 +143,11 @@ backup() {
   say "backup complete: $dir"; ls -lh "$dir"
 }
 
+# The newest FULL backup (made by 'backup': both archives present) from the last 24 hours. Pre-upgrade snapshots also carry a COMPLETE
+# marker but hold only the plugin and its data; they are never a backup of the server, whatever their name sorts like.
 recent_backup() {
-  find "$BACKUPS" -mindepth 2 -maxdepth 2 -name COMPLETE -mmin -1440 2>/dev/null | sort | tail -1 | xargs -r dirname
+  find "$BACKUPS" -mindepth 2 -maxdepth 2 -name COMPLETE -mmin -1440 -execdir test -f data.tar.gz -a -f config.tar.gz \; -printf '%T@ %h\n' 2>/dev/null \
+    | sort -n | tail -1 | cut -d' ' -f2-
 }
 
 put_plugin() {  # put_plugin <artifact dir> <plugin dir name>: copy a verified artifact into place with the right owner and modes

@@ -7,6 +7,16 @@ import json, os, subprocess, sys, urllib.request, urllib.error
 import jf
 
 TAG = b'<script defer src="../FtProbe/client.js"></script>'
+# Franchise Organizer's own in-memory tag (src/.../Web/WebIntegration.cs): present whenever File Transformation is installed.
+PLUGIN_TAG = b'<script type="module" src="../FranchiseOrganizer/Client/main.js"></script>'
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
+
+
+def build_version():
+    """The version of the build under test, from the project file (single source; build.yaml and meta.json are tested to agree)."""
+    import re
+    text = open(os.path.join(ROOT, "src", "Jellyfin.Plugin.FranchiseOrganizer", "Jellyfin.Plugin.FranchiseOrganizer.csproj")).read()
+    return re.search(r"<Version>([^<]+)</Version>", text).group(1)
 failures = 0
 
 
@@ -38,7 +48,7 @@ def api():
         code, _ = fetch(path, headers)
         check(f"health rejects {label}", code == 401, code)
     code, body = fetch(path, auth(jf.token()))
-    check("health as admin", code == 200 and json.loads(body) == {"Status": "ok", "Version": "0.3.0.0"}, f"{code} {body!r}")
+    check("health as admin", code == 200 and json.loads(body) == {"Status": "ok", "Version": build_version()}, f"{code} {body!r}")
 
     users, _ = jf.call("GET", "/Users")
     if not any(u["Name"] == "viewer" for u in users):
@@ -60,11 +70,13 @@ def web(expect):
     stock = subprocess.run(["docker", "exec", "jf-test", "cat", "/jellyfin/jellyfin-web/index.html"],
                            check=True, capture_output=True).stdout
     check("file on disk has no injected tag", TAG not in stock)
-    want = stock if expect == "stock" else stock.replace(b"</body>", TAG + b"</body>")
+    # Both tags go in front of </body>; File Transformation runs the probe's and the plugin's callbacks in registration order.
+    wants = [stock] if expect == "stock" else [stock.replace(b"</body>", a + b + b"</body>") for a, b in ((TAG, PLUGIN_TAG), (PLUGIN_TAG, TAG))]
+    want = wants[0]
     for path in ("/web/", "/web/index.html"):
         for attempt in (1, 2):
             code, body = fetch(path)
-            check(f"{path} #{attempt} is {expect}", code == 200 and body == want,
+            check(f"{path} #{attempt} is {expect}", code == 200 and body in wants,
                   f"{code} {len(body)} bytes, expected {len(want)}")
     check("server API answers", fetch("/health")[1] == b"Healthy")
 

@@ -6,6 +6,10 @@
   jfu-api.py create                     exports the configuration, then creates the one franchise
   jfu-api.py verify [--edited]          runs one reconciliation, then compares the server with the baseline
   jfu-api.py verify-upgrade <version>   after an upgrade or rollback: expected plugin version, same franchise and collection, hiding off, browser data
+  jfu-api.py config-baseline            GET only: records EVERY existing franchise as it is now (documents, presentation settings, collections),
+                                        the media and watch state of all their sources; nothing is assumed about how many there are
+  jfu-api.py config-verify <version> [--display-set]   after an upgrade or rollback: the live configuration equals config-baseline (any number of
+                                        franchises), plugin version, client files, reconciliation; --display-set allows DisplayLibraryIds to differ
   jfu-api.py cleanup                    removes the plugin's collections (rollback; media untouched)
   jfu-api.py export                     saves the franchise configuration
 
@@ -325,6 +329,94 @@ def verify_upgrade(args):
     sys.exit(0 if ok else 1)
 
 
+PRESENTATION_FIELDS = ("ShowInLibrary", "HideOriginals", "Description")
+VOLATILE = ("Projection",)
+
+
+def presentation_of(fid):
+    """Presentation settings with the fields every version has; DisplayLibraryIds (0.3.2.0+) is [] (automatic) where the version has none."""
+    p = get(f"{ADMIN}/Franchises/{fid}/Presentation")
+    out = {k: p.get(k) for k in PRESENTATION_FIELDS}
+    out["DisplayLibraryIds"] = sorted(i.replace("-", "").lower() for i in (p.get("DisplayLibraryIds") or []))
+    return out
+
+
+def franchise_states():
+    """Everything the plugin holds per franchise, derived from the live server (any number of franchises)."""
+    out = {}
+    for f in get(ADMIN + "/Franchises")["Items"]:
+        detail = get(f"{ADMIN}/Franchises/{f['Id']}")
+        out[f["Id"]] = {"document": {k: v for k, v in detail.items() if k not in VOLATILE}, "presentation": presentation_of(f["Id"])}
+    return out
+
+
+def config_baseline():
+    franchises = franchise_states()
+    if not franchises:
+        raise SystemExit("STOP: no franchise exists; nothing to protect (use baseline/create for the first one)")
+    ids = sorted({s["ItemId"] for f in franchises.values() for s in f["document"].get("Sources", []) if s.get("ItemId")})
+    state = {"takenAt": time.time(), "plugins": plugins(), "franchises": franchises, "seriesIds": ids,
+             "libraries": {f["Name"]: saver_summary(f) for f in libraries()}, **snapshot(ids)}
+    path = save("config-baseline.json", state)
+    print(f"franchises {len(franchises)}: " + ", ".join(f"{f['document'].get('Name')} ({len(f['document'].get('Sources', []))} sources)" for f in franchises.values()))
+    print(f"items {len(state['media'])}, users {len(state['userData'])}, collections {len(state['collections'])}\nsaved", path)
+
+
+def version_tuple(v):
+    return tuple(int(x) for x in v.split("."))
+
+
+def config_verify(args):
+    expected = next((a for a in args if not a.startswith("--")), None) or sys.exit("give the expected plugin version, e.g. 0.3.2.0")
+    display_set = "--display-set" in args
+    base = load("config-baseline.json")
+    ok = True
+
+    def result(name, passed, detail=""):
+        nonlocal ok
+        ok &= bool(passed)
+        print("PASS" if passed else "FAIL", name, "" if passed else detail)
+
+    mine = [p for p in plugins() if p[0] == "Franchise Organizer"]
+    result(f"exactly one Franchise Organizer {expected}, Active", mine == [("Franchise Organizer", expected, "Active")], mine)
+    now = franchise_states()
+    result(f"the same {len(base['franchises'])} franchise(s): " + ", ".join(sorted(f["document"].get("Name") or "?" for f in base["franchises"].values())),
+           sorted(now) == sorted(base["franchises"]), (sorted(base["franchises"]), sorted(now)))
+    for fid, was in base["franchises"].items():
+        name, cur = was["document"].get("Name"), now.get(fid)
+        if cur is None:
+            continue
+        result(f"{name}: franchise document identical (sources, views, overrides, ETag, collection ID)", cur["document"] == was["document"],
+               differences("document", was["document"], cur["document"]))
+        want, have = dict(was["presentation"]), dict(cur["presentation"])
+        if display_set:
+            want.pop("DisplayLibraryIds"); have.pop("DisplayLibraryIds")
+        result(f"{name}: presentation settings identical (card, hiding, description" + ("" if display_set else ", display libraries") + ")", have == want, (want, have))
+        if not was["presentation"]["DisplayLibraryIds"] and not display_set:
+            result(f"{name}: automatic placement (no display libraries chosen)", cur["presentation"]["DisplayLibraryIds"] == [], cur["presentation"])
+        result(f"{name}: every source still resolves", all(s.get("Status") == "Resolved" for s in (cur["document"].get("Sources") or [])), cur["document"].get("Sources"))
+    snap = snapshot(base["seriesIds"])
+    for label in ("media", "playback", "collections", "counts", "visible"):
+        found = differences(label, base[label], snap[label])
+        result(f"{label} identical to the baseline", not found, found[:20])
+    for user, states in base["userData"].items():
+        found = differences("watch state", states, snap["userData"].get(user, {}))
+        result(f"watch states and resume positions identical (user {user[:6]})", not found, found[:20])
+    result("saver settings of the existing libraries unchanged", {k: {f["Name"]: saver_summary(f) for f in libraries()}.get(k) for k in base["libraries"]} == base["libraries"])
+    if version_tuple(expected) >= (0, 3, 0, 0):
+        client = ["main.js", "browser.js", "editor.js", "library.js", "dom.js", "franchise.css"] + (["order.js", "routes.js"] if version_tuple(expected) >= (0, 3, 1, 1) else [])
+        for name in client:
+            code = urllib.request.urlopen(f"{URL}/FranchiseOrganizer/Client/{name}", timeout=20).status
+            result(f"client file {name} is served", code == 200, code)
+        index = urllib.request.urlopen(f"{URL}/web/index.html", timeout=20).read().decode()
+        result("File Transformation injects the client into index.html", "FranchiseOrganizer/Client/main.js" in index)
+    status = request("POST", ADMIN + "/Reconciliation")
+    reps = {f["Id"]: f for f in status["Report"]["Franchises"]}
+    result("reconciliation: every franchise InSync with no writes", all(fid in reps and reps[fid]["Status"] == "InSync" and reps[fid]["Writes"] == 0 for fid in base["franchises"]),
+           {k: (v["Status"], v["Writes"]) for k, v in reps.items()})
+    sys.exit(0 if ok else 1)
+
+
 def state():
     """Prints what an upgrade or rollback must keep, as stable JSON: plugin version, franchise, collection ID, presentation settings."""
     fid = load("created.json")["Franchise"]["Id"]
@@ -355,6 +447,10 @@ if __name__ == "__main__":
         actions[command]()
     elif command == "baseline":
         baseline(rest)
+    elif command == "config-baseline":
+        config_baseline()
+    elif command == "config-verify":
+        config_verify(rest)
     elif command == "verify-upgrade":
         verify_upgrade(rest)
     elif command == "create":

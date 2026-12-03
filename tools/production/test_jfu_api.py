@@ -116,5 +116,98 @@ class Sequence(unittest.TestCase):
         self.assertEqual(self.run_command(api.verify)[0], 1)
 
 
+class MultiFranchise(unittest.TestCase):
+    """config-baseline / config-verify derive everything from the live server: three franchises (as in production: Dragon Ball, Pokémon,
+    Digimon), different sizes and non-default settings, no fixed counts."""
+    def setUp(self):
+        self.files = {}
+        self.docs = {f"f{i}": {"Id": f"f{i}", "Name": n, "CollectionId": f"c{i}", "Revision": f"r{i}", "Views": [{"Id": "v"}],
+                               "Sources": [{"Status": "Resolved", "ItemId": f"s{i}{j}"} for j in range(k)]}
+                     for i, (n, k) in enumerate((("Dragon Ball", 2), ("Pokémon", 38), ("Digimon", 5)))}
+        self.pres = {"f0": {"ShowInLibrary": True, "HideOriginals": False}, "f1": {"ShowInLibrary": True, "HideOriginals": True, "Description": "d"},
+                     "f2": {"ShowInLibrary": True, "HideOriginals": False}}
+        self.version = "0.3.1.1"
+        self.userdata = {"u": {"e1": {"Played": True, "PlaybackPositionTicks": 0}}}
+        self.reports = lambda: [{"Id": i, "Status": "InSync", "Writes": 0} for i in self.docs]
+        api.get = self.get
+        api.request = lambda *a, **k: {"Report": {"Franchises": self.reports()}}
+        api.snapshot = lambda ids: {"media": {i: {"n": 1} for i in ids}, "userData": json_copy(self.userdata), "playback": {"e": [1]},
+                                    "collections": {f"c{i}": {"members": [1]} for i in range(3)}, "counts": {"Series": 45}, "visible": {"u": {"series": ids}}}
+        api.save = lambda name, value: self.files.__setitem__(name, value) or name
+        api.load = lambda name: self.files[name]
+        api.libraries = lambda: []
+        api.saver_summary = lambda f: {}
+        api.plugins = lambda: [("Franchise Organizer", self.version, "Active")]
+
+        class Page:
+            status = 200
+            def read(self):
+                return b"FranchiseOrganizer/Client/main.js"
+        api.urllib.request.urlopen = lambda *a, **k: Page()
+
+    def get(self, path):
+        if path.endswith("/Admin/Franchises"):
+            return {"TotalRecordCount": len(self.docs), "Items": [{"Id": i} for i in self.docs]}
+        fid = path.split("/Franchises/")[1].split("/")[0]
+        return self.pres[fid] if path.endswith("/Presentation") else self.docs[fid]
+
+    def run_command(self, fn, *args):
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            try:
+                fn(*args); code = 0
+            except SystemExit as e:
+                code = e.code
+        return code, out.getvalue()
+
+    def test_any_number_of_franchises_and_settings_pass_after_a_pure_upgrade(self):
+        self.assertEqual(self.run_command(api.config_baseline)[0], 0)
+        self.version = "0.3.2.0"          # the upgrade adds DisplayLibraryIds = [] (automatic) to the presentation
+        for p in self.pres.values():
+            p["DisplayLibraryIds"] = []
+        code, out = self.run_command(api.config_verify, ["0.3.2.0"])
+        self.assertEqual(code, 0, out)
+        self.assertIn("the same 3 franchise(s)", out)
+        self.assertIn("automatic placement", out)
+
+    def test_catches_each_kind_of_damage(self):
+        cases = [("a franchise vanished", lambda: self.docs.pop("f2")),
+                 ("a duplicate franchise appeared", lambda: (self.docs.update(f9={**self.docs["f0"], "Id": "f9"}), self.pres.update(f9=dict(self.pres["f0"])))),
+                 ("a document changed", lambda: self.docs["f1"].update(Revision="r-other")),
+                 ("hiding was reset", lambda: self.pres["f1"].update(HideOriginals=False)),
+                 ("description lost", lambda: self.pres["f1"].pop("Description")),
+                 ("automatic placement was replaced by a choice", lambda: self.pres["f0"].update(DisplayLibraryIds=["abc"])),
+                 ("a watch state changed", lambda: self.userdata["u"]["e1"].update(Played=False)),
+                 ("a source stopped resolving", lambda: self.docs["f1"]["Sources"][3].update(Status="Missing"))]
+        for label, damage in cases:
+            with self.subTest(label):
+                self.setUp()
+                self.run_command(api.config_baseline)
+                self.version = "0.3.2.0"
+                for p in self.pres.values():
+                    p["DisplayLibraryIds"] = []
+                damage()
+                self.assertEqual(self.run_command(api.config_verify, ["0.3.2.0"])[0], 1, label)
+
+    def test_display_set_allows_only_the_display_libraries_to_change(self):
+        self.run_command(api.config_baseline)
+        self.version = "0.3.2.0"
+        for p in self.pres.values():
+            p["DisplayLibraryIds"] = []
+        self.pres["f1"]["DisplayLibraryIds"] = ["ABC-DEF"]
+        self.assertEqual(self.run_command(api.config_verify, ["0.3.2.0"])[0], 1)
+        self.assertEqual(self.run_command(api.config_verify, ["0.3.2.0", "--display-set"])[0], 0)
+        self.pres["f1"]["HideOriginals"] = False
+        self.assertEqual(self.run_command(api.config_verify, ["0.3.2.0", "--display-set"])[0], 1)
+
+    def test_no_franchise_is_refused(self):
+        self.docs.clear()
+        self.assertNotEqual(self.run_command(api.config_baseline)[0], 0)
+
+
+def json_copy(x):
+    import json
+    return json.loads(json.dumps(x))
+
+
 if __name__ == "__main__":
     unittest.main()
