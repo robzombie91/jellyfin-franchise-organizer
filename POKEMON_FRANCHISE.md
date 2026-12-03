@@ -1,6 +1,6 @@
 # Pokémon franchise: proposed configuration and isolated validation (Phase 7.4)
 
-Status: **created in production (Phase 7.5, 2026-12-02); awaiting the user's manual acceptance. Original-item hiding stays OFF until then.**
+Status: **created in production (Phase 7.5, 2026-12-02); manual acceptance found two discrepancies, both explained in section 6 (no plugin defect). Original-item hiding stays OFF until then.**
 Evidence tags: [RUN] = measured in the isolated Docker instance (synthetic fixtures built from a read-only snapshot of the real library: real names, dates, TMDb ids and S/E numbering; tiny clips; generated flat-colour posters).
 
 ## 1. Proposed structure
@@ -58,3 +58,24 @@ Built by `tools/pokemon/franchise/build_franchise.py` (dry run by default; `--ap
 3. Supplementary series cannot be grouped.
 4. Actual Watchlist (KefinTweaks) compatibility untested here.
 5. The `ReferenceError: e is not defined` during playback: **investigated, not ours [RUN]**. `research/phase0/errtrace.mjs` captured it: `error` event from a `blob:` script at line 1 (hls.js transmuxer worker) with no stack, fired together with `HLS Error ... internalException`, and it reproduces identically with Jellyfin's native Play button on a native episode page. Cause inside the blob is not identified (no stack); no plugin code involved. `phase74.mjs` still filters this exact message only; revisit with a real browser.
+
+## 6. Acceptance discrepancies (Phase 7.5 follow-up, read-only investigation)
+**Live counts 1,297 (not 1,300): the verifier's expectation was wrong; the plugin is right [SRC+RUN].**
+- The three missing entries are the main-series files that live in the physical `Season 0/Specials/` folder but whose metadata says Season 1 (Jellyfin matched them to real episodes by name/provider id):
+  - `62f4734f67aac12ed8668daacd7b95af` "The Problem with Paras", metadata S1E44, `Season 0/Specials/[Anime Time] Pokemon Special - Distant Blue Sky.mkv` (Tmdb 984017)
+  - `dae04cd890c7c7a04ccfed1c6d3544cc` same metadata S1E44, `…/[Anime Time] Pokemon - Mewtwo - Prologue To Awakening.mkv`
+  - `93553b29862c1059e34900ce59042cf4` "Holy Matrimony!", metadata S1E48, `…/[Anime Time]Pokemon Specials - The Legend Of Xyand Z.mkv` (Tmdb 984021)
+  (The legitimate files for those episodes, `Season 1/…1x44…` `653fa7b7…` and `…1x48…` `0461f3c9…`, are in the timeline.) They are unresolved held Season 0 files (see POKEMON_AUDIT.md), so excluding them is exactly the approved configuration.
+- Mechanism: the Season 0 override hides a *season container*. `TimelineEngine.SeasonKeyOf` (Views/TimelineEngine.cs:154) keys an episode by its season item's number, falling back to the episode's own metadata season only if there is no season item; `IsHidden(series, key)` is checked at line 368. So these three (container Season 0) are hidden even though their metadata says S1. Not permissions, virtual items, missing metadata or eligibility: all three are ordinary FileSystem episodes, visible to the user through `/Items`.
+- Why the isolated fixture gave 1,300: `fixtures_pokemon.py` builds folders from each episode's metadata season, so it put these three under `Season 1` (hence the duplicate S1E44/S1E48 pairs there). It did not reproduce the physical Season 0 layout. Fixture limitation, not a plugin difference.
+- Old expectation counted episodes by metadata season (1,225 = 1,221 + these 3 + ...). Corrected `verify_production.py` now derives the exclusion from the Season 0 container (the same rule the plugin applies), lists every excluded item and expects 1,222 + 42 + 33 = **1,297**, written to `~/pokemon-migration/franchise-pre/expected-timeline-ids.json`. No assertion was loosened: the unexplained delta is now fully accounted for item by item, and the Season 0 hidden-override checks are unchanged. Result: ALL CHECKS PASSED.
+- Read-only console check (run on any Jellyfin page while logged in; expect `1297 true` and an empty list; the three ids must not appear):
+```js
+(async()=>{const a=(p,q)=>ApiClient.ajax({type:'GET',url:ApiClient.getUrl('FranchiseOrganizer/'+p,q),dataType:'json'});const f=(await a('Franchises')).Items.find(x=>x.Name==='Pokémon');const v=(await a(`Franchises/${f.Id}/Views`))[0];let s=0,ids=[];for(;;){const p=await a(`Franchises/${f.Id}/Views/${v.Id}/Timeline`,{order:'chronological',startIndex:s,limit:200});ids.push(...p.Items.map(e=>e.Item.Id.replace(/-/g,'')));s+=p.Items.length;if(!p.Items.length||s>=p.TotalRecordCount)break}return {n:ids.length,unique:new Set(ids).size===ids.length,wronglyPresent:['62f4734f67aac12ed8668daacd7b95af','dae04cd890c7c7a04ccfed1c6d3544cc','93553b29862c1059e34900ce59042cf4'].filter(i=>ids.includes(i)),ids:ids.sort()}})()
+```
+  (`ids` can be diffed against `expected-timeline-ids.json`.)
+- Proposed corrections: none to the plugin. Optional later: a note in the editor that the hidden Season 0 may contain files whose metadata says another season; and a fixture mode reproducing physical folders. The 3 files are metadata mismatches left by the held Season 0 decisions (no media/NFO change made).
+
+**Playback records (5 vs 3) are ordinary manual testing, no existing record changed [RUN].**
+- The three baseline records compare individually `same`: S9E26 "Pokémon Ranger! Deoxys' Crisis!" played (last played 2026-11-27 18:58Z); S1E38 "Cyber Soldier Porygon" resume 9,231,876,340 ticks, Played false (2026-11-27 19:07Z); Concierge S1E1 "I'm Haru, the New Concierge!" resume 4,809,047,530 ticks (2026-12-03 00:09Z, before the franchise existed at ≈00:31Z).
+- Two additions, both PlayCount 1, position 0, Played true, keyed by provider keys: `fe276c9f796bb10bd1bc6cceffac74f2` "The Case of the K-9 Caper!" (S1E54, last played 00:37:09Z) and `780c67607185c22abdc2d6cc9a304c96` "Pokémon: The First Movie" (Tmdb 10228, 00:37:23Z). They are 14 s apart and ≈6 minutes after creation: S1E54 is the anchor episode and the First Movie follows it in both views, i.e. consistent with the acceptance test of cross-library placement and playback (marked played or played through by the user). Not an unintended write by the plugin (it never writes user data; the verifier is read-only). Nothing was reset or restored. If those two were not intended, unmark them in Jellyfin yourself; the baseline file is untouched, and the verifier now prints ADDED/CHANGED/REMOVED per record and fails only on changed or removed baseline records.

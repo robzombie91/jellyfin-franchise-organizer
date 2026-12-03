@@ -68,17 +68,28 @@ def main():
     def eps(sid):
         out, start = [], 0
         while True:
-            p = get(f"/Items?userId={uid}&ParentId={sid}&Recursive=true&IncludeItemTypes=Episode&Fields=ProviderIds&StartIndex={start}&Limit=500")
+            p = get(f"/Items?userId={uid}&ParentId={sid}&Recursive=true&IncludeItemTypes=Episode&Fields=ProviderIds,Path&StartIndex={start}&Limit=500")
             out += p["Items"]; start += len(p["Items"])
             if not p["Items"] or start >= p["TotalRecordCount"]: return out
     series = [i for i in col if i["Type"] == "Series"]
     movies = [i for i in col if i["Type"] == "Movie"]
     main = next(i for i in series if (i.get("ProviderIds") or {}).get("Tmdb") == str(spec.SERIES["main"])) if series and "ProviderIds" in series[0] else None
     allep = {s["Id"]: eps(s["Id"]) for s in series}
-    nmain = sum(1 for e in allep[next(s["Id"] for s in series if s["Name"] == "Pokémon")] if (e.get("ParentIndexNumber") or 0) > 0)
-    nother = sum(len(v) for k, v in allep.items() if k != next(s["Id"] for s in series if s["Name"] == "Pokémon"))
-    ids = [e["Id"] for k, v in allep.items() for e in v if not (k == next(s["Id"] for s in series if s["Name"] == "Pokémon") and not (e.get("ParentIndexNumber") or 0) > 0)] + [m["Id"] for m in movies]
-    ok(len(ids) == 1300 and len(set(ids)) == 1300, f"expected timeline: {nmain} main numbered + {nother} miniseries + {len(movies)} films = {len(ids)} entries, {len(set(ids))} unique original ids (no duplicate playable entries)")
+    mainid = next(s["Id"] for s in series if s["Name"] == "Pokémon")
+    seasons = get(f"/Shows/{mainid}/Seasons?userId={uid}")["Items"]
+    s0 = {x["Id"] for x in seasons if x.get("IndexNumber") == 0}
+    ep_season = {}
+    for e in allep[mainid]:
+        ep_season[e["Id"]] = get(f"/Items/{e['Id']}?userId={uid}").get("SeasonId") if (e.get("ParentIndexNumber") or 0) > 0 and "/Season 0/" in e.get("Path", "") else None
+    # The Season 0 override hides the season CONTAINER (physical Season 0 folder), whatever season number an episode's metadata claims.
+    excluded = [e for e in allep[mainid] if (e.get("ParentIndexNumber") or 0) == 0 or "/Season 0/" in e.get("Path", "")]
+    print("main-series episodes excluded by the Season 0 override:", len(excluded))
+    for e in excluded:
+        if (e.get("ParentIndexNumber") or 0) > 0: print("   metadata S%sE%s but in Season 0 folder: %s %s | %s" % (e["ParentIndexNumber"], e.get("IndexNumber"), e["Id"], e["Name"], e["Path"]))
+    ids = [e["Id"] for e in allep[mainid] if e not in excluded] + [e["Id"] for k, v in allep.items() if k != mainid for e in v] + [m["Id"] for m in movies]
+    ok(len(ids) == 1297 and len(set(ids)) == 1297, f"expected timeline {len(ids)} entries, {len(set(ids))} unique (main series outside its Season 0 folder + miniseries + films)")
+    os.makedirs(os.path.expanduser("~/pokemon-migration/franchise-pre"), exist_ok=True)
+    json.dump(sorted(ids), open(os.path.expanduser("~/pokemon-migration/franchise-pre/expected-timeline-ids.json"), "w"))
     views = {v["Name"]: v for v in f["Views"]}
     for vn, v in views.items():
         ok(any(o.get("Hidden") and o["Key"]["SeasonNumber"] == 0 for o in v["SectionOverrides"]), f"{vn}: main-series Season 0 hidden")
@@ -91,7 +102,10 @@ def main():
     pres = get(f"/FranchiseOrganizer/Admin/Franchises/{f['Id']}/Presentation")
     ok(pres["ShowInLibrary"] is True and pres["HideOriginals"] is False, f"presentation {pres}")
     ud = state()
-    ok(ud == base["userdata"], f"user-data records unchanged ({len(ud)} vs {len(base['userdata'])})")
+    for k in sorted(set(ud) | set(base["userdata"])):
+        a, b = base["userdata"].get(k), ud.get(k)
+        print(("  same   " if a == b else "  CHANGED " if a and b else "  REMOVED " if a else "  ADDED   ") + k.split(":")[1], json.dumps(b or a, ensure_ascii=False), "" if a == b or not (a and b) else f"(was {json.dumps(a, ensure_ascii=False)})")
+    ok(all(ud.get(k) == v for k, v in base["userdata"].items()), "every baseline user-data record is unchanged (additions listed above are reported, not failures)")
     ok(dragon() == base["others"], "other franchises (Dragon Ball) byte-identical in their admin detail")
     print("FAILED" if fails else "ALL CHECKS PASSED"); sys.exit(1 if fails else 0)
 

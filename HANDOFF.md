@@ -1,3 +1,8 @@
+## Phase 7.5 acceptance follow-up: both discrepancies explained, no plugin defect (2026-12-03)
+- 1,297 vs 1,300: the 3 missing entries are main-series files in the physical `Season 0/Specials/` folder with metadata S1E44 (x2) and S1E48; the Season 0 override hides the season container, which is the approved exclusion. The verifier's expectation was wrong (counted metadata season) and the isolated fixture did not reproduce the folder layout. Verifier corrected (expects 1,297, lists excluded ids), not loosened. Details and ids: `POKEMON_FRANCHISE.md` section 6.
+- 5 vs 3 user-data records: baseline 3 unchanged; 2 added (S1E54, The First Movie, played 14 s apart after creation) = manual acceptance testing. Nothing restored.
+- Next: user re-checks; hiding still OFF; no plugin change proposed; do not begin Phase 8.
+
 ## Phase 7.5: Pokémon franchise CREATED in production; at the manual acceptance gate (2026-12-02)
 - Franchise be5d41323c0f4789bcc3421e2c752312, collection e5b69bae3002039eea56eed8be211037, 38 members, 1,300 expected timeline entries; `verify_production.py` ALL CHECKS PASSED; Dragon Ball and user-data records unchanged; plugin still 0.3.1.1; hiding OFF. Pre-creation exports in `~/pokemon-migration/franchise-pre/`. Restart persistence and browser/playback acceptance are the user's; instructions in `POKEMON_FRANCHISE.md` section 4. Ash's view is provisional (anchors unverified). Limitations: section 5 (ReferenceError investigated: hls blob worker, reproduces with native Play).
 - Next: user acceptance, then (on request) enable hiding. Do not begin Phase 8.
