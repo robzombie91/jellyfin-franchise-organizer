@@ -153,6 +153,20 @@ public sealed class TimelineTests
     }
 
     [Fact]
+    public void MovieOnlyViewsNeedNoSeasonsAndKeepEveryMovieInBothOrders()
+    {
+        var lib = new Lib();
+        var returns = lib.Item(D(2006, 3, 1)); var beginning = lib.Item(D(2000, 5, 5)); var end = lib.Item(D(2012, 9, 9)); var undated = lib.Item(null);
+        var view = View(Single(lib.Source(returns)), Single(lib.Source(beginning)), Single(lib.Source(end)), Single(lib.Source(undated)));
+
+        Assert.Equal([returns, beginning, end, undated], Ids(Engine.Build(view, TimelineOrder.Manual, lib)));               // the administrator's order
+        Assert.Equal([beginning, returns, end, undated], Ids(Engine.Build(view, TimelineOrder.Chronological, lib)));        // release order, undated last
+        var one = View(Single(lib.Source(end)));
+        Assert.Equal([end], Ids(Engine.Build(one, TimelineOrder.Manual, lib)));
+        Assert.Equal([end], Ids(Engine.Build(one, TimelineOrder.Chronological, lib)));
+    }
+
+    [Fact]
     public void MissingDatesInheritFromNeighboursAndUndatedEntriesGoLast()
     {
         var lib = new Lib();

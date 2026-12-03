@@ -265,7 +265,7 @@ async function renderSections(token, body, view, flat) {
   const seasons = all.filter((s) => s.Kind === 'Season').length;
   const total = all.reduce((n, s) => n + (s.Item?.ChildCount || 0), 0);
   meta([years(all.map((s) => s.Item)), seasons ? `${seasons} season${seasons === 1 ? '' : 's'}` : null, flat && total ? `${total} episodes` : null]);
-  body.replaceChildren(all.length ? h('div', { class: 'foSection' }, h('h2', { class: 'sectionTitle foSectionTitle' }, flat ? 'Seasons' : 'Series'), grid) : status('empty', 'Nothing in this view is available to you.'));
+  body.replaceChildren(all.length ? h('div', { class: 'foSection' }, h('h2', { class: 'sectionTitle foSectionTitle' }, all.every((s) => s.Kind === 'Item') ? (all.every((s) => s.Category === 'Movie') ? 'Movies' : 'Entries') : flat ? 'Seasons' : 'Series'), grid) : status('empty', 'Nothing in this view is available to you.'));
 }
 
 const KIND = { Movie: 'Movie', Special: 'Special', Ova: 'OVA', Short: 'Short', Featurette: 'Featurette', Other: 'Other' };

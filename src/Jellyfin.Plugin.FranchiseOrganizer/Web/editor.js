@@ -148,33 +148,57 @@ export async function open(ctx) {
   };
 
   // ---- add entries
+  // The search belongs to this editing session (one franchise): a redraw after an addition, a failed addition or a reloaded franchise keeps the
+  // query and the results (BUG-008); opening another franchise starts a new session, so nothing carries over. Only Clear empties it.
+  const search_ = { query: '', items: null, scroll: 0, fields: {} }; // fields: the filters next to the search (as, season, label, group)
+  const dash = (id) => (id || '').replace(/-/g, '').toLowerCase();
+  const isMember = (id) => detail.Sources.some((s) => s.ItemId && dash(s.ItemId) === dash(id));
   const addForm = () => {
-    const q = input('Search the library', { placeholder: 'Search series, movies, episodes…', size: 28 });
-    const results = h('ul', { class: 'foResults' });
+    const q = input('Search the library', { placeholder: 'Search series, movies, episodes…', size: 28, value: search_.query });
+    q.addEventListener('input', () => { search_.query = q.value; });
+    const results = h('ul', { class: 'foResults foSearchResults' });
+    results.addEventListener('scroll', () => { search_.scroll = results.scrollTop; });
     const type = h('select', { class: 'foInput', 'aria-label': 'Add as' }, [['series', 'whole series'], ['season', 'one season'], ['item', 'single item']].map(([v, t]) => h('option', { value: v }, t)));
     const seasonNo = input('Season number', { type: 'number', placeholder: 'season', size: 5 });
     const cat = h('select', { class: 'foInput', 'aria-label': 'Label' }, ['Movie', 'Special', 'Ova', 'Short', 'Featurette', 'Other'].map((c) => h('option', { value: c }, c)));
-    const search = async () => {
-      if (!q.value.trim()) { return; }
-      const r = await ApiClient.getItems(ApiClient.getCurrentUserId(), { SearchTerm: q.value.trim(), IncludeItemTypes: 'Series,Movie,Episode', Recursive: true, Limit: 12, Fields: 'ProductionYear' });
-      results.replaceChildren(...r.Items.map((i) => h('li', {},
-        h('span', {}, `${i.Name}${i.ProductionYear ? ' (' + i.ProductionYear + ')' : ''} — ${i.Type}${i.SeriesName ? ', ' + i.SeriesName : ''}`),
-        btn('Add', () => {
+    const paint = () => {
+      if (search_.items === null) { results.replaceChildren(); return; }
+      if (!search_.items.length) { results.replaceChildren(h('li', {}, 'Nothing found.')); return; }
+      results.replaceChildren(...search_.items.map((i) => {
+        const wholeSeries = i.Type === 'Series' && type.value !== 'season'; // another season of a series that is already a member is still allowed
+        const added = isMember(i.Id) && (i.Type !== 'Series' || wholeSeries);
+        const add = btn(added ? 'Added' : 'Add', () => {
           const t = i.Type === 'Series' ? type.value : 'item';
           const body = { Type: t, ItemId: i.Id };
           if (t === 'season') { if (seasonNo.value === '') { toast('Enter the season number.'); return; } body.SeasonNumber = num(seasonNo.value); }
           if (t === 'item' && parent.value) { body.ParentGroupId = parent.value; }
           if (t === 'item') { body.Category = i.Type === 'Movie' ? cat.value === 'Movie' ? 'Movie' : cat.value : cat.value === 'Movie' ? 'Special' : cat.value; }
           act('POST', V('/Nodes'), body);
-        }))));
-      if (!r.Items.length) { results.replaceChildren(h('li', {}, 'Nothing found.')); }
+        });
+        if (added) { add.disabled = true; add.setAttribute('aria-disabled', 'true'); }
+        return h('li', { 'data-item-id': i.Id }, h('span', {}, `${i.Name}${i.ProductionYear ? ' (' + i.ProductionYear + ')' : ''} — ${i.Type}${i.SeriesName ? ', ' + i.SeriesName : ''}`), add);
+      }));
+      results.scrollTop = search_.scroll;
     };
+    const keep = (key, el) => { if (search_.fields[key] !== undefined) { el.value = search_.fields[key]; } el.addEventListener('change', () => { search_.fields[key] = el.value; }); };
+    keep('type', type); keep('season', seasonNo); keep('cat', cat);
+    type.addEventListener('change', paint);
+    const search = async () => {
+      search_.query = q.value;
+      if (!q.value.trim()) { return; }
+      const r = await ApiClient.getItems(ApiClient.getCurrentUserId(), { SearchTerm: q.value.trim(), IncludeItemTypes: 'Series,Movie,Episode', Recursive: true, Limit: 12, Fields: 'ProductionYear' });
+      search_.items = r.Items; search_.scroll = 0;
+      paint();
+    };
+    const clear = () => { search_.query = ''; search_.items = null; search_.scroll = 0; q.value = ''; paint(); q.focus(); };
     q.addEventListener('keydown', (e) => e.key === 'Enter' && search());
+    paint();
     const parent = h('select', { class: 'foInput', 'aria-label': 'Put single items in' }, [h('option', { value: '' }, 'top level'), ...currentView().Nodes.filter((n) => n.type === 'group').map((g) => h('option', { value: g.Id }, 'group: ' + g.Name))]);
+    keep('parent', parent);
     const group = input('Group name', { placeholder: 'new group name', size: 16 });
     const kind = h('select', { class: 'foInput' }, ['Category', 'Arc', 'Era', 'VirtualSeason'].map((k) => h('option', { value: k }, k)));
     return h('div', {}, h('h3', {}, 'Add to this view'),
-      row(q, btn('Search', search)), row(h('label', {}, 'A series is added as ', type), seasonNo, h('label', {}, 'Label for single items ', cat)), h('label', {}, 'Single items go to ', parent), results,
+      row(q, btn('Search', search), btn('Clear', clear)), row(h('label', {}, 'A series is added as ', type), seasonNo, h('label', {}, 'Label for single items ', cat)), h('label', {}, 'Single items go to ', parent), results,
       row(group, kind, btn('Add group', () => group.value.trim() ? act('POST', V('/Nodes'), { Type: 'group', Name: group.value.trim(), GroupKind: kind.value }) : toast('Give the group a name.'))),
       h('p', { class: 'foHint' }, 'Entries are ordered with ↑ and ↓ inside their list. A group holds single items (movies, specials, OVAs, shorts) and does not nest.'));
   };

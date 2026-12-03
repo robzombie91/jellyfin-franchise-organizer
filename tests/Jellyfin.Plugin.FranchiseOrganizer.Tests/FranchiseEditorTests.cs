@@ -77,6 +77,19 @@ public sealed class FranchiseEditorTests : IDisposable
     }
 
     [Fact]
+    public void AFranchiseOfMoviesAloneIsValidWithoutAnySeries()
+    {
+        var a = _w.Library.Add("First", MediaKind.Movie, ids: ("Tmdb", "1"));
+        var b = _w.Library.Add("Second", MediaKind.Movie, ids: ("Tmdb", "2"));
+        var one = _w.Editor.Apply(FranchiseEditor.Empty(), "One film", [new SourceInput(null, a.Id)], _ => true);
+        Assert.Single(one.Sources);
+        var two = _w.Editor.Apply(FranchiseEditor.Empty(), "Two films", [new SourceInput(null, a.Id), new SourceInput(null, b.Id)], _ => true);
+        Assert.Equal([EntryCategory.Movie, EntryCategory.Movie], two.Views[0].Nodes.Cast<ItemNode>().Select(n => n.Category).ToArray());
+        Assert.DoesNotContain(two.Views[0].Nodes, n => n is not ItemNode);                       // no series or season entries are made up
+        Assert.Equal(FranchiseError.Invalid, Assert.Throws<FranchiseException>(() => _w.Editor.Apply(FranchiseEditor.Empty(), "x", [new SourceInput(null, a.Id), new SourceInput(null, a.Id)], _ => true)).Error);
+    }
+
+    [Fact]
     public void RejectsBadRequests()
     {
         var kai = _w.Series("Kai", "1");

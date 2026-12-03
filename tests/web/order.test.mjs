@@ -66,3 +66,30 @@ test('numbers sort numerically and equal names do not confuse the direction', ()
   assert.equal(place(['Show 2', 'Show 10', 'Show 20'], 'Show 3').indexOf('[Show 3]'), 1);
   assert.equal(detectOrder(['a', 'a', 'a']), null);
 });
+
+// BUG-006: Jellyfin 12.4's Movies page is a 100-item page of a longer listing; a card must be shown on exactly one page.
+import { placement } from '../../src/Jellyfin.Plugin.FranchiseOrganizer/Web/order.js';
+const page2 = Array.from({ length: 10 }, (_, i) => `Jjra ${String(i + 1).padStart(2, '0')}`); // the second page of a library, J...
+const mid = { previous: true, next: true };
+
+test('BUG-006: a card inside the page range lands in place; one after the last item waits for a later page', () => {
+  assert.equal(placement(keys(page2), 'Jjra 05 Saga', mid, 'iira 10').index, 5);
+  assert.equal(placement(keys(page2), 'Zeta', mid, 'iira 10').index, null);
+});
+
+test('BUG-006: a card between two pages is claimed by the later page only, never by both, never lost', () => {
+  const between = 'Iz Saga';                                   // after the last item of page 1 ("Iira 10"), before the first of page 2 ("Jjra 01")
+  const page1 = Array.from({ length: 10 }, (_, i) => `Iira ${String(i + 1).padStart(2, '0')}`);
+  assert.equal(placement(keys(page1), between, { previous: false, next: true }).index, null, 'page 1 does not claim it');
+  assert.deepEqual(placement(keys(page2), between, mid, undefined), { index: null, needsBefore: true }, 'page 2 first needs the previous page\'s last item');
+  assert.equal(placement(keys(page2), between, mid, 'iira 10').index, 0, 'then page 2 shows it first');
+  assert.equal(placement(keys(page2), 'Iira 03 Saga', mid, 'iira 10').index, null, 'a name inside page 1 is not claimed by page 2');
+  assert.equal(placement(keys(page1), 'Iira 03 Saga', { previous: false, next: true }).index, 3);
+});
+
+test('BUG-006: descending listings are symmetric; an unknown neighbour hides the card instead of guessing', () => {
+  const desc = [...page2].reverse();                          // Jjra 10 ... Jjra 01 on page 2 of a descending listing; page 1 ended at "Kkra 01"
+  assert.equal(placement(keys(desc), 'Jz Saga', mid, 'kkra 01').index, 0);
+  assert.equal(placement(keys(desc), 'Kz Saga', mid, 'kkra 01').index, null);
+  assert.equal(placement(keys(desc), 'Jz Saga', mid, null).index, null);
+});

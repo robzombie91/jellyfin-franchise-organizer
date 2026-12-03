@@ -6,7 +6,7 @@
 // originals, their cards are hidden in the card's own listing and, once the replacement page is confirmed reachable,
 // in every other library listing too (the server only offers hiding to users who can open a library showing the card). Nothing else is touched: not item pages, search, home rows,
 // playback, nor any request. Anything that goes wrong leaves the stock listing as Jellyfin drew it.
-import { keyOf, insertionIndex } from './order.js';
+import { keyOf, detectOrder, placement } from './order.js';
 const LISTING = /^#\/(movies|tv|list)(\?|$|\/)/;
 const dash = (id) => (id || '').replace(/-/g, '').toLowerCase();
 let observer = null;
@@ -67,13 +67,41 @@ function build(template, entry) {
   return c;
 }
 
+// Jellyfin Web 12.4's library pages are React pages: the Previous/Next buttons and the "1-100 of 285" range sit in the toolbar outside the
+// page element and carry no btnPreviousPage/btnNextPage class (BUG-006). Older pages keep those classes. Icons are locale independent.
 function pagesAround() {
-  const enabled = (selector) => { const b = document.querySelector('.page:not(.hide) ' + selector); return !!b && !b.disabled; };
-  return { previous: enabled('.btnPreviousPage'), next: enabled('.btnNextPage') };
+  const buttons = [...document.querySelectorAll('button')].filter((b) => !b.closest('.card') && b.offsetParent !== null);
+  const flag = (legacy, icon) => {
+    const b = document.querySelector('.page:not(.hide) ' + legacy) || buttons.find((x) => x.querySelector(`svg[data-testid="${icon}"]`));
+    return !!b && !b.disabled;
+  };
+  const range = [...document.querySelectorAll('span')].map((e) => e.children.length ? null : /^(\d+)\s*[-\u2013]\s*(\d+)\D+(\d+)$/.exec(e.textContent.trim())).find(Boolean);
+  return { previous: flag('.btnPreviousPage', 'NavigateBeforeIcon'), next: flag('.btnNextPage', 'NavigateNextIcon'), start: range ? Number(range[1]) : null };
+}
+
+// A card that would sit at the top of page 2+ depends on the last item of the previous page: fetched once per page (one item), then the placement reruns.
+const KINDS = { movies: 'Movie', tv: 'Series' };
+const neighbours = new Map(); // `${library}|${start}|${order}` -> key of the previous page's last item, or null when it cannot be told
+function requestNeighbour(library, start, order) {
+  const id = `${library}|${start}|${order}`;
+  if (neighbours.has(id)) { return; }
+  neighbours.set(id, null);
+  const kind = KINDS[location.hash.slice(2).split(/[?/]/)[0]];
+  if (!kind || !library || !start || start < 2) { return; }
+  ApiClient.getItems(ApiClient.getCurrentUserId(), { ParentId: library, IncludeItemTypes: kind, Recursive: true, SortBy: 'SortName', SortOrder: order === 'desc' ? 'Descending' : 'Ascending', StartIndex: start - 2, Limit: 1, EnableTotalRecordCount: false })
+    .then((r) => { neighbours.set(id, r.Items?.[0] ? keyOf(r.Items[0].Name) : null); apply(); }, () => {});
 }
 
 /** Index among the native cards before which the franchise card goes, or null when it belongs on another page. */
-const targetIndex = (cards, entry) => insertionIndex(cards.map((c) => keyOf(nameOf(c))), entry.Name, pagesAround());
+function targetIndex(cards, entry) {
+  const keys = cards.map((c) => keyOf(nameOf(c)));
+  const pages = pagesAround();
+  const order = detectOrder(keys);
+  const id = `${libraryId()}|${pages.start}|${order}`;
+  const result = placement(keys, entry.Name, pages, neighbours.has(id) ? neighbours.get(id) : undefined);
+  if (result.needsBefore && pages.start) { requestNeighbour(libraryId(), pages.start, order); }
+  return result.index;
+}
 
 function insertAt(card, cards, index) {
   if (index < cards.length) { cards[index].before(card); } else { cards[cards.length - 1].after(card); }
@@ -167,6 +195,7 @@ export async function listings() {
 
 /** After a setting changed: forget the answer and start again. */
 export async function refresh() {
+  neighbours.clear();
   stop();
   restore();
   data = null;

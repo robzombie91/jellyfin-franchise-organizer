@@ -24,20 +24,31 @@ export function detectOrder(keys) {
 }
 
 /**
- * The index among the native cards before which the franchise card goes (keys.length = after the last), or null when it
- * belongs on another page of the listing. An unrecognised order puts it first, where it is easy to find.
+ * Where the franchise card goes on this page of the listing.
+ * `index`: the index among the native cards before which it goes (keys.length = after the last), or null when it belongs on another page.
+ * An unrecognised order puts it first, where it is easy to find.
+ * `needsBefore`: the card would sit at the top of a page that has a previous page, so its place depends on the last item of that previous
+ * page; pass that item's key as `before` (null when unknown) and the card is shown here exactly when it sorts at or after it.
+ * A card that sorts after the last item of a page is never claimed by that page: the next page claims it, so it is shown once, never twice and never lost.
  * @param {string[]} keys keyOf() of the native cards, in page order
  * @param {string} name the franchise name
  * @param {{previous: boolean, next: boolean}} pages whether Jellyfin offers a previous / next page
+ * @param {string|null|undefined} before keyOf() of the last item of the previous page, when known
  */
-export function insertionIndex(keys, name, pages) {
+export function placement(keys, name, pages, before) {
   const order = detectOrder(keys);
-  if (!order) { return 0; }
+  if (!order) { return { index: 0, needsBefore: false }; }
   const key = keyOf(name);
   const sign = order === 'asc' ? 1 : -1;
   let index = keys.findIndex((k) => compare(k, key) * sign > 0);
   if (index < 0) { index = keys.length; }
-  if (index === 0 && pages.previous) { return null; }
-  if (index === keys.length && pages.next) { return null; }
-  return index;
+  if (index === keys.length && pages.next) { return { index: null, needsBefore: false }; }
+  if (index === 0 && pages.previous) {
+    if (before === undefined || before === null) { return { index: null, needsBefore: before === undefined }; }
+    return { index: compare(before, key) * sign <= 0 ? 0 : null, needsBefore: false };
+  }
+  return { index, needsBefore: false };
 }
+
+/** The index among the native cards before which the franchise card goes, or null when it belongs on another page (see placement). */
+export const insertionIndex = (keys, name, pages, before) => placement(keys, name, pages, before).index;

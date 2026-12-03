@@ -16,11 +16,12 @@
         <summary>New franchise</summary>
         <div class="foFormRow"><input id="foNewName" class="foInput" type="text" placeholder="Franchise name" aria-label="Franchise name" size="30" /></div>
         <div class="foFormRow">
-          <input id="foSearch" class="foInput" type="search" placeholder="Search series to add" aria-label="Search series" size="30" />
+          <input id="foSearch" class="foInput" type="search" placeholder="Search series and movies to add" aria-label="Search series and movies" size="30" />
           <button is="emby-button" type="button" id="foSearchGo" class="raised"><span>Search</span></button>
+          <button is="emby-button" type="button" id="foSearchClear" class="raised"><span>Clear</span></button>
         </div>
         <ul id="foResults" class="foResults"></ul>
-        <p class="foHint">Selected series (in order):</p>
+        <p class="foHint">Selected series and movies (in order):</p>
         <ul id="foPicked" class="foResults"></ul>
         <p><button is="emby-button" type="button" id="foCreate" class="raised button-submit"><span>Create franchise</span></button></p>
       </details>
@@ -189,7 +190,7 @@
           desc.className = 'foInput foDescription'; desc.rows = 3; desc.maxLength = 4000;
           desc.value = presentation.Description || '';
           desc.setAttribute('aria-label', 'Description of ' + detail.Name);
-          desc.placeholder = 'Description (optional). Left empty, the first series\' own description is shown.';
+          desc.placeholder = 'Description (optional). Left empty, the first member\'s own description is shown.';
           var descRow = line(row, 'div', '');
           descRow.className = 'foFormRow';
           descRow.appendChild(desc);
@@ -246,31 +247,41 @@
         picked.forEach(function (item, index) {
           var li = line(list, 'li', '');
           line(li, 'span', item.Name + (item.ProductionYear ? ' (' + item.ProductionYear + ')' : ''));
-          button(li, 'Remove', function () { picked.splice(index, 1); renderPicked(); });
+          button(li, 'Remove', function () { picked.splice(index, 1); renderPicked(); paintResults(); });
+        });
+      }
+      // The search stays after an addition (several related titles can be added one after the other); Clear or creating the franchise empties it.
+      var found = null;
+      function paintResults() {
+        var list = el('foResults');
+        list.textContent = '';
+        if (found === null) { return; }
+        if (!found.length) { line(list, 'li', 'No series or movies found.'); }
+        found.forEach(function (item) {
+          var li = line(list, 'li', '');
+          line(li, 'span', item.Name + (item.ProductionYear ? ' (' + item.ProductionYear + ')' : '') + ' \u2014 ' + (item.Type === 'Movie' ? 'movie' : 'series'));
+          var added = picked.some(function (p) { return p.Id === item.Id; });
+          var b = button(li, added ? 'Added' : 'Add', function () {
+            if (!picked.some(function (p) { return p.Id === item.Id; })) { picked.push(item); renderPicked(); paintResults(); }
+          });
+          if (added) { b.disabled = true; }
         });
       }
       el('foSearchGo').addEventListener('click', function () {
         var term = el('foSearch').value.trim();
         if (!term) { return; }
-        ApiClient.getItems(ApiClient.getCurrentUserId(), { IncludeItemTypes: 'Series', Recursive: true, SearchTerm: term, Limit: 20, SortBy: 'SortName' }).then(function (result) {
-          var list = el('foResults');
-          list.textContent = '';
-          if (!result.Items.length) { line(list, 'li', 'No series found.'); }
-          result.Items.forEach(function (item) {
-            var li = line(list, 'li', '');
-            line(li, 'span', item.Name + (item.ProductionYear ? ' (' + item.ProductionYear + ')' : ''));
-            button(li, 'Add', function () {
-              if (!picked.some(function (p) { return p.Id === item.Id; })) { picked.push(item); renderPicked(); }
-            });
-          });
+        ApiClient.getItems(ApiClient.getCurrentUserId(), { IncludeItemTypes: 'Series,Movie', Recursive: true, SearchTerm: term, Limit: 20, SortBy: 'SortName' }).then(function (result) {
+          found = result.Items;
+          paintResults();
         }, failure);
       });
+      el('foSearchClear').addEventListener('click', function () { el('foSearch').value = ''; found = null; paintResults(); });
       el('foSearch').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); el('foSearchGo').click(); } });
       el('foCreate').addEventListener('click', function () {
         var name = el('foNewName').value.trim();
-        if (!name || !picked.length) { el('foMessage').textContent = 'Give the franchise a name and add at least one series.'; return; }
+        if (!name || !picked.length) { el('foMessage').textContent = 'Give the franchise a name and add at least one series or movie.'; return; }
         json('POST', admin, { Name: name, SeriesIds: picked.map(function (p) { return p.Id; }) }).then(function () {
-          picked = []; renderPicked(); el('foNewName').value = ''; el('foResults').textContent = '';
+          picked = []; renderPicked(); el('foNewName').value = ''; el('foSearch').value = ''; found = null; paintResults();
           el('foNewBox').open = false; el('foMessage').textContent = 'Created.';
           return renderFranchises();
         }, failure);
