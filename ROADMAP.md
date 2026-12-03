@@ -16,6 +16,9 @@ This roadmap was revised from the brief using the Phase 0 findings. Each **gate*
 | 8 | `dateWindow()` rules; grouping by year, month, era, promotion, show and event type; WWE validation | Timeline pages of 50 render in under 300 ms at ≥3k items | Opus designs facets, Sonnet implements |
 | 9 | Upgrade drill (12.x minor bump in the test instance), config migration tests, maintenance docs; **plus the usability backlog below** | Upgrade checklist is green | Sonnet |
 
+## Project status (paused 2026-12-03)
+Production 0.3.1.1 Active. Phases 0-7 done (Phase 7: final manual hiding acceptance pending). **Next: Phase 8.0, not begun.** Resume steps are in `HANDOFF.md` (top section).
+
 ## Phase 9 backlog (from Pokémon, Phase 7)
 - Timeline needs 25 "Load more" presses for ~1,300 entries (50 per page); consider a larger page, jump-to-season/index, or virtualised list.
 - Scroll-triggered automatic loading was not demonstrated in headless Firefox; confirm in a real browser or fix the observer.
@@ -25,6 +28,12 @@ This roadmap was revised from the brief using the Phase 0 findings. Each **gate*
 - Editor note: a hidden Season 0 container can hold files whose metadata names another season (3 such files in Pokémon).
 - Franchise card and main series card share the name "Pokémon" while hiding is off.
 - Fixtures: keep physical-layout fidelity (done for Pokémon, Phase 7 closeout).
+- **Mobile compatibility and usability (reported by the user):** the plugin works in the Jellyfin mobile app, but icons render incorrectly. Investigate which icons (franchise card/page controls, play, editor), why (icon font or SVG not available in the app's WebView, or File Transformation not applied), and test touch navigation, the franchise page layout on small screens, "Load more" ergonomics and resume/playback from the mobile app.
+- Digimon (user-created manually, working) should be added to the regression set as a second real-world franchise.
+- Open maintenance: rotate the API key; user's final Pokémon hiding acceptance.
+
+## Phase 10 (optional, proposed; no release commitment)
+Public release preparation, only if the user decides to publish: licence and attribution review, README/installation guide, plugin repository manifest and signed/checksummed release artifacts, compatibility matrix (Jellyfin 12.x, File Transformation dependency), removal of personal paths and library names from docs, a clean-install and upgrade test, a security review (admin-only routes, data stored in plugin config only), issue templates and a support statement. Nothing here is scheduled; personal-use status stays the default.
 
 ## Deferred review findings (`CODE_REVIEW.md`, D-030)
 | Finding | Work | When |
