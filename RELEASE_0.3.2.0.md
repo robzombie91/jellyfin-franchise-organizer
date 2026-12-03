@@ -31,3 +31,8 @@ Location: `~/jellyfin-unified-prod/artifact-0.3.2.0-3a72aed/` (with `SHA256SUMS`
 3. `tools/production/jfu-api.py config-verify 0.3.2.0`; check the Anime library listing in the browser.
 4. Per franchise, choose its card libraries in the settings page (Pokémon, Digimon, Dragon Ball), one at a time.
 5. Roll back with `sudo tools/production/jfu-server.sh rollback-upgrade <snapshot>` if anything differs.
+
+## Rehearsal result (2026-12-03)
+`tools/production/rehearse_0312.sh`: exact 0.3.1.1 -> 0.3.2.0, restart, explicit choice, restricted users, unreadable settings, rollback to 0.3.1.1, upgrade again, full restore. **247 PASS, 0 FAIL.** Two franchises (hiding + description on one, defaults on the other): franchise files and settings.json byte-identical; automatic placement stays the default; the explicit choice (card in Movies, originals hidden in Anime) survives a restart; native collections list the original items; no media or NFO change.
+Earlier run flaws, fixed in the tooling and not in the plugin: a wrong expectation (a user who sees no member has no card, `LibraryEntries.cs:95`) and a verifier that counted users created after the baseline as differences.
+Regression: xUnit 245/245, `phase76`, `phase74` as in `f1a0e4c`; `smoke.py` corrected (web injected, api pass).
