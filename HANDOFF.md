@@ -1,3 +1,8 @@
+## Phase 9.1 targeted architecture review done (Opus 5.5, 2026-12-04); stopped at the review gate
+- All six 9.0b recommendations approved by the user (five-tab workspace; member artwork by item ID + image type; Material Icons + labels; season selector defaults to Next Up; timeline grid deferred to 9.4; never guess ambiguous dates). Visual direction is therefore approved.
+- Review of `9552d6e`: `PHASE_9_1_REVIEW.md`. No Critical. High: H1 unreadable settings file overwritten with empty state (pre-existing). Medium: M1 partial Presentation writes, M2 no ETag on Presentation + workspace sends all fields, M3 rollback/forward-compat field loss, M4 artwork item IDs go stale on rename (recommend storing SourceId). Low: L1-L6. Draft preview endpoint guidance for 9.2.
+- Nothing fixed, compiled or tested; report uncommitted. Docker still blocked (permission denied on the socket). Next: Docker access, `./build.sh`, then the fixes in the report's order (decide M4 before anything reaches `master`).
+
 ## Phase 9.1 recovered onto branch `phase-9.1-admin-workspace` (2026-12-04, Claude Code directly; Happy no longer used)
 - The uncommitted 9.1 files from the Happy worktree `athens` were copied (byte-identical, verified with `cmp`) onto this branch from `master` `b0ad1cb` and committed as an **UNVERIFIED checkpoint** (never compiled or tested). `master` is unchanged and must not receive this until `./build.sh` and targeted tests pass. The `athens` and `lyon` worktrees were left untouched (do not delete yet). Nothing pushed. The athens HANDOFF entry is merged below ("Phase 9.1 admin workspace IMPLEMENTED..."). Docker from the Claude Code session: see the latest report (permission denied on the socket at the time of recovery).
 
