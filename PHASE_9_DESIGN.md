@@ -185,3 +185,6 @@ BUG-001 (listing order), BUG-004 (display libraries, cross-library hiding), BUG-
 
 ## 15. Approval gate
 Approve or amend: (a) the IA and wireframes, (b) the sequence 9.0b -> 9.1 -> 9.3 -> 9.2 -> 9.4 -> 9.5, (c) the additive API list in section 4, (d) decisions 1-3 in section 13. Then 9.0b starts. Nothing is implemented until then.
+
+## 16. Phase 9.0b addendum (2026-12-04): approved decisions and results
+Approved by the user: server-side draft timeline preview using the existing ordering engine; batch endpoint deferred; custom posters/backdrops only from existing member artwork (no uploads); Phase 9.3 before 9.2; incremental releases; Phase 8 stays skipped. Measured baselines, verification findings, mockup guide and outstanding decisions are in `PHASE_9_0B_REPORT.md`; mockups in `docs/phase9/mockups/`, screenshots in `docs/phase9/screenshots/`; the Opus review brief is `OPUS_REVIEW_PROMPT_PHASE9.md`. **Gate: visual design approval (9.0b). 9.1 does not start before it.**

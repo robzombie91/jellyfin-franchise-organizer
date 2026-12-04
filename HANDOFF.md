@@ -1,3 +1,8 @@
+## Phase 9.0b complete (2026-12-04); stopped at the visual design approval gate
+- Delivered: `PHASE_9_0B_REPORT.md` (baselines, verification, mockup guide, beta policy, outstanding decisions), `docs/phase9/mockups/` (admin.html, franchise.html; open from disk), `docs/phase9/screenshots/` (19), `OPUS_REVIEW_PROMPT_PHASE9.md` (for the user to run separately), research scripts perf9/sortstate/verify9/verify9b.
+- Key numbers: timeline ~190 ms per request regardless of size; fully expanded Pokémon timeline = 10.7k DOM nodes / ~10 s, so windowing is mandatory. Unconfirmed: mobile icon cause, default sort, WWE-shaped timing.
+- Nothing implemented, built or deployed; production only read. **Next: the user reviews the mockups; then (optionally) run the Opus review; then 9.1.**
+
 ## Phase 9.0 design drafted (2026-12-03); stopped at the design approval gate
 - The user authorized Phase 9 **design only**. Deliverable `PHASE_9_DESIGN.md` (audit of admin page, editor, franchise page and API; IA; ASCII wireframes desktop/mobile; component inventory; API gap table with additive routes: Summaries, Timeline Preview, DateDiagnostics, Batch ops, timeline find/index; `settings.json` additions for sort name and artwork; a11y/theme, performance, security; checkpoints with acceptance criteria and complexity; risks).
 - **Proposed sequence change:** 9.0b measure/verify/mocks, 9.1 admin (0.4.0), 9.3 user-facing page BEFORE 9.2 editor, 9.4, 9.5. Open decisions: draft preview endpoint, Batch vs single writes, artwork source (members first), plus [HYP] items to verify in 9.0b. **Opus review of sections 4, 5, 9 still pending.**
