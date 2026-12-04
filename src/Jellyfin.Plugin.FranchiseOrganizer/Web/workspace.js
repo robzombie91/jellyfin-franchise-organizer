@@ -106,6 +106,8 @@ export async function open(ctx) {
   };
 
   const save = async () => {
+    // A save always carries the version it was based on (If-Match). Without one the settings were never read, so reload instead of guessing.
+    if (!presentation?.Version) { banner = { kind: 'fail', text: 'These settings were not loaded completely. Reload and try again.' }; draw(); return; }
     const d = draft; const was = JSON.parse(base); const changed = (k) => JSON.stringify(d[k]) !== JSON.stringify(was[k]);
     // Only what changed travels (the two switches are always sent: they are required, and the version check protects against overwriting others).
     const body = { ShowInLibrary: d.showInLibrary, HideOriginals: d.hideOriginals && d.showInLibrary };
