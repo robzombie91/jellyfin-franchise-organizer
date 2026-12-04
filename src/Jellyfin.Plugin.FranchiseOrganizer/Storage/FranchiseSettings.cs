@@ -9,7 +9,16 @@ namespace Jellyfin.Plugin.FranchiseOrganizer.Storage;
 /// </summary>
 public sealed class FranchiseSettings
 {
-    private sealed record Content(List<Guid>? HideOriginals, List<Guid>? NotInLibrary, Dictionary<Guid, string>? Descriptions, Dictionary<Guid, List<Library.DisplayLibrary>>? DisplayLibraries = null);
+    private sealed record Content(
+        List<Guid>? HideOriginals,
+        List<Guid>? NotInLibrary,
+        Dictionary<Guid, string>? Descriptions,
+        Dictionary<Guid, List<Library.DisplayLibrary>>? DisplayLibraries = null,
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] Dictionary<Guid, string>? SortNames = null,
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] Dictionary<Guid, FranchiseArtwork>? Artwork = null);
+
+    /// <summary>Longest custom sort name.</summary>
+    public const int MaxSortName = 200;
 
     /// <summary>Longest custom description.</summary>
     public const int MaxDescription = 4000;
@@ -22,6 +31,8 @@ public sealed class FranchiseSettings
     private HashSet<Guid>? _notInLibrary;
     private Dictionary<Guid, string>? _descriptions;
     private Dictionary<Guid, List<Library.DisplayLibrary>>? _display;
+    private Dictionary<Guid, string>? _sortNames;
+    private Dictionary<Guid, FranchiseArtwork>? _artwork;
     private long _generation;
 
     /// <summary>Initializes a new instance of the <see cref="FranchiseSettings"/> class.</summary>
@@ -178,10 +189,65 @@ public sealed class FranchiseSettings
     /// <param name="libraryIds">Library IDs.</param>
     public void SetDisplayLibraries(Guid franchiseId, IEnumerable<Guid> libraryIds) => SetDisplayLibraries(franchiseId, libraryIds.Select(i => new Library.DisplayLibrary(i)));
 
+    /// <summary>The administrator's sort name for a franchise's library card, or null to sort by name.</summary>
+    /// <param name="franchiseId">Franchise.</param>
+    /// <returns>Text or null.</returns>
+    public string? SortNameOf(Guid franchiseId)
+    {
+        lock (_gate)
+        {
+            Load();
+            return _sortNames!.GetValueOrDefault(franchiseId);
+        }
+    }
+
+    /// <summary>Sets or clears (null or blank) the sort name. Stored here only; no series metadata is touched.</summary>
+    /// <param name="franchiseId">Franchise.</param>
+    /// <param name="text">Sort name.</param>
+    public void SetSortName(Guid franchiseId, string? text)
+    {
+        text = text?.Trim();
+        if (text is { Length: > MaxSortName }) { throw new Services.FranchiseException(Services.FranchiseError.Invalid, $"A sort name is at most {MaxSortName} characters."); }
+        lock (_gate)
+        {
+            Load();
+            if (string.IsNullOrEmpty(text) ? !_sortNames!.Remove(franchiseId) : _sortNames!.TryGetValue(franchiseId, out var old) && old == text) { return; }
+            if (!string.IsNullOrEmpty(text)) { _sortNames![franchiseId] = text; }
+            Save();
+        }
+    }
+
+    /// <summary>The member artwork an administrator chose for a franchise (poster and backdrop item IDs), or none.</summary>
+    /// <param name="franchiseId">Franchise.</param>
+    /// <returns>The choice (both null = automatic).</returns>
+    public FranchiseArtwork ArtworkOf(Guid franchiseId)
+    {
+        lock (_gate)
+        {
+            Load();
+            return _artwork!.GetValueOrDefault(franchiseId) ?? new FranchiseArtwork(null, null);
+        }
+    }
+
+    /// <summary>Sets the artwork choice; both null returns to automatic. The caller validates that the items are members.</summary>
+    /// <param name="franchiseId">Franchise.</param>
+    /// <param name="artwork">Choice.</param>
+    public void SetArtwork(Guid franchiseId, FranchiseArtwork artwork)
+    {
+        lock (_gate)
+        {
+            Load();
+            if (artwork.PosterItemId is null && artwork.BackdropItemId is null) { if (!_artwork!.Remove(franchiseId)) { return; } }
+            else if (_artwork!.TryGetValue(franchiseId, out var old) && old == artwork) { return; }
+            else { _artwork![franchiseId] = artwork; }
+            Save();
+        }
+    }
+
     // Caller holds the gate and has loaded.
     private void Save()
     {
-        FranchiseStore.WriteAtomic(_path, JsonSerializer.SerializeToUtf8Bytes(new Content(_hide!.Order().ToList(), _notInLibrary!.Order().ToList(), _descriptions!.Count == 0 ? null : _descriptions, _display!.Count == 0 ? null : _display), Json));
+        FranchiseStore.WriteAtomic(_path, JsonSerializer.SerializeToUtf8Bytes(new Content(_hide!.Order().ToList(), _notInLibrary!.Order().ToList(), _descriptions!.Count == 0 ? null : _descriptions, _display!.Count == 0 ? null : _display, _sortNames!.Count == 0 ? null : _sortNames, _artwork!.Count == 0 ? null : _artwork), Json));
         Interlocked.Increment(ref _generation);
     }
 
@@ -195,6 +261,8 @@ public sealed class FranchiseSettings
             _notInLibrary = (content?.NotInLibrary ?? []).ToHashSet();
             _descriptions = content?.Descriptions ?? [];
             _display = content?.DisplayLibraries ?? [];
+            _sortNames = content?.SortNames ?? [];
+            _artwork = content?.Artwork ?? [];
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
         {
@@ -203,8 +271,15 @@ public sealed class FranchiseSettings
             _notInLibrary = [];
             _descriptions = [];
             _display = [];
+            _sortNames = [];
+            _artwork = [];
         }
 
         return _hide;
     }
 }
+
+/// <summary>An administrator's choice of franchise artwork: member items whose images are used (null = automatic). Nothing is uploaded.</summary>
+/// <param name="PosterItemId">Member whose primary image is the poster.</param>
+/// <param name="BackdropItemId">Member whose backdrop is the backdrop.</param>
+public sealed record FranchiseArtwork(Guid? PosterItemId, Guid? BackdropItemId);

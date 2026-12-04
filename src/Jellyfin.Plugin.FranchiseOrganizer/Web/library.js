@@ -116,7 +116,7 @@ function targetIndex(cards, entry) {
   const pages = pagesAround();
   const order = detectOrder(keys);
   const id = `${libraryId()}|${pages.start}|${order}`;
-  const result = placement(keys, entry.Name, pages, neighbours.has(id) ? neighbours.get(id) : undefined);
+  const result = placement(keys, entry.SortName || entry.Name, pages, neighbours.has(id) ? neighbours.get(id) : undefined);
   if (result.needsBefore && pages.start) { requestNeighbour(libraryId(), pages.start, order); }
   return result.index;
 }

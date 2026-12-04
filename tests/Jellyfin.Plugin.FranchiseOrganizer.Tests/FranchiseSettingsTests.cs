@@ -14,6 +14,43 @@ public sealed class FranchiseSettingsTests : IDisposable
     public void Dispose() => Directory.Delete(_root, true);
 
     [Fact]
+    public void SortNameAndArtworkAreOptionalPersistAndClear()
+    {
+        var id = Guid.NewGuid();
+        var poster = Guid.NewGuid();
+        var s = new FranchiseSettings(_root, NullLogger<FranchiseSettings>.Instance);
+        Assert.Null(s.SortNameOf(id));
+        Assert.Equal(new FranchiseArtwork(null, null), s.ArtworkOf(id));
+        s.SetSortName(id, "  Zeta Saga  ");
+        s.SetArtwork(id, new FranchiseArtwork(poster, null));
+        var again = new FranchiseSettings(_root, NullLogger<FranchiseSettings>.Instance);
+        Assert.Equal("Zeta Saga", again.SortNameOf(id));
+        Assert.Equal(poster, again.ArtworkOf(id).PosterItemId);
+        again.SetSortName(id, " ");
+        again.SetArtwork(id, new FranchiseArtwork(null, null));
+        var cleared = new FranchiseSettings(_root, NullLogger<FranchiseSettings>.Instance);
+        Assert.Null(cleared.SortNameOf(id));
+        Assert.Equal(new FranchiseArtwork(null, null), cleared.ArtworkOf(id));
+        Assert.ThrowsAny<Exception>(() => cleared.SetSortName(id, new string('x', FranchiseSettings.MaxSortName + 1)));
+    }
+
+    [Fact]
+    public void ALegacyFileRoundTripsWithoutGainingNewProperties()
+    {
+        var id = Guid.NewGuid();
+        var s = new FranchiseSettings(_root, NullLogger<FranchiseSettings>.Instance);
+        s.SetHideOriginals(id, true);
+        var path = Path.Combine(_root, "settings.json");
+        var before = File.ReadAllText(path);
+        Assert.DoesNotContain("sortNames", before);
+        Assert.DoesNotContain("artwork", before);
+        var again = new FranchiseSettings(_root, NullLogger<FranchiseSettings>.Instance);
+        again.SetShowInLibrary(id, false);
+        again.SetShowInLibrary(id, true);
+        Assert.Equal(before, File.ReadAllText(path));
+    }
+
+    [Fact]
     public void HidingIsOffByDefaultAndPersistsSeparately()
     {
         var id = Guid.NewGuid();

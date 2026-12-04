@@ -135,3 +135,57 @@ a.foOpen { text-decoration: none; }
 .foDescription { width: min(40em, 100%); font: inherit; resize: vertical; }
 .foWarning { opacity: 1; color: #e0a030; }
 .foWarning:empty { display: none; }
+
+/* Administration workspace (Phase 9.1). Colours inherit from the active theme; status colours are fixed and also carried by text. */
+.foWsShell { display: grid; grid-template-columns: minmax(220px, 280px) 1fr; gap: 1em; align-items: start; }
+.foWsMobile { display: none; }
+.foWsNav { display: flex; flex-direction: column; gap: .5em; max-height: 75vh; overflow-y: auto; }
+.foWsList { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .3em; }
+.foWsItem { display: grid; grid-template-columns: auto 1fr auto; gap: .6em; align-items: center; padding: .4em .5em; border-radius: .4em; cursor: pointer; min-height: 44px; border: 1px solid transparent; }
+.foWsItem:hover, .foWsItem:focus-visible { background: rgba(128,128,128,.18); outline: none; }
+.foWsItem:focus-visible { box-shadow: 0 0 0 2px currentColor; }
+.foWsItem[aria-selected="true"] { background: rgba(0,164,220,.22); border-color: rgba(0,164,220,.6); }
+.foWsName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.foWsItem small { opacity: .7; }
+.foWsThumb { background: rgba(128,128,128,.25); border-radius: .3em; overflow: hidden; display: flex; align-items: center; justify-content: center; flex: none; font-size: 1.4em; opacity: .95; }
+.foWsThumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.foWsDot { width: .8em; height: .8em; border-radius: 50%; background: #52b54b; }
+.foWsDot.warn { background: #e0a100; }
+.foWsDot.bad { background: #d9534f; }
+.foWsWork { min-width: 0; display: flex; flex-direction: column; gap: .6em; }
+.foWsHead { display: flex; flex-wrap: wrap; gap: .6em 1em; align-items: center; justify-content: space-between; }
+.foWsHead h2 { margin: 0; }
+.foWsPanel { display: flex; flex-direction: column; gap: .8em; }
+.foWsCard, .foWsDanger { border: 1px solid rgba(128,128,128,.3); border-radius: .4em; padding: .8em 1em; }
+.foWsCard h3, .foWsDanger h3 { margin: 0 0 .4em; }
+.foWsDanger { border-color: #d9534f; }
+.foWsOverview { display: grid; grid-template-columns: auto 1fr; gap: 1em; }
+.foWsStats { display: flex; flex-wrap: wrap; gap: .4em 1.5em; }
+.foWsGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: .8em; }
+.foWsMember { display: grid; grid-template-columns: auto 1fr; gap: .7em; border: 1px solid rgba(128,128,128,.3); border-radius: .4em; padding: .5em; }
+.foWsMember small { display: block; opacity: .7; }
+.foWsChip { display: inline-block; padding: .1em .6em; margin: 0 .3em .2em 0; border-radius: 1em; border: 1px solid rgba(128,128,128,.5); font-size: .85em; }
+.foWsChip.ok { border-color: #52b54b; }
+.foWsChip.warn { border-color: #e0a100; }
+.foWsChip.bad { border-color: #d9534f; }
+.foWsBanner { border: 1px solid rgba(128,128,128,.4); border-radius: .4em; padding: .5em .8em; }
+.foWsBanner.ok { border-color: #52b54b; }
+.foWsBanner.fail { border-color: #d9534f; }
+.foWsRow { display: flex; gap: .4em; align-items: center; min-height: 44px; }
+.foWsPicks { display: flex; flex-wrap: wrap; gap: .6em; margin: .4em 0 .8em; }
+.foWsPick { display: grid; gap: .2em; justify-items: center; text-align: center; font-size: .75em; max-width: 120px; cursor: pointer; padding: .2em; border-radius: .3em; outline: 1px solid transparent; }
+.foWsPick.on { outline: 3px solid #00a4dc; }
+.foWsPick:focus-within { box-shadow: 0 0 0 2px currentColor; }
+.foWsSr { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.foWsSavebar { position: sticky; bottom: 0; display: flex; gap: .5em; align-items: center; padding: .6em .8em; border: 1px solid rgba(128,128,128,.4); border-radius: .4em; background: var(--fo-bg, Canvas); }
+.foWsSavebar[hidden], .foWsUnsaved[hidden] { display: none; }
+.foWsModal { position: fixed; inset: 0; z-index: 10000; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; }
+.foWsModal > div { background: var(--fo-bg, Canvas); color: inherit; border: 1px solid rgba(128,128,128,.5); border-radius: .5em; padding: 1em 1.2em; max-width: 32em; width: calc(100% - 2em); }
+@media (max-width: 800px) {
+  .foWsShell { grid-template-columns: 1fr; }
+  .foWsMobile { display: block; margin-bottom: .5em; }
+  .foWsNav { display: none; max-height: 50vh; }
+  .foWsNav.open { display: flex; }
+  .foWsOverview { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) { .foWsItem, .foWsPick { transition: none; } }

@@ -1,4 +1,5 @@
 using Jellyfin.Plugin.FranchiseOrganizer.Library;
+using Jellyfin.Plugin.FranchiseOrganizer.Model;
 using Jellyfin.Plugin.FranchiseOrganizer.Projection;
 using Jellyfin.Plugin.FranchiseOrganizer.Resolution;
 using Jellyfin.Plugin.FranchiseOrganizer.Services;
@@ -81,7 +82,8 @@ public class AdminController : ControllerBase
         var warning = gone == 0 ? null
             : gone == chosen.Count ? "Every chosen display library no longer exists, so the franchise is shown automatically (in each library holding a member). Choose new display libraries."
             : $"{gone} chosen display librar{(gone == 1 ? "y" : "ies")} no longer exist{(gone == 1 ? "s" : string.Empty)} and {(gone == 1 ? "is" : "are")} ignored.";
-        return new PresentationSetting(_settings.ShowsInLibrary(id), _settings.HidesOriginals(id), _settings.DescriptionOf(id), now, warning);
+        var art = _settings.ArtworkOf(id);
+        return new PresentationSetting(_settings.ShowsInLibrary(id), _settings.HidesOriginals(id), _settings.DescriptionOf(id), now, warning, _settings.SortNameOf(id), art.PosterItemId, art.BackdropItemId, true);
     }
 
     /// <summary>Sets both presentation switches. Stored outside the franchise document: its revision and ETag do not change.</summary>
@@ -91,7 +93,19 @@ public class AdminController : ControllerBase
     [HttpPut("{id}/Presentation")]
     public async Task<ActionResult<PresentationSetting>> SetPresentation(Guid id, [FromBody] PresentationSetting request)
     {
-        if (await _store.GetAsync(id).ConfigureAwait(false) is null) { return NotFound(); }
+        if (await _store.GetAsync(id).ConfigureAwait(false) is not { } stored) { return NotFound(); }
+        FranchiseArtwork? artwork = null;
+        if (request.ArtworkChosen)
+        {
+            var memberIds = stored.Document.Sources.Select(x => _resolver.Resolve(x.Ref).Item?.Id).Where(i => i is not null).Select(i => i!.Value).ToHashSet();
+            foreach (var chosenItem in new[] { request.PosterItemId, request.BackdropItemId })
+            {
+                if (chosenItem is { } item && !memberIds.Contains(item)) { return BadRequest($"Item {item:N} is not a member of this franchise."); }
+            }
+
+            artwork = new FranchiseArtwork(request.PosterItemId, request.BackdropItemId);
+        }
+
         List<DisplayLibrary>? chosen = null;
         if (request.DisplayLibraryIds is { } libraries)
         {
@@ -108,6 +122,8 @@ public class AdminController : ControllerBase
         _settings.SetHideOriginals(id, request.HideOriginals);
         if (request.Description is not null) { _settings.SetDescription(id, request.Description); }
         if (chosen is not null) { _settings.SetDisplayLibraries(id, chosen); }
+        if (request.SortName is not null) { _settings.SetSortName(id, request.SortName); }
+        if (artwork is not null) { _settings.SetArtwork(id, artwork); }
         return PresentationOf(id);
     }
 
@@ -128,6 +144,49 @@ public class AdminController : ControllerBase
                 f.Document.Sources.Count(s => _resolver.Resolve(s.Ref).Status != ResolutionStatus.Resolved)))
             .ToList();
         return new Page<AdminSummary>(page, all.Count, startIndex);
+    }
+
+    /// <summary>
+    /// Everything the administrator navigation shows for every franchise (counts, status, thumbnail, placement) in one request, so the
+    /// workspace needs no request per franchise. Read-only; counts come from the stored sources and their resolution.
+    /// </summary>
+    /// <returns>One summary per franchise, in name order.</returns>
+    [HttpGet("Summaries")]
+    public async Task<ActionResult<IReadOnlyList<FranchiseNavSummary>>> Summaries()
+    {
+        var found = new List<FranchiseNavSummary>();
+        foreach (var f in (await _store.ListAsync().ConfigureAwait(false)).OrderBy(x => x.Document.Name, StringComparer.OrdinalIgnoreCase).ThenBy(x => x.Document.Id))
+        {
+            var doc = f.Document;
+            var resolved = doc.Sources.Select(x => (Source: x, Result: _resolver.Resolve(x.Ref))).ToList();
+            var missing = resolved.Count(r => r.Result.Status == ResolutionStatus.Missing);
+            var unresolved = resolved.Count(r => r.Result.Status != ResolutionStatus.Resolved);
+            var members = resolved.Where(r => r.Result.Item is not null).Select(r => r.Result.Item!.Id).ToList();
+            var art = _settings.ArtworkOf(doc.Id);
+            Guid? image = art.PosterItemId is { } chosen && members.Contains(chosen) && _library.HasPrimaryImage(chosen) ? chosen
+                : doc.CollectionId is { } box && _library.HasPrimaryImage(box) ? box
+                : members.Cast<Guid?>().FirstOrDefault(m => _library.HasPrimaryImage(m!.Value));
+            found.Add(new FranchiseNavSummary(
+                doc.Id,
+                doc.Name,
+                f.ETag,
+                doc.CollectionId,
+                doc.Sources.Count,
+                doc.Sources.Count(x => x.Ref.Kind == MediaKind.Series),
+                doc.Sources.Count(x => x.Ref.Kind == MediaKind.Movie),
+                doc.Sources.Count(x => x.Ref.Kind == MediaKind.Episode),
+                doc.Views.Count,
+                unresolved,
+                missing,
+                missing > 0 ? "bad" : unresolved > 0 ? "warn" : "ok",
+                image,
+                _settings.ShowsInLibrary(doc.Id),
+                _settings.HidesOriginals(doc.Id),
+                _settings.DisplayLibrariesOf(doc.Id).Select(l => l.Id).ToList(),
+                _settings.SortNameOf(doc.Id)));
+        }
+
+        return found;
     }
 
     /// <summary>Gets the definition and resolution state. The ETag header is required for edits.</summary>

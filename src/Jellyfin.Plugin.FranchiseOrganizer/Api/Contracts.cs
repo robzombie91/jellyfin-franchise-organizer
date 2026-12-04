@@ -82,4 +82,28 @@ public record HidingSetting(bool Enabled);
 /// <param name="Description">The franchise's own description (null leaves it as it is when writing, empty clears it).</param>
 /// <param name="DisplayLibraryIds">Libraries whose listings show the card (stable library IDs). Empty = automatic placement (every library holding a member). Null leaves it as it is when writing.</param>
 /// <param name="Warning">Read-only: set when a chosen library no longer exists.</param>
-public record PresentationSetting(bool ShowInLibrary, bool HideOriginals, string? Description = null, IReadOnlyList<Guid>? DisplayLibraryIds = null, string? Warning = null);
+/// <param name="SortName">The name the card sorts by in a library sorted by name (null leaves it as it is when writing, empty clears it).</param>
+/// <param name="PosterItemId">A member whose primary image is the poster (null leaves it as it is when writing; with <paramref name="ArtworkChosen"/> true, null returns to automatic).</param>
+/// <param name="BackdropItemId">A member whose backdrop is the backdrop (same rules).</param>
+/// <param name="ArtworkChosen">Write: true to apply <paramref name="PosterItemId"/> and <paramref name="BackdropItemId"/> as given (null = automatic); false or omitted leaves the artwork as it is.</param>
+public record PresentationSetting(bool ShowInLibrary, bool HideOriginals, string? Description = null, IReadOnlyList<Guid>? DisplayLibraryIds = null, string? Warning = null, string? SortName = null, Guid? PosterItemId = null, Guid? BackdropItemId = null, bool ArtworkChosen = false);
+
+/// <summary>Everything the administrator navigation needs about one franchise, in one request.</summary>
+/// <param name="Id">ID.</param>
+/// <param name="Name">Name.</param>
+/// <param name="ETag">Current entity tag.</param>
+/// <param name="CollectionId">BoxSet.</param>
+/// <param name="Sources">Number of sources.</param>
+/// <param name="Series">Series sources.</param>
+/// <param name="Movies">Movie sources.</param>
+/// <param name="Episodes">Episode sources.</param>
+/// <param name="Views">Number of viewing orders.</param>
+/// <param name="Unresolved">Sources that are missing, ambiguous or awaiting approval.</param>
+/// <param name="Missing">Sources with no candidate at all.</param>
+/// <param name="Status"><c>ok</c>, <c>warn</c> (a source needs attention) or <c>bad</c> (a source is missing).</param>
+/// <param name="ImageItemId">Item whose primary image is the thumbnail (the chosen poster, else the first resolved member).</param>
+/// <param name="ShowInLibrary">Whether the card is shown.</param>
+/// <param name="HideOriginals">Whether the originals are hidden.</param>
+/// <param name="DisplayLibraryIds">Chosen display libraries (empty = automatic).</param>
+/// <param name="SortName">Custom sort name, if any.</param>
+public record FranchiseNavSummary(Guid Id, string Name, string ETag, Guid? CollectionId, int Sources, int Series, int Movies, int Episodes, int Views, int Unresolved, int Missing, string Status, Guid? ImageItemId, bool ShowInLibrary, bool HideOriginals, IReadOnlyList<Guid> DisplayLibraryIds, string? SortName);
