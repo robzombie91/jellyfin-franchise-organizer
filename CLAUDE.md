@@ -2,8 +2,11 @@
 
 This is a personal-use Jellyfin 12.4 plugin that presents existing media as unified franchises. It is non-destructive. Read `HANDOFF.md` first, and `FEASIBILITY.md` (with its evidence IDs) only for the sections you need.
 
-## Status (2026-12-03)
-Production runs **0.3.2.2 (stable, manually accepted)**. Phase 8 is complete (WWE franchise built manually and verified; no plugin work); **Phase 9 is the next milestone**. BUG-005 is an open investigation; all other reported bugs are resolved. **Development is in hiatus: do not start work until the user explicitly authorizes resumption.** See `ROADMAP.md` and the top of `HANDOFF.md`.
+## Status (2026-12-04)
+Production runs **0.3.2.2 (stable, manually accepted)**. Phase 8 is complete (WWE franchise built manually and verified; no plugin work). Phase 9.0 design and **9.0b (commit `a116a74`)** are done: mockups, baselines and verification in `PHASE_9_0B_REPORT.md`; six design decisions and the Opus review result are still to be confirmed. **Phase 9.1 exists as uncommitted, never-compiled work in the Happy worktree `athens`** (see `HANDOFF.md`); do not commit it until `./build.sh` and targeted tests pass. BUG-005 remains an open investigation. Development proceeds only as the user authorizes each checkpoint. See `ROADMAP.md` and the top of `HANDOFF.md`.
+
+## Testing policy (risk-based)
+Run targeted tests for what changed (xUnit via `./build.sh`, `node --test tests/web`, the relevant isolated-instance scripts). Full regression suites (`run_all.sh`), upgrade rehearsals and release packaging only for release candidates or when the change touches data integrity, migration or playback state, and only when the user asks. Never test against production.
 
 ## Hard restrictions (from PROJECT_BRIEF.md §7, all mandatory)
 - Never move, rename, duplicate or delete media files. Never rewrite NFOs, media artwork or metadata.
