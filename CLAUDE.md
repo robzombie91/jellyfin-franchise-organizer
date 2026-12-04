@@ -2,6 +2,9 @@
 
 This is a personal-use Jellyfin 12.4 plugin that presents existing media as unified franchises. It is non-destructive. Read `HANDOFF.md` first, and `FEASIBILITY.md` (with its evidence IDs) only for the sections you need.
 
+## Status (2026-12-03)
+Production runs **0.3.2.2 (stable, manually accepted)**. Phase 8 is skipped; **Phase 9 is the next milestone**. BUG-005 is an open investigation; all other reported bugs are resolved. **Development is in hiatus: do not start work until the user explicitly authorizes resumption.** See `ROADMAP.md` and the top of `HANDOFF.md`.
+
 ## Hard restrictions (from PROJECT_BRIEF.md §7, all mandatory)
 - Never move, rename, duplicate or delete media files. Never rewrite NFOs, media artwork or metadata.
 - Reading existing media directories and NFO files **is** permitted, for inspection and for creating synthetic test fixtures. Writing, renaming, deleting or modifying anything in production media directories is prohibited.

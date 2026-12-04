@@ -1,6 +1,6 @@
 # Phase 7.7: movie-library corrective maintenance (BUG-006, BUG-007, BUG-008)
 
-Status: implemented and tested in isolation; tree version **0.3.2.1 (not built for release, not deployed)**. Production runs 0.3.2.0. Nothing in production was touched; no media, NFO, metadata, watched state or resume position changed (checked: `phase77.py` P77-15/16).
+Status (updated): 0.3.2.1 was released; BUG-007 and BUG-008 were accepted in production, BUG-006 was corrected in 0.3.2.2 (section 7.7.1) and accepted. Original status: implemented and tested in isolation as 0.3.2.1. Nothing in production was touched; no media, NFO, metadata, watched state or resume position changed (checked: `phase77.py` P77-15/16).
 
 ## Root causes (reproduced, then confirmed)
 
@@ -48,7 +48,8 @@ Not repeated (unaffected by these changes): `run_all.sh`, the upgrade rehearsal 
 Contents: BUG-006, BUG-007, BUG-008 (client script and admin page only; no data model, setting or API change). Risk: low, rollback by `rollback-upgrade` to 0.3.2.0 (same schema, no data change). Steps after approval: commit; `tools/production/make-artifact.sh` twice (hash identical), pin `V3121_*` and the 0.3.2.0 -> 0.3.2.1 upgrade in `jfu-server.sh`; rerun `rehearse_0312.sh`-style rehearsal for 0.3.2.0 -> 0.3.2.1 (franchise files and settings.json byte-identical, rollback); then the supervised production upgrade with `config-baseline` / `config-verify` (all current franchises derived from the live server).
 
 
-## Phase 7.7.1: BUG-006 reopened after production acceptance of 0.3.2.1 (version 0.3.2.2, not released)
+## Phase 7.7.1: BUG-006 reopened after production acceptance of 0.3.2.1 (version 0.3.2.2): CLOSED
+**Closed 2026-12-03: 0.3.2.2 deployed and manually accepted in production by the user. BUG-006, BUG-007 and BUG-008 are resolved. 0.3.2.2 is the stable release. BUG-005 stays an open investigation (user reports Digimon: The Movie appears correctly in Chronological in production; no code change).**
 
 ### Confirmed root cause [RUN, read-only GET of the production Movies library, 165 films / 2 pages]
 `library.js` placed the franchise card by comparing its name with the cards' **visible titles**; Jellyfin orders by **SortName**. Production holds forced sort titles (24+ MCU films sorted as "mcu 0000000001", "Minions & Monsters", "The Conjuring: The Devil Made Me Do It" under C...). On page 1 the visible titles have about 14 descending pairs (about 86% ascending, below the 90% rule), so `detectOrder` returned null and the card went **first**. Compared by SortName the whole library has **0 inversions**, both pages ascending, and the placement function puts every franchise on the right page and slot (Matrix p1 idx 69, Digimon 24, Dragon Ball 26, Pokemon p2 idx 4, Yu-Gi-Oh p2 end).
