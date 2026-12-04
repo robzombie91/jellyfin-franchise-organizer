@@ -11,6 +11,14 @@ A Jellyfin **12.4** plugin that presents the series, movies and specials you alr
 - Per-franchise choice of the libraries that show the card.
 - Everything stored as versioned JSON next to the plugin configuration; nothing is written to your media folders.
 
+## Review the code before you install it
+This is a server plugin: it runs inside your Jellyfin process with that process's permissions. **Before installing, please have the code reviewed, ideally by one or more independent LLMs and/or someone you trust, and do not rely on this README's own claims.** Suggested approach:
+1. Give the reviewer the whole repository (`src/`, `tests/`, `build.sh`, `manifest.json`) and ask for malicious or suspicious behaviour: network access or data exfiltration, process execution, dynamic code loading, reading or writing outside the plugin's own folders, credential or token handling, obfuscation, hidden telemetry, and anything touching media files or the Jellyfin database.
+2. Ask it to check that the release matches the source: build with `./build.sh` (Docker only) and compare behaviour, and verify the download with `SHA256SUMS`. A rebuild from a different commit has a different checksum because the commit id is embedded in the DLL.
+3. Compare the findings of more than one reviewer, and read anything they flag yourself.
+
+Where the author's own scan points a reviewer (a starting point, not proof): no `HttpClient`, sockets or process launching in `src/`; file writes only in `Storage/` (the plugin's own versioned JSON under its configuration folder); the only reflection call is in `Web/WebIntegration.cs`, which registers the web client with the File Transformation plugin; the browser scripts in `src/*/Web/` contain no `fetch` to external hosts, `eval`, or hard-coded URLs and talk only to the server's own API. See `RELEASE_BETA.md` for what the plugin is meant to do.
+
 ## Requirements
 - Jellyfin **12.4.x** (the plugin targets ABI 12.4.0.0).
 - The **File Transformation** plugin (3.0.3.0 tested) so the web client can load the plugin's UI in memory. Without it the server API and a standalone page still work, but not the cards and franchise pages in the normal web UI.
