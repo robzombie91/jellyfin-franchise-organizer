@@ -1,15 +1,23 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
+using Jellyfin.Plugin.FranchiseOrganizer.Services;
 using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.FranchiseOrganizer.Storage;
 
 /// <summary>
 /// Per-franchise presentation settings, kept apart from the franchise documents (Phase 6): turning a setting on or off
-/// never touches a franchise file, its revision or its schema. Unreadable settings count as "all off" (fail open).
+/// never touches a franchise file, its revision or its schema.
+/// A missing file means "all off". An UNREADABLE file also reads as "all off" (fail open, so nothing is hidden), but it is never
+/// replaced: the original stays on disk, a copy is kept beside it, and every write is refused until an administrator repairs or removes
+/// the file and runs "Recheck" (or restarts Jellyfin). Unknown top-level fields written by a later version survive a save.
 /// </summary>
 public sealed class FranchiseSettings
 {
-    private sealed record Content(List<Guid>? HideOriginals, List<Guid>? NotInLibrary, Dictionary<Guid, string>? Descriptions, Dictionary<Guid, List<Library.DisplayLibrary>>? DisplayLibraries = null);
+    /// <summary>Longest custom sort name.</summary>
+    public const int MaxSortName = 200;
 
     /// <summary>Longest custom description.</summary>
     public const int MaxDescription = 4000;
@@ -18,10 +26,8 @@ public sealed class FranchiseSettings
     private readonly string _path;
     private readonly ILogger<FranchiseSettings> _logger;
     private readonly object _gate = new();
-    private HashSet<Guid>? _hide;
-    private HashSet<Guid>? _notInLibrary;
-    private Dictionary<Guid, string>? _descriptions;
-    private Dictionary<Guid, List<Library.DisplayLibrary>>? _display;
+    private State? _state;
+    private string? _problem;
     private long _generation;
 
     /// <summary>Initializes a new instance of the <see cref="FranchiseSettings"/> class.</summary>
@@ -36,141 +42,91 @@ public sealed class FranchiseSettings
     /// <summary>Gets a counter that changes with every setting change.</summary>
     public long Generation => Interlocked.Read(ref _generation);
 
-    /// <summary>Franchises whose originals are hidden in library listings.</summary>
-    /// <returns>Franchise IDs.</returns>
-    public IReadOnlySet<Guid> HiddenOriginals()
+    /// <summary>Gets a description of why the settings file cannot be used (with what to do), or null when it is fine or absent.</summary>
+    public string? Problem
+    {
+        get
+        {
+            lock (_gate)
+            {
+                Load();
+                return _problem;
+            }
+        }
+    }
+
+    /// <summary>Reads the settings file again, for example after an administrator repaired or removed it. Changes nothing on disk.</summary>
+    /// <returns>The problem that remains, or null.</returns>
+    public string? Recheck()
     {
         lock (_gate)
         {
-            return Load().ToHashSet();
+            _state = null;
+            Load();
+            Interlocked.Increment(ref _generation);
+            return _problem;
         }
     }
+
+    /// <summary>Franchises whose originals are hidden in library listings.</summary>
+    /// <returns>Franchise IDs.</returns>
+    public IReadOnlySet<Guid> HiddenOriginals() => Read(s => s.Hide.ToHashSet());
 
     /// <summary>Whether a franchise hides its originals. Off unless set.</summary>
     /// <param name="franchiseId">Franchise.</param>
     /// <returns>True if on.</returns>
-    public bool HidesOriginals(Guid franchiseId)
-    {
-        lock (_gate)
-        {
-            return Load().Contains(franchiseId);
-        }
-    }
+    public bool HidesOriginals(Guid franchiseId) => Read(s => s.Hide.Contains(franchiseId));
 
     /// <summary>Whether a franchise shows as a card in its libraries. On unless opted out.</summary>
     /// <param name="franchiseId">Franchise.</param>
     /// <returns>True if shown.</returns>
-    public bool ShowsInLibrary(Guid franchiseId)
-    {
-        lock (_gate)
-        {
-            Load();
-            return !_notInLibrary!.Contains(franchiseId);
-        }
-    }
+    public bool ShowsInLibrary(Guid franchiseId) => Read(s => !s.NotInLibrary.Contains(franchiseId));
 
     /// <summary>Franchises opted out of library cards.</summary>
     /// <returns>Franchise IDs.</returns>
-    public IReadOnlySet<Guid> NotInLibrary()
-    {
-        lock (_gate)
-        {
-            Load();
-            return _notInLibrary!.ToHashSet();
-        }
-    }
+    public IReadOnlySet<Guid> NotInLibrary() => Read(s => s.NotInLibrary.ToHashSet());
 
     /// <summary>Turns hiding on or off for a franchise.</summary>
     /// <param name="franchiseId">Franchise.</param>
     /// <param name="enabled">New state.</param>
-    public void SetHideOriginals(Guid franchiseId, bool enabled)
-    {
-        lock (_gate)
-        {
-            var set = Load();
-            if (!(enabled ? set.Add(franchiseId) : set.Remove(franchiseId))) { return; }
-            Save();
-        }
-    }
+    public void SetHideOriginals(Guid franchiseId, bool enabled) => Write(s => enabled ? s.Hide.Add(franchiseId) : s.Hide.Remove(franchiseId));
 
     /// <summary>The administrator's own description of a franchise, or null to use the first series' description.</summary>
     /// <param name="franchiseId">Franchise.</param>
     /// <returns>Text or null.</returns>
-    public string? DescriptionOf(Guid franchiseId)
-    {
-        lock (_gate)
-        {
-            Load();
-            return _descriptions!.GetValueOrDefault(franchiseId);
-        }
-    }
+    public string? DescriptionOf(Guid franchiseId) => Read(s => s.Descriptions.GetValueOrDefault(franchiseId));
 
     /// <summary>Sets or clears (null or blank) the custom description. Stored here only; no series metadata is touched.</summary>
     /// <param name="franchiseId">Franchise.</param>
     /// <param name="text">Description.</param>
     public void SetDescription(Guid franchiseId, string? text)
     {
-        text = text?.Trim();
-        if (text is { Length: > MaxDescription }) { throw new Services.FranchiseException(Services.FranchiseError.Invalid, $"A description is at most {MaxDescription} characters."); }
-        lock (_gate)
-        {
-            Load();
-            if (string.IsNullOrEmpty(text) ? !_descriptions!.Remove(franchiseId) : _descriptions!.TryGetValue(franchiseId, out var old) && old == text) { return; }
-            if (!string.IsNullOrEmpty(text)) { _descriptions![franchiseId] = text; }
-            Save();
-        }
+        text = NormalizeDescription(text);
+        Write(s => SetText(s.Descriptions, franchiseId, text));
     }
 
     /// <summary>Turns the franchise's library card on or off.</summary>
     /// <param name="franchiseId">Franchise.</param>
     /// <param name="show">New state.</param>
-    public void SetShowInLibrary(Guid franchiseId, bool show)
-    {
-        lock (_gate)
-        {
-            Load();
-            if (!(show ? _notInLibrary!.Remove(franchiseId) : _notInLibrary!.Add(franchiseId))) { return; }
-            Save();
-        }
-    }
+    public void SetShowInLibrary(Guid franchiseId, bool show) => Write(s => show ? s.NotInLibrary.Remove(franchiseId) : s.NotInLibrary.Add(franchiseId));
 
     /// <summary>The libraries an administrator chose to show the franchise card in. Empty means automatic placement: every library holding a member.</summary>
     /// <param name="franchiseId">Franchise.</param>
     /// <returns>The choices as stored (a library may since have been renamed or deleted).</returns>
-    public IReadOnlyList<Library.DisplayLibrary> DisplayLibrariesOf(Guid franchiseId)
-    {
-        lock (_gate)
-        {
-            Load();
-            return _display!.TryGetValue(franchiseId, out var ids) ? ids.ToList() : [];
-        }
-    }
+    public IReadOnlyList<Library.DisplayLibrary> DisplayLibrariesOf(Guid franchiseId) => Read(s => s.Display.TryGetValue(franchiseId, out var ids) ? ids.ToList() : []);
 
     /// <summary>Explicit display libraries per franchise (only franchises that have some).</summary>
     /// <returns>Choices by franchise.</returns>
     public IReadOnlyDictionary<Guid, IReadOnlyList<Library.DisplayLibrary>> DisplayLibraries()
-    {
-        lock (_gate)
-        {
-            Load();
-            return _display!.ToDictionary(kv => kv.Key, kv => (IReadOnlyList<Library.DisplayLibrary>)kv.Value.ToList());
-        }
-    }
+        => Read(s => s.Display.ToDictionary(kv => kv.Key, kv => (IReadOnlyList<Library.DisplayLibrary>)kv.Value.ToList()));
 
     /// <summary>Sets the display libraries; an empty list returns the franchise to automatic placement. Stored here only: no franchise file changes.</summary>
     /// <param name="franchiseId">Franchise.</param>
     /// <param name="libraries">Libraries (ID, and name and media paths for following a rename).</param>
     public void SetDisplayLibraries(Guid franchiseId, IEnumerable<Library.DisplayLibrary> libraries)
     {
-        var chosen = libraries.Where(l => l.Id != Guid.Empty).DistinctBy(l => l.Id).OrderBy(l => l.Id).ToList();
-        lock (_gate)
-        {
-            Load();
-            if (chosen.Count == 0) { if (!_display!.Remove(franchiseId)) { return; } }
-            else if (_display!.TryGetValue(franchiseId, out var old) && old.Count == chosen.Count && old.Zip(chosen).All(p => p.First.Id == p.Second.Id && p.First.Name == p.Second.Name && (p.First.Locations ?? []).SequenceEqual(p.Second.Locations ?? []))) { return; }
-            else { _display![franchiseId] = chosen; }
-            Save();
-        }
+        var chosen = NormalizeLibraries(libraries);
+        Write(s => SetLibraries(s, franchiseId, chosen));
     }
 
     /// <summary>Sets the display libraries by ID only (no rename tracking).</summary>
@@ -178,33 +134,295 @@ public sealed class FranchiseSettings
     /// <param name="libraryIds">Library IDs.</param>
     public void SetDisplayLibraries(Guid franchiseId, IEnumerable<Guid> libraryIds) => SetDisplayLibraries(franchiseId, libraryIds.Select(i => new Library.DisplayLibrary(i)));
 
-    // Caller holds the gate and has loaded.
-    private void Save()
+    /// <summary>The administrator's sort name for a franchise's library card, or null to sort by name.</summary>
+    /// <param name="franchiseId">Franchise.</param>
+    /// <returns>Text or null.</returns>
+    public string? SortNameOf(Guid franchiseId) => Read(s => s.SortNames.GetValueOrDefault(franchiseId));
+
+    /// <summary>Sets or clears (null or blank) the sort name. Stored here only; no series metadata is touched.</summary>
+    /// <param name="franchiseId">Franchise.</param>
+    /// <param name="text">Sort name (at most 200 characters, no control characters).</param>
+    public void SetSortName(Guid franchiseId, string? text)
     {
-        FranchiseStore.WriteAtomic(_path, JsonSerializer.SerializeToUtf8Bytes(new Content(_hide!.Order().ToList(), _notInLibrary!.Order().ToList(), _descriptions!.Count == 0 ? null : _descriptions, _display!.Count == 0 ? null : _display), Json));
+        text = NormalizeSortName(text);
+        Write(s => SetText(s.SortNames, franchiseId, text));
+    }
+
+    /// <summary>The member artwork an administrator chose for a franchise (stable source references), or none.</summary>
+    /// <param name="franchiseId">Franchise.</param>
+    /// <returns>The choice (both null = automatic).</returns>
+    public FranchiseArtwork ArtworkOf(Guid franchiseId) => Read(s => s.Artwork.GetValueOrDefault(franchiseId) ?? new FranchiseArtwork(null, null));
+
+    /// <summary>Sets the artwork choice; both null returns to automatic. The caller validates that the sources belong to the franchise.</summary>
+    /// <param name="franchiseId">Franchise.</param>
+    /// <param name="artwork">Choice.</param>
+    public void SetArtwork(Guid franchiseId, FranchiseArtwork artwork) => Write(s => SetArt(s, franchiseId, artwork));
+
+    /// <summary>Removes every setting of a franchise (used when the franchise is deleted).</summary>
+    /// <param name="franchiseId">Franchise.</param>
+    public void Forget(Guid franchiseId) => Write(s =>
+    {
+        var changed = s.Hide.Remove(franchiseId);
+        changed |= s.NotInLibrary.Remove(franchiseId);
+        changed |= s.Descriptions.Remove(franchiseId);
+        changed |= s.Display.Remove(franchiseId);
+        changed |= s.SortNames.Remove(franchiseId);
+        changed |= s.Artwork.Remove(franchiseId);
+        return changed;
+    });
+
+    /// <summary>
+    /// A token for one franchise's presentation settings. It changes whenever any of them changes, and is the value administrators send
+    /// back as If-Match, so two sessions cannot silently overwrite each other.
+    /// </summary>
+    /// <param name="franchiseId">Franchise.</param>
+    /// <returns>A quoted token.</returns>
+    public string VersionOf(Guid franchiseId) => Read(s => VersionOf(s, franchiseId));
+
+    /// <summary>
+    /// Applies a whole presentation change as one unit: the version is checked, every field is validated, and only then is anything
+    /// written, with one atomic file replacement. A rejected request changes nothing, in memory or on disk.
+    /// </summary>
+    /// <param name="franchiseId">Franchise.</param>
+    /// <param name="change">Fields to change (null leaves a field as it is).</param>
+    /// <param name="ifMatch">The version the administrator last read; null skips the check (older clients).</param>
+    /// <returns>The version after the change.</returns>
+    public string Apply(Guid franchiseId, PresentationChange change, string? ifMatch)
+    {
+        var description = change.Description is null ? null : NormalizeDescription(change.Description);
+        var sortName = change.SortName is null ? null : NormalizeSortName(change.SortName);
+        var libraries = change.DisplayLibraries is null ? null : NormalizeLibraries(change.DisplayLibraries);
+        lock (_gate)
+        {
+            var state = Load();
+            RequireWritable();
+            if (!string.IsNullOrWhiteSpace(ifMatch) && !string.Equals(ifMatch.Trim(), VersionOf(state, franchiseId), StringComparison.Ordinal))
+            {
+                throw new FranchiseException(FranchiseError.PreconditionFailed, "The presentation settings changed since they were read. Reload them and apply your changes again.");
+            }
+
+            Mutate(s =>
+            {
+                var changed = false;
+                if (change.ShowInLibrary is { } show) { changed |= show ? s.NotInLibrary.Remove(franchiseId) : s.NotInLibrary.Add(franchiseId); }
+                if (change.HideOriginals is { } hide) { changed |= hide ? s.Hide.Add(franchiseId) : s.Hide.Remove(franchiseId); }
+                if (description is not null) { changed |= SetText(s.Descriptions, franchiseId, description); }
+                if (sortName is not null) { changed |= SetText(s.SortNames, franchiseId, sortName); }
+                if (libraries is not null) { changed |= SetLibraries(s, franchiseId, libraries); }
+                if (change.Artwork is { } art) { changed |= SetArt(s, franchiseId, art); }
+                return changed;
+            });
+            return VersionOf(_state!, franchiseId);
+        }
+    }
+
+    private static string NormalizeDescription(string? text)
+    {
+        text = text?.Trim() ?? string.Empty;
+        return text.Length > MaxDescription ? throw new FranchiseException(FranchiseError.Invalid, $"A description is at most {MaxDescription} characters.") : text;
+    }
+
+    private static string NormalizeSortName(string? text)
+    {
+        text = text?.Trim() ?? string.Empty;
+        if (text.Length > MaxSortName) { throw new FranchiseException(FranchiseError.Invalid, $"A sort name is at most {MaxSortName} characters."); }
+        return text.Any(char.IsControl) ? throw new FranchiseException(FranchiseError.Invalid, "A sort name cannot contain control characters (line breaks, tabs and the like).") : text;
+    }
+
+    private static List<Library.DisplayLibrary> NormalizeLibraries(IEnumerable<Library.DisplayLibrary> libraries)
+        => libraries.Where(l => l.Id != Guid.Empty).DistinctBy(l => l.Id).OrderBy(l => l.Id).ToList();
+
+    private static bool SetText(Dictionary<Guid, string> map, Guid id, string text)
+    {
+        if (text.Length == 0) { return map.Remove(id); }
+        if (map.TryGetValue(id, out var old) && old == text) { return false; }
+        map[id] = text;
+        return true;
+    }
+
+    private static bool SetLibraries(State s, Guid id, List<Library.DisplayLibrary> chosen)
+    {
+        if (chosen.Count == 0) { return s.Display.Remove(id); }
+        if (s.Display.TryGetValue(id, out var old) && old.Count == chosen.Count && old.Zip(chosen).All(p => p.First.Id == p.Second.Id && p.First.Name == p.Second.Name && (p.First.Locations ?? []).SequenceEqual(p.Second.Locations ?? []))) { return false; }
+        s.Display[id] = chosen;
+        return true;
+    }
+
+    private static bool SetArt(State s, Guid id, FranchiseArtwork art)
+    {
+        if (art.PosterSourceId is null && art.BackdropSourceId is null) { return s.Artwork.Remove(id); }
+        if (s.Artwork.TryGetValue(id, out var old) && old == art) { return false; }
+        s.Artwork[id] = art;
+        return true;
+    }
+
+    private static string VersionOf(State s, Guid id)
+    {
+        var art = s.Artwork.GetValueOrDefault(id);
+        var libraries = s.Display.TryGetValue(id, out var l) ? string.Join(",", l.Select(x => $"{x.Id:N}|{x.Name}|{string.Join("/", x.Locations ?? [])}")) : string.Empty;
+        var canonical = $"h={s.Hide.Contains(id)};n={s.NotInLibrary.Contains(id)};d={s.Descriptions.GetValueOrDefault(id)};s={s.SortNames.GetValueOrDefault(id)};l={libraries};p={art?.PosterSourceId:N};b={art?.BackdropSourceId:N}";
+        return "\"" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)), 0, 8).ToLowerInvariant() + "\"";
+    }
+
+    private T Read<T>(Func<State, T> read)
+    {
+        lock (_gate)
+        {
+            return read(Load());
+        }
+    }
+
+    private void Write(Func<State, bool> change)
+    {
+        lock (_gate)
+        {
+            Load();
+            RequireWritable();
+            Mutate(change);
+        }
+    }
+
+    // Caller holds the gate. The change is made to a copy; the file is replaced atomically; only then does the copy become the state. If the write
+    // fails, memory and disk still agree (both unchanged).
+    private void Mutate(Func<State, bool> change)
+    {
+        var next = _state!.Clone();
+        if (!change(next)) { return; }
+        FranchiseStore.WriteAtomic(_path, JsonSerializer.SerializeToUtf8Bytes(next.ToContent(), Json));
+        _state = next;
         Interlocked.Increment(ref _generation);
     }
 
-    private HashSet<Guid> Load()
+    private void RequireWritable()
     {
-        if (_hide is not null) { return _hide; }
+        if (_problem is not null) { throw new FranchiseException(FranchiseError.Conflict, _problem); }
+    }
+
+    // Caller holds the gate.
+    private State Load()
+    {
+        if (_state is not null) { return _state; }
+        _problem = null;
+        if (!File.Exists(_path)) { return _state = new State(); } // missing is normal: everything off
+
+        byte[]? bytes = null;
         try
         {
-            var content = File.Exists(_path) ? JsonSerializer.Deserialize<Content>(File.ReadAllBytes(_path), Json) : null;
-            _hide = (content?.HideOriginals ?? []).ToHashSet();
-            _notInLibrary = (content?.NotInLibrary ?? []).ToHashSet();
-            _descriptions = content?.Descriptions ?? [];
-            _display = content?.DisplayLibraries ?? [];
+            bytes = File.ReadAllBytes(_path);
+            var content = JsonSerializer.Deserialize<Content>(bytes, Json) ?? throw new JsonException("the file holds no settings object");
+            return _state = State.From(content);
         }
-        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException or NotSupportedException or InvalidOperationException)
         {
-            _logger.LogWarning(ex, "Franchise settings are unreadable; hiding is off and cards are shown for every franchise");
-            _hide = [];
-            _notInLibrary = [];
-            _descriptions = [];
-            _display = [];
+            var copy = bytes is null ? null : KeepCopy(bytes);
+            _problem = $"The franchise settings file ({_path}) cannot be read: {ex.Message} Franchise cards and hiding fall back to the defaults (nothing is hidden), and changes to presentation settings are refused so the file is not overwritten. "
+                + (copy is null ? string.Empty : $"A copy was kept at {copy}. ")
+                + "To recover: fix the JSON, or move the file away to start with defaults, then choose Recheck in the administration page (or restart Jellyfin). The plugin never repairs or deletes the file itself.";
+            _logger.LogWarning(ex, "Franchise settings are unreadable; the file is left untouched, hiding is off and presentation writes are refused");
+            return _state = new State();
         }
+    }
 
-        return _hide;
+    private string? KeepCopy(byte[] bytes)
+    {
+        try
+        {
+            var copy = _path + ".unreadable-" + Convert.ToHexString(SHA256.HashData(bytes), 0, 4).ToLowerInvariant();
+            if (!File.Exists(copy)) { File.WriteAllBytes(copy, bytes); }
+            return copy;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    // The shape of settings.json. Fields added by this version are left out while empty, so an older file round-trips byte for byte; unknown fields survive.
+    private sealed class Content
+    {
+        public List<Guid>? HideOriginals { get; set; }
+
+        public List<Guid>? NotInLibrary { get; set; }
+
+        public Dictionary<Guid, string>? Descriptions { get; set; }
+
+        public Dictionary<Guid, List<Library.DisplayLibrary>>? DisplayLibraries { get; set; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public Dictionary<Guid, string>? SortNames { get; set; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public Dictionary<Guid, FranchiseArtwork>? Artwork { get; set; }
+
+        [JsonExtensionData]
+        public Dictionary<string, JsonElement>? Extra { get; set; }
+    }
+
+    private sealed class State
+    {
+        public HashSet<Guid> Hide { get; init; } = [];
+
+        public HashSet<Guid> NotInLibrary { get; init; } = [];
+
+        public Dictionary<Guid, string> Descriptions { get; init; } = [];
+
+        public Dictionary<Guid, List<Library.DisplayLibrary>> Display { get; init; } = [];
+
+        public Dictionary<Guid, string> SortNames { get; init; } = [];
+
+        public Dictionary<Guid, FranchiseArtwork> Artwork { get; init; } = [];
+
+        public Dictionary<string, JsonElement>? Extra { get; init; }
+
+        public static State From(Content c) => new()
+        {
+            Hide = (c.HideOriginals ?? []).ToHashSet(),
+            NotInLibrary = (c.NotInLibrary ?? []).ToHashSet(),
+            Descriptions = c.Descriptions ?? [],
+            Display = c.DisplayLibraries ?? [],
+            SortNames = c.SortNames ?? [],
+            Artwork = c.Artwork ?? [],
+            Extra = c.Extra,
+        };
+
+        public State Clone() => new()
+        {
+            Hide = Hide.ToHashSet(),
+            NotInLibrary = NotInLibrary.ToHashSet(),
+            Descriptions = new Dictionary<Guid, string>(Descriptions),
+            Display = Display.ToDictionary(kv => kv.Key, kv => kv.Value.ToList()),
+            SortNames = new Dictionary<Guid, string>(SortNames),
+            Artwork = new Dictionary<Guid, FranchiseArtwork>(Artwork),
+            Extra = Extra is null ? null : new Dictionary<string, JsonElement>(Extra),
+        };
+
+        public Content ToContent() => new()
+        {
+            HideOriginals = Hide.Order().ToList(),
+            NotInLibrary = NotInLibrary.Order().ToList(),
+            Descriptions = Descriptions.Count == 0 ? null : Descriptions,
+            DisplayLibraries = Display.Count == 0 ? null : Display,
+            SortNames = SortNames.Count == 0 ? null : SortNames,
+            Artwork = Artwork.Count == 0 ? null : Artwork,
+            Extra = Extra is { Count: > 0 } ? Extra : null,
+        };
     }
 }
+
+/// <summary>
+/// An administrator's choice of franchise artwork: the franchise's own sources (series or movies, never uploads) whose images are used; null = automatic.
+/// A source is the plugin's stable key for a member, so the choice follows the member when its file is renamed or moved. The poster is the source item's
+/// primary image and the backdrop its first backdrop; a series source stands for the series item (its seasons' images are not selectable).
+/// </summary>
+/// <param name="PosterSourceId">Source whose primary image is the poster.</param>
+/// <param name="BackdropSourceId">Source whose backdrop is the backdrop.</param>
+public sealed record FranchiseArtwork(Guid? PosterSourceId, Guid? BackdropSourceId);
+
+/// <summary>A presentation change; every field is optional (null leaves it as it is).</summary>
+/// <param name="ShowInLibrary">Card on or off.</param>
+/// <param name="HideOriginals">Hiding on or off.</param>
+/// <param name="Description">Description (empty clears).</param>
+/// <param name="SortName">Sort name (empty clears).</param>
+/// <param name="DisplayLibraries">Display libraries (empty = automatic).</param>
+/// <param name="Artwork">Artwork choice (both null = automatic).</param>
+public sealed record PresentationChange(bool? ShowInLibrary = null, bool? HideOriginals = null, string? Description = null, string? SortName = null, IReadOnlyList<Library.DisplayLibrary>? DisplayLibraries = null, FranchiseArtwork? Artwork = null);

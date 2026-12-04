@@ -82,4 +82,34 @@ public record HidingSetting(bool Enabled);
 /// <param name="Description">The franchise's own description (null leaves it as it is when writing, empty clears it).</param>
 /// <param name="DisplayLibraryIds">Libraries whose listings show the card (stable library IDs). Empty = automatic placement (every library holding a member). Null leaves it as it is when writing.</param>
 /// <param name="Warning">Read-only: set when a chosen library no longer exists.</param>
-public record PresentationSetting(bool ShowInLibrary, bool HideOriginals, string? Description = null, IReadOnlyList<Guid>? DisplayLibraryIds = null, string? Warning = null);
+/// <param name="SortName">The name the card sorts by in a library sorted by name (null leaves it as it is when writing, empty clears it; at most 200 characters, no control characters).</param>
+/// <param name="PosterItemId">A series or movie member whose primary image is the poster. Stored as the member's stable source reference and resolved when read, so it follows a renamed file; reading returns null if the source is no longer available.</param>
+/// <param name="BackdropItemId">A series or movie member whose first backdrop is the backdrop (same rules).</param>
+/// <param name="ArtworkChosen">Write: true to apply <paramref name="PosterItemId"/> and <paramref name="BackdropItemId"/> as given (null = automatic); false or omitted leaves the artwork as it is.</param>
+/// <param name="Version">Read: a token for these settings, also sent as the ETag header. Write it back as If-Match; a stale value is refused with 412 and nothing is changed.</param>
+/// <param name="SettingsProblem">Read-only: set when settings.json cannot be read (with how to recover); writes are refused while it is set.</param>
+public record PresentationSetting(bool ShowInLibrary, bool HideOriginals, string? Description = null, IReadOnlyList<Guid>? DisplayLibraryIds = null, string? Warning = null, string? SortName = null, Guid? PosterItemId = null, Guid? BackdropItemId = null, bool ArtworkChosen = false, string? Version = null, string? SettingsProblem = null);
+
+/// <summary>The state of the settings file.</summary>
+/// <param name="Problem">Why it cannot be used and how to recover, or null when it is fine.</param>
+public record SettingsStatus(string? Problem);
+
+/// <summary>Everything the administrator navigation needs about one franchise, in one request.</summary>
+/// <param name="Id">ID.</param>
+/// <param name="Name">Name.</param>
+/// <param name="ETag">Current entity tag.</param>
+/// <param name="CollectionId">BoxSet.</param>
+/// <param name="Sources">Number of sources.</param>
+/// <param name="Series">Series sources.</param>
+/// <param name="Movies">Movie sources.</param>
+/// <param name="Episodes">Episode sources.</param>
+/// <param name="Views">Number of viewing orders.</param>
+/// <param name="Unresolved">Sources that are missing, ambiguous or awaiting approval.</param>
+/// <param name="Missing">Sources with no candidate at all.</param>
+/// <param name="Status"><c>ok</c>, <c>warn</c> (a source needs attention) or <c>bad</c> (a source is missing).</param>
+/// <param name="ImageItemId">Item whose primary image is the thumbnail: the chosen poster, else the collection, else the first resolved member with an image.</param>
+/// <param name="ShowInLibrary">Whether the card is shown.</param>
+/// <param name="HideOriginals">Whether the originals are hidden.</param>
+/// <param name="DisplayLibraryIds">Chosen display libraries (empty = automatic).</param>
+/// <param name="SortName">Custom sort name, if any.</param>
+public record FranchiseNavSummary(Guid Id, string Name, string ETag, Guid? CollectionId, int Sources, int Series, int Movies, int Episodes, int Views, int Unresolved, int Missing, string Status, Guid? ImageItemId, bool ShowInLibrary, bool HideOriginals, IReadOnlyList<Guid> DisplayLibraryIds, string? SortName);

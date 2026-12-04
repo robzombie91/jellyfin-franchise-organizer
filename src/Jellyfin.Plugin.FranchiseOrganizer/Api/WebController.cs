@@ -56,7 +56,7 @@ public class WebController : ControllerBase
 [Route("FranchiseOrganizer/Client")]
 public class ClientFilesController : ControllerBase
 {
-    private static readonly HashSet<string> Files = ["main.js", "browser.js", "editor.js", "library.js", "dom.js", "order.js", "routes.js", "franchise.css"];
+    private static readonly HashSet<string> Files = ["main.js", "browser.js", "editor.js", "workspace.js", "library.js", "dom.js", "order.js", "routes.js", "franchise.css"];
 
     /// <summary>A script or stylesheet of the franchise browser.</summary>
     /// <param name="file">File name.</param>
