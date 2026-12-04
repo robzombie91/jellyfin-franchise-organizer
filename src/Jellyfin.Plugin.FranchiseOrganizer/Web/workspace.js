@@ -14,6 +14,13 @@ const KEY = 'foWorkspace';
 const api = (method, path, body, etag, type) => ApiClient.ajax({
   type: method, url: ApiClient.getUrl(path), dataType: type || 'json', contentType: 'application/json',
   headers: etag ? { 'If-Match': etag } : undefined, data: body === undefined ? undefined : JSON.stringify(body) });
+const icon = (name) => h('span', { class: 'material-icons foWsIcon', 'aria-hidden': 'true' }, name);
+// A failed call, in words: the server's own explanation when it sent one (status plus detail), else the status alone.
+async function explain(e) {
+  let detail = '';
+  try { const body = await e.clone().json(); detail = body.detail || body.Detail || body.title || ''; } catch { /* no body */ }
+  return `Request failed${e && e.status ? ` (${e.status})` : ''}${detail ? `: ${detail}` : '.'}`;
+}
 const image = (id, kind, width) => ApiClient.getUrl(`Items/${id}/Images/${kind}`, { maxWidth: width });
 const thumb = (id, name, w, hgt) => h('div', { class: 'foWsThumb', style: `width:${w}px;height:${hgt}px` },
   id ? h('img', { src: image(id, 'Primary', w * 2), alt: '', loading: 'lazy', width: w, height: hgt }) : h('span', { 'aria-hidden': 'true' }, (name || '?')[0]));
@@ -42,7 +49,7 @@ export async function open(ctx) {
   const isDirty = () => !!draft && JSON.stringify(draft) !== base;
   const remember = () => { try { sessionStorage.setItem(KEY, JSON.stringify({ id: selected, tab })); } catch { /* private mode */ } };
   const say = (text) => { if (ctx.message) { ctx.message.textContent = text; } };
-  const fail = (e) => { banner = { kind: 'fail', text: `Request failed${e && e.status ? ` (${e.status})` : ''}.` }; draw(); };
+  const fail = async (e) => { banner = { kind: 'fail', text: await explain(e) }; draw(); };
 
   const loadList = async () => {
     list = await api('GET', FR + '/Summaries');
@@ -58,11 +65,28 @@ export async function open(ctx) {
       const r = await ApiClient.getItems(ApiClient.getCurrentUserId(), { Ids: ids.join(','), Fields: 'ProductionYear' });
       for (const i of r.Items) { names[dash(i.Id)] = i; }
     }
-    draft = {
-      showInLibrary: presentation.ShowInLibrary, hideOriginals: presentation.HideOriginals, description: presentation.Description || '', sortName: presentation.SortName || '',
-      poster: presentation.PosterItemId ? dash(presentation.PosterItemId) : '', backdrop: presentation.BackdropItemId ? dash(presentation.BackdropItemId) : '',
-      libs: (presentation.DisplayLibraryIds || []).map(dash) };
+    draft = draftOf(presentation);
     base = JSON.stringify(draft);
+  };
+  const draftOf = (p) => ({
+    showInLibrary: p.ShowInLibrary, hideOriginals: p.HideOriginals, description: p.Description || '', sortName: p.SortName || '',
+    poster: p.PosterItemId ? dash(p.PosterItemId) : '', backdrop: p.BackdropItemId ? dash(p.BackdropItemId) : '',
+    libs: (p.DisplayLibraryIds || []).map(dash) });
+  // Another administrator (or tab) changed the presentation settings first: fetch the latest, keep every field I changed, take the server's value for the rest.
+  const reapply = async () => {
+    try {
+      const fresh = await api('GET', `${FR}/${selected}/Presentation`);
+      const old = JSON.parse(base); const server = draftOf(fresh);
+      const merged = {};
+      for (const k of Object.keys(server)) { merged[k] = JSON.stringify(draft[k]) !== JSON.stringify(old[k]) ? draft[k] : server[k]; }
+      presentation = fresh; draft = merged; base = JSON.stringify(server);
+      banner = { kind: 'ok', text: 'Loaded the latest settings and kept your changes on top. Review them, then Save.' };
+    } catch (e) { await fail(e); return; }
+    draw();
+  };
+  const recheck = async () => {
+    try { const r = await api('POST', ADMIN + 'Franchises/Settings/Recheck'); banner = r.Problem ? { kind: 'fail', text: r.Problem } : { kind: 'ok', text: 'The settings file is readable again.' }; await loadOne(); } catch (e) { await fail(e); return; }
+    draw();
   };
   const reload = async () => {
     try {
@@ -82,16 +106,26 @@ export async function open(ctx) {
   };
 
   const save = async () => {
-    const d = draft;
+    const d = draft; const was = JSON.parse(base); const changed = (k) => JSON.stringify(d[k]) !== JSON.stringify(was[k]);
+    // Only what changed travels (the two switches are always sent: they are required, and the version check protects against overwriting others).
+    const body = { ShowInLibrary: d.showInLibrary, HideOriginals: d.hideOriginals && d.showInLibrary };
+    if (changed('description')) { body.Description = d.description.trim(); }
+    if (changed('sortName')) { body.SortName = d.sortName.trim(); }
+    if (changed('libs')) { body.DisplayLibraryIds = libs.filter((l) => d.libs.includes(dash(l.ItemId))).map((l) => l.ItemId); }
+    if (changed('poster') || changed('backdrop')) { body.ArtworkChosen = true; body.PosterItemId = d.poster || null; body.BackdropItemId = d.backdrop || null; }
     try {
-      const result = await api('PUT', `${FR}/${selected}/Presentation`, {
-        ShowInLibrary: d.showInLibrary, HideOriginals: d.hideOriginals && d.showInLibrary, Description: d.description.trim(), SortName: d.sortName.trim(),
-        DisplayLibraryIds: libs.filter((l) => d.libs.includes(dash(l.ItemId))).map((l) => l.ItemId),
-        ArtworkChosen: true, PosterItemId: d.poster || null, BackdropItemId: d.backdrop || null });
+      const result = await api('PUT', `${FR}/${selected}/Presentation`, body, presentation.Version);
       banner = { kind: 'ok', text: result.Warning ? `Saved. ${result.Warning}` : 'Saved.' };
       say('Saved.');
       await loadList(); await loadOne();
-    } catch (e) { fail(e); return; }
+    } catch (e) {
+      if (e && e.status === 412) {
+        banner = { kind: 'conflict', text: 'These settings were changed elsewhere since you opened them. Nothing was saved and your changes are kept.',
+          actions: [['Load latest and keep my changes', reapply], ['Discard my changes and reload', async () => { banner = null; await loadOne(); draw(); }]] };
+        say('Save refused: the settings changed elsewhere.'); draw();
+      } else { await fail(e); }
+      return;
+    }
     draw();
   };
 
@@ -145,14 +179,14 @@ export async function open(ctx) {
   const appearance = () => {
     const d = draft;
     const touch = () => { draw(true); };
-    const picks = (field, kind) => h('div', { class: 'foWsPicks', role: 'radiogroup', 'aria-label': kind }, [['', 'Automatic'], ...sources().filter((s) => s.ItemId).map((s) => [dash(s.ItemId), nameOf(s)])].map(([v, t]) =>
+    const picks = (field, kind) => h('div', { class: 'foWsPicks', role: 'radiogroup', 'aria-label': kind }, [['', 'Automatic'], ...sources().filter((s) => s.ItemId && s.Status === 'Resolved' && String(s.Reference?.Kind) !== 'Episode' && names[dash(s.ItemId)]?.Type !== 'Episode').map((s) => [dash(s.ItemId), nameOf(s)])].map(([v, t]) =>
       h('label', { class: `foWsPick ${d[field] === v ? 'on' : ''}` }, v ? thumb(v, t, kind === 'Poster' ? 60 : 110, kind === 'Poster' ? 90 : 62) : h('div', { class: 'foWsThumb', style: `width:${kind === 'Poster' ? 60 : 110}px;height:${kind === 'Poster' ? 90 : 62}px` }, 'auto'),
         h('span', {}, t), h('input', { class: 'foWsSr', type: 'radio', name: field, checked: d[field] === v, onchange: () => { d[field] = v; touch(); } }))));
     return h('div', {},
       h('div', { class: 'foWsCard' }, h('h3', {}, 'Description'),
         h('textarea', { class: 'foInput foDescription', rows: 3, maxlength: 4000, 'aria-label': 'Description', oninput: (e) => { d.description = e.target.value; bar(); } }, d.description),
         h('p', { class: 'foHint' }, 'Left empty, the first member’s own description is shown. Stored in this plugin only.')),
-      h('div', { class: 'foWsCard' }, h('h3', {}, 'Artwork from this franchise’s own members'), h('p', { class: 'foHint' }, 'Nothing is uploaded and no media or metadata is written.'),
+      h('div', { class: 'foWsCard' }, h('h3', {}, 'Artwork from this franchise’s own members'), h('p', { class: 'foHint' }, 'Series and movies only. Nothing is uploaded and no media or metadata is written. The choice follows the member if its file is renamed or moved.'),
         h('b', {}, 'Poster'), picks('poster', 'Poster'), h('b', {}, 'Backdrop'), picks('backdrop', 'Backdrop')),
       h('div', { class: 'foWsCard' }, h('h3', {}, 'Library listings'),
         h('p', { class: 'foHint' }, 'Where the media lives is not the same as where the franchise card is shown.'),
@@ -188,6 +222,8 @@ export async function open(ctx) {
   };
 
   // ---- shell
+  const bannerEl = (b, role) => b ? h('div', { class: `foWsBanner ${b.kind}`, role: role || (b.kind === 'fail' || b.kind === 'conflict' ? 'alert' : 'status') }, b.text, ...(b.actions || []).flatMap(([t, fn]) => [' ', h('button', { type: 'button', class: 'emby-button raised', onclick: fn }, t)])) : null;
+  const problemEl = () => presentation?.SettingsProblem ? h('div', { class: 'foWsBanner fail', role: 'alert' }, h('b', {}, 'Settings file problem. '), presentation.SettingsProblem, ' ', h('button', { type: 'button', class: 'emby-button raised', onclick: recheck }, 'Recheck')) : null;
   const bar = () => { const el = container.querySelector('.foWsSavebar'); if (el) { el.hidden = !isDirty(); } const t = container.querySelector('.foWsUnsaved'); if (t) { t.hidden = !isDirty(); } };
   function draw(keepScroll) {
     const panelScroll = keepScroll ? container.querySelector('.foWsPanel')?.scrollTop || 0 : 0;
@@ -201,7 +237,7 @@ export async function open(ctx) {
       h('span', { class: `foWsDot ${f.Status}`, role: 'img', 'aria-label': STATUS[f.Status], title: STATUS[f.Status] })))));
     let work;
     if (!detail) {
-      work = h('main', { class: 'foWsWork' }, banner ? h('div', { class: `foWsBanner ${banner.kind}`, role: 'status' }, banner.text) : null, h('p', {}, list.length ? 'Select a franchise.' : 'No franchises yet. Create one below.'));
+      work = h('main', { class: 'foWsWork' }, bannerEl(banner, 'status'), h('p', {}, list.length ? 'Select a franchise.' : 'No franchises yet. Create one below.'));
     } else {
       const s = summary(); const body = { overview, members, orders, appearance, advanced }[tab]();
       work = h('main', { class: 'foWsWork' },
@@ -209,12 +245,12 @@ export async function open(ctx) {
         h('div', { class: 'foTabs', role: 'tablist' }, TABS.map(([k, t]) => h('button', { type: 'button', class: `foTab ${k === tab ? 'foActive' : ''}`, role: 'tab', id: `foWsTab-${k}`, 'aria-selected': String(k === tab), tabindex: k === tab ? 0 : -1,
           onclick: () => { tab = k; remember(); draw(); },
           onkeydown: (e) => { const i = TABS.findIndex((x) => x[0] === tab); const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (step) { tab = TABS[(i + step + TABS.length) % TABS.length][0]; remember(); draw(); container.querySelector(`#foWsTab-${tab}`).focus(); } } }, t))),
-        h('div', { class: 'foWsPanel', role: 'tabpanel', 'aria-labelledby': `foWsTab-${tab}` }, banner ? h('div', { class: `foWsBanner ${banner.kind}`, role: banner.kind === 'fail' ? 'alert' : 'status' }, banner.text) : null, body),
-        h('div', { class: 'foWsSavebar', role: 'region', 'aria-label': 'Unsaved changes', hidden: !isDirty() }, h('span', { class: 'foWsChip warn' }, '● Unsaved changes'), h('span', { style: 'flex:1' }),
+        h('div', { class: 'foWsPanel', role: 'tabpanel', 'aria-labelledby': `foWsTab-${tab}` }, problemEl(), bannerEl(banner), body),
+        h('div', { class: 'foWsSavebar', role: 'region', 'aria-label': 'Unsaved changes', hidden: !isDirty() }, h('span', { class: 'foWsChip warn' }, icon('edit'), ' Unsaved changes'), h('span', { style: 'flex:1' }),
           h('button', { type: 'button', class: 'emby-button raised', onclick: () => { draft = JSON.parse(base); banner = null; draw(); } }, 'Cancel'),
-          h('button', { type: 'button', class: 'emby-button raised button-submit', onclick: save }, 'Save changes')));
+          h('button', { type: 'button', class: 'emby-button raised button-submit', disabled: !!presentation?.SettingsProblem, onclick: save }, 'Save changes')));
     }
-    container.replaceChildren(h('button', { type: 'button', class: 'emby-button raised foWsMobile', 'aria-expanded': String(navOpen), onclick: () => { navOpen = !navOpen; draw(); } }, `☰ ${detail ? detail.Name : 'Franchises'}`), h('div', { class: 'foWsShell' }, nav, work));
+    container.replaceChildren(h('button', { type: 'button', class: 'emby-button raised foWsMobile', 'aria-expanded': String(navOpen), onclick: () => { navOpen = !navOpen; draw(); } }, icon('menu'), ` ${detail ? detail.Name : 'Franchises'}`), h('div', { class: 'foWsShell' }, nav, work));
     if (keepScroll) { const p = container.querySelector('.foWsPanel'); if (p) { p.scrollTop = panelScroll; } }
   }
 

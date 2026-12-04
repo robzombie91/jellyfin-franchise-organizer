@@ -6,7 +6,7 @@
 // originals, their cards are hidden in the card's own listing and, once the replacement page is confirmed reachable,
 // in every other library listing too (the server only offers hiding to users who can open a library showing the card). Nothing else is touched: not item pages, search, home rows,
 // playback, nor any request. Anything that goes wrong leaves the stock listing as Jellyfin drew it.
-import { keyOf, sortKeyOf, detectOrder, placement } from './order.js';
+import { keyOf, sortKeyOf, detectOrder, placement, placementByKey } from './order.js';
 const LISTING = /^#\/(movies|tv|list)(\?|$|\/)/;
 const dash = (id) => (id || '').replace(/-/g, '').toLowerCase();
 let observer = null;
@@ -116,7 +116,7 @@ function targetIndex(cards, entry) {
   const pages = pagesAround();
   const order = detectOrder(keys);
   const id = `${libraryId()}|${pages.start}|${order}`;
-  const result = placement(keys, entry.SortName || entry.Name, pages, neighbours.has(id) ? neighbours.get(id) : undefined);
+  const result = placementByKey(keys, sortKeyOf(entry.SortName, entry.Name), pages, neighbours.has(id) ? neighbours.get(id) : undefined);
   if (result.needsBefore && pages.start) { requestNeighbour(libraryId(), pages.start, order); }
   return result.index;
 }

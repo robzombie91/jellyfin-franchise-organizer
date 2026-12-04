@@ -1,4 +1,5 @@
 using Jellyfin.Plugin.FranchiseOrganizer.Library;
+using Jellyfin.Plugin.FranchiseOrganizer.Model;
 using Jellyfin.Plugin.FranchiseOrganizer.Resolution;
 using Jellyfin.Plugin.FranchiseOrganizer.Storage;
 using Microsoft.Extensions.Logging;
@@ -109,7 +110,7 @@ public sealed class LibraryEntries
 
             Guid? collection = doc.CollectionId is { } c && _library.CanSee(user, c) ? c : null;
             var art = _settings.ArtworkOf(doc.Id);
-            var image = art.PosterItemId is { } chosenPoster && members.Contains(chosenPoster) && _library.HasPrimaryImage(chosenPoster) ? chosenPoster
+            var image = ChosenItem(doc, art.PosterSourceId, _resolver, members, _library.HasPrimaryImage) is { } chosenPoster ? chosenPoster
                 : collection is { } box && _library.HasPrimaryImage(box) ? box : members.FirstOrDefault(_library.HasPrimaryImage, members[0]);
             var hide = hiding.Contains(doc.Id) && collection is not null;
             found.Add(new LibraryEntry(doc.Id, doc.Name, collection, libraries, image, hide, hide ? members : [], _settings.SortNameOf(doc.Id)));
@@ -131,8 +132,17 @@ public sealed class LibraryEntries
 
         Guid? collection = doc.CollectionId is { } c && _library.CanSee(user, c) ? c : null;
         var art = _settings.ArtworkOf(franchiseId);
-        Guid? poster = art.PosterItemId is { } chosenPoster && members.Contains(chosenPoster) && _library.HasPrimaryImage(chosenPoster) ? chosenPoster : collection is { } a && _library.HasPrimaryImage(a) ? a : members.Where(_library.HasPrimaryImage).Select(m => (Guid?)m).FirstOrDefault();
-        Guid? backdrop = art.BackdropItemId is { } chosenBackdrop && members.Contains(chosenBackdrop) && _library.HasBackdrop(chosenBackdrop) ? chosenBackdrop : collection is { } b && _library.HasBackdrop(b) ? b : members.Where(_library.HasBackdrop).Select(m => (Guid?)m).FirstOrDefault();
+        Guid? poster = ChosenItem(doc, art.PosterSourceId, _resolver, members, _library.HasPrimaryImage) is { } chosenPoster ? chosenPoster : collection is { } a && _library.HasPrimaryImage(a) ? a : members.Where(_library.HasPrimaryImage).Select(m => (Guid?)m).FirstOrDefault();
+        Guid? backdrop = ChosenItem(doc, art.BackdropSourceId, _resolver, members, _library.HasBackdrop) is { } chosenBackdrop ? chosenBackdrop : collection is { } b && _library.HasBackdrop(b) ? b : members.Where(_library.HasBackdrop).Select(m => (Guid?)m).FirstOrDefault();
         return new FranchisePageInfo(_settings.DescriptionOf(franchiseId), poster, backdrop, members);
+    }
+
+    // The item an administrator's chosen source resolves to RIGHT NOW, for this user: the source must belong to the franchise, be a series or movie that
+    // resolves unambiguously, be one of the members this user can see, and have the image. Anything else (renamed away, removed, hidden from this user) is
+    // null, so the caller falls back to automatic artwork. A source reference never exposes an item the user cannot see.
+    internal static Guid? ChosenItem(FranchiseDocument doc, Guid? sourceId, ReferenceResolver resolver, IReadOnlyCollection<Guid> visibleMembers, Func<Guid, bool> hasImage)
+    {
+        if (sourceId is not { } id || doc.Sources.FirstOrDefault(s => s.Id == id && s.Ref.Kind != MediaKind.Episode) is not { } source) { return null; }
+        return resolver.Resolve(source.Ref) is { Status: ResolutionStatus.Resolved, Item: { } item } && visibleMembers.Contains(item.Id) && hasImage(item.Id) ? item.Id : null;
     }
 }

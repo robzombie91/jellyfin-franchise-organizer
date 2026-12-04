@@ -68,42 +68,72 @@ public class AdminController : ControllerBase
         return new HidingSetting(request.Enabled);
     }
 
-    /// <summary>How the franchise is presented in Jellyfin Web libraries.</summary>
+    /// <summary>How the franchise is presented in Jellyfin Web libraries. The ETag header carries the version to send back as If-Match.</summary>
     /// <param name="id">Franchise.</param>
     /// <returns>The settings.</returns>
     [HttpGet("{id}/Presentation")]
     public async Task<ActionResult<PresentationSetting>> Presentation(Guid id)
-        => await _store.GetAsync(id).ConfigureAwait(false) is null ? NotFound() : PresentationOf(id);
+        => await _store.GetAsync(id).ConfigureAwait(false) is not { } stored ? NotFound() : Versioned(PresentationOf(stored.Document));
 
-    private PresentationSetting PresentationOf(Guid id)
+    private ActionResult<PresentationSetting> Versioned(PresentationSetting setting)
     {
-        var chosen = _settings.DisplayLibrariesOf(id);
-        var now = DisplayLibrary.ResolveAll(chosen, _library.AllLibraries(), out var gone);
-        var warning = gone == 0 ? null
-            : gone == chosen.Count ? "Every chosen display library no longer exists, so the franchise is shown automatically (in each library holding a member). Choose new display libraries."
-            : $"{gone} chosen display librar{(gone == 1 ? "y" : "ies")} no longer exist{(gone == 1 ? "s" : string.Empty)} and {(gone == 1 ? "is" : "are")} ignored.";
-        var art = _settings.ArtworkOf(id);
-        return new PresentationSetting(_settings.ShowsInLibrary(id), _settings.HidesOriginals(id), _settings.DescriptionOf(id), now, warning, _settings.SortNameOf(id), art.PosterItemId, art.BackdropItemId, true);
+        Response.Headers.ETag = setting.Version;
+        return setting;
     }
 
-    /// <summary>Sets both presentation switches. Stored outside the franchise document: its revision and ETag do not change.</summary>
+    private PresentationSetting PresentationOf(FranchiseDocument doc)
+    {
+        var id = doc.Id;
+        var chosen = _settings.DisplayLibrariesOf(id);
+        var now = DisplayLibrary.ResolveAll(chosen, _library.AllLibraries(), out var gone);
+        var warnings = new List<string>();
+        if (gone > 0)
+        {
+            warnings.Add(gone == chosen.Count ? "Every chosen display library no longer exists, so the franchise is shown automatically (in each library holding a member). Choose new display libraries."
+                : $"{gone} chosen display librar{(gone == 1 ? "y" : "ies")} no longer exist{(gone == 1 ? "s" : string.Empty)} and {(gone == 1 ? "is" : "are")} ignored.");
+        }
+
+        var art = _settings.ArtworkOf(id);
+        var poster = ItemOfSource(doc, art.PosterSourceId);
+        var backdrop = ItemOfSource(doc, art.BackdropSourceId);
+        if (art.PosterSourceId is not null && poster is null) { warnings.Add("The chosen poster's source is no longer available, so the poster is automatic. Choose another."); }
+        if (art.BackdropSourceId is not null && backdrop is null) { warnings.Add("The chosen backdrop's source is no longer available, so the backdrop is automatic. Choose another."); }
+        return new PresentationSetting(_settings.ShowsInLibrary(id), _settings.HidesOriginals(id), _settings.DescriptionOf(id), now, warnings.Count == 0 ? null : string.Join(" ", warnings), _settings.SortNameOf(id), poster, backdrop, true, _settings.VersionOf(id), _settings.Problem);
+    }
+
+    // The item a stored artwork source currently resolves to (series and movies only, and only when it resolves unambiguously), or null.
+    private Guid? ItemOfSource(FranchiseDocument doc, Guid? sourceId)
+        => sourceId is { } sid && doc.Sources.FirstOrDefault(x => x.Id == sid && x.Ref.Kind != MediaKind.Episode) is { } source && _resolver.Resolve(source.Ref) is { Status: ResolutionStatus.Resolved, Item: { } item } ? item.Id : null;
+
+    // The stable source an administrator's chosen item stands for. Only series and movie members that resolve unambiguously qualify.
+    private static Guid? SourceForItem(FranchiseDocument doc, ReferenceResolver resolver, Guid item, out string? error)
+    {
+        error = null;
+        var matches = doc.Sources.Where(x => resolver.Resolve(x.Ref) is { Status: ResolutionStatus.Resolved, Item: { } found } && found.Id == item).ToList();
+        if (matches.Count == 0) { error = $"Item {item:N} is not a resolved member of this franchise."; return null; }
+        if (matches.All(x => x.Ref.Kind == MediaKind.Episode)) { error = "Only a series or a movie can supply artwork, not an episode."; return null; }
+        return matches.First(x => x.Ref.Kind != MediaKind.Episode).Id;
+    }
+
+    /// <summary>
+    /// Changes how the franchise is presented. The whole request is validated first; if anything is invalid nothing is changed, and the settings
+    /// are written once. Send the ETag from the last read as If-Match: a stale one gets 412. Stored outside the franchise document, so its revision and ETag do not change.
+    /// </summary>
     /// <param name="id">Franchise.</param>
     /// <param name="request">New state.</param>
+    /// <param name="ifMatch">Version from the last read (optional for older clients, which then overwrite).</param>
     /// <returns>The settings.</returns>
     [HttpPut("{id}/Presentation")]
-    public async Task<ActionResult<PresentationSetting>> SetPresentation(Guid id, [FromBody] PresentationSetting request)
+    public async Task<ActionResult<PresentationSetting>> SetPresentation(Guid id, [FromBody] PresentationSetting request, [FromHeader(Name = "If-Match")] string? ifMatch = null)
     {
         if (await _store.GetAsync(id).ConfigureAwait(false) is not { } stored) { return NotFound(); }
         FranchiseArtwork? artwork = null;
         if (request.ArtworkChosen)
         {
-            var memberIds = stored.Document.Sources.Select(x => _resolver.Resolve(x.Ref).Item?.Id).Where(i => i is not null).Select(i => i!.Value).ToHashSet();
-            foreach (var chosenItem in new[] { request.PosterItemId, request.BackdropItemId })
-            {
-                if (chosenItem is { } item && !memberIds.Contains(item)) { return BadRequest($"Item {item:N} is not a member of this franchise."); }
-            }
-
-            artwork = new FranchiseArtwork(request.PosterItemId, request.BackdropItemId);
+            Guid? poster = null, backdrop = null;
+            if (request.PosterItemId is { } p) { poster = SourceForItem(stored.Document, _resolver, p, out var error); if (error is not null) { return BadRequest(error); } }
+            if (request.BackdropItemId is { } b) { backdrop = SourceForItem(stored.Document, _resolver, b, out var error); if (error is not null) { return BadRequest(error); } }
+            artwork = new FranchiseArtwork(poster, backdrop);
         }
 
         List<DisplayLibrary>? chosen = null;
@@ -118,14 +148,14 @@ public class AdminController : ControllerBase
             }
         }
 
-        _settings.SetShowInLibrary(id, request.ShowInLibrary);
-        _settings.SetHideOriginals(id, request.HideOriginals);
-        if (request.Description is not null) { _settings.SetDescription(id, request.Description); }
-        if (chosen is not null) { _settings.SetDisplayLibraries(id, chosen); }
-        if (request.SortName is not null) { _settings.SetSortName(id, request.SortName); }
-        if (artwork is not null) { _settings.SetArtwork(id, artwork); }
-        return PresentationOf(id);
+        _settings.Apply(id, new PresentationChange(request.ShowInLibrary, request.HideOriginals, request.Description, request.SortName, chosen, artwork), ifMatch);
+        return Versioned(PresentationOf(stored.Document));
     }
+
+    /// <summary>Reads settings.json again after an administrator repaired or moved it. Changes nothing on disk.</summary>
+    /// <returns>The problem that remains, or null.</returns>
+    [HttpPost("Settings/Recheck")]
+    public ActionResult<SettingsStatus> RecheckSettings() => new SettingsStatus(_settings.Recheck());
 
     /// <summary>Lists all franchises, including broken ones.</summary>
     /// <param name="startIndex">Offset.</param>
@@ -163,7 +193,8 @@ public class AdminController : ControllerBase
             var unresolved = resolved.Count(r => r.Result.Status != ResolutionStatus.Resolved);
             var members = resolved.Where(r => r.Result.Item is not null).Select(r => r.Result.Item!.Id).ToList();
             var art = _settings.ArtworkOf(doc.Id);
-            Guid? image = art.PosterItemId is { } chosen && members.Contains(chosen) && _library.HasPrimaryImage(chosen) ? chosen
+            Guid? chosenItem = resolved.FirstOrDefault(r => r.Source.Id == art.PosterSourceId && r.Source.Ref.Kind != MediaKind.Episode && r.Result.Status == ResolutionStatus.Resolved).Result?.Item?.Id;
+            Guid? image = chosenItem is { } chosen && _library.HasPrimaryImage(chosen) ? chosen
                 : doc.CollectionId is { } box && _library.HasPrimaryImage(box) ? box
                 : members.Cast<Guid?>().FirstOrDefault(m => _library.HasPrimaryImage(m!.Value));
             found.Add(new FranchiseNavSummary(
@@ -231,6 +262,15 @@ public class AdminController : ControllerBase
     public async Task<ActionResult> Delete(Guid id, [FromQuery] bool deleteCollection = false, [FromHeader(Name = "If-Match")] string? ifMatch = null)
     {
         await _projector.DeleteAsync(id, ifMatch, deleteCollection).ConfigureAwait(false);
+        try
+        {
+            _settings.Forget(id); // the franchise is gone; its presentation settings go with it
+        }
+        catch (Exception ex) when (ex is FranchiseException or IOException)
+        {
+            // The deletion succeeded; leftover settings are harmless and an unreadable settings file must not be touched.
+        }
+
         return NoContent();
     }
 

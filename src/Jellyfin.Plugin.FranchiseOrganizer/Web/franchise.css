@@ -189,3 +189,5 @@ a.foOpen { text-decoration: none; }
   .foWsOverview { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) { .foWsItem, .foWsPick { transition: none; } }
+.foWsBanner.conflict { border-color: #d9534f; }
+.foWsIcon { font-size: 1.15em; vertical-align: middle; }

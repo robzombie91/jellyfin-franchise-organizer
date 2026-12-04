@@ -25,7 +25,7 @@ public sealed class FranchiseSettingsTests : IDisposable
         s.SetArtwork(id, new FranchiseArtwork(poster, null));
         var again = new FranchiseSettings(_root, NullLogger<FranchiseSettings>.Instance);
         Assert.Equal("Zeta Saga", again.SortNameOf(id));
-        Assert.Equal(poster, again.ArtworkOf(id).PosterItemId);
+        Assert.Equal(poster, again.ArtworkOf(id).PosterSourceId);
         again.SetSortName(id, " ");
         again.SetArtwork(id, new FranchiseArtwork(null, null));
         var cleared = new FranchiseSettings(_root, NullLogger<FranchiseSettings>.Instance);

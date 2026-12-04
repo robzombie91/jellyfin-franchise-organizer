@@ -115,3 +115,14 @@ test('unknown sort order: the card is shown once, on the first page only', () =>
   assert.equal(placement(shuffled, 'Dragon Ball', { previous: true, next: true }, 'x').index, null);
   assert.equal(placement(shuffled, 'Dragon Ball', { previous: true, next: false }, undefined).index, null);
 });
+
+// Phase 9.1 review L1: a custom sort name is a forced SortName, used verbatim by Jellyfin, so a leading article is NOT dropped from it.
+import { placementByKey } from '../../src/Jellyfin.Plugin.FranchiseOrganizer/Web/order.js';
+test('custom sort name keeps its leading article when placing the card', () => {
+  const sorts = ['alpha', 'bravo', 'the matrix', 'zulu']; // "The Matrix" stored with its article (a forced sort name)
+  assert.equal(detectOrder(sorts), 'asc');
+  // A sort name "The Apple" belongs under T (before "the matrix"), not under A as the plain title "The Apple" would sit.
+  assert.equal(placementByKey(sorts, sortKeyOf('The Apple', 'Dragon Ball'), both).index, 2);
+  assert.equal(placement(sorts, 'The Apple', both).index, 1); // the old behaviour: article dropped, so it sorted under A
+  assert.equal(placementByKey(sorts, sortKeyOf('', 'The Apple'), both).index, 1); // no custom name: the title's article is dropped, as before
+});

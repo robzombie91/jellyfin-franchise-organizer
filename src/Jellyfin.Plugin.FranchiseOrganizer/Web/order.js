@@ -37,10 +37,15 @@ export function detectOrder(keys) {
  * @param {{previous: boolean, next: boolean}} pages whether Jellyfin offers a previous / next page
  * @param {string|null|undefined} before keyOf() of the last item of the previous page, when known
  */
-export function placement(keys, name, pages, before) {
+export function placement(keys, name, pages, before) { return placementByKey(keys, keyOf(name), pages, before); }
+
+/**
+ * The same, for a key that is already a sort key. A custom sort name is used as Jellyfin uses a forced SortName: verbatim (lower-cased), so a leading
+ * "The" is NOT dropped from it (use `sortKeyOf`), whereas a plain title has its article dropped (use `keyOf` / `placement`).
+ */
+export function placementByKey(keys, key, pages, before) {
   const order = detectOrder(keys);
   if (!order) { return { index: pages.previous ? null : 0, needsBefore: false }; } // unknown order: once, on the first page
-  const key = keyOf(name);
   const sign = order === 'asc' ? 1 : -1;
   let index = keys.findIndex((k) => compare(k, key) * sign > 0);
   if (index < 0) { index = keys.length; }
