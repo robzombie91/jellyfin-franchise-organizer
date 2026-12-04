@@ -199,8 +199,11 @@ await session(base, resolve(out), async ({ js, waitFor, shot, navigate, sleep, e
   const fixed = await call('POST', 'Admin/Franchises/Settings/Recheck');
   // the server omits null properties, so "no problem" arrives as absent: both null and undefined mean cleared; Health must agree
   ok(fixed.Problem == null && !((await call('GET', 'Health')).SettingsProblem), 'after the file is restored, Recheck clears the problem');
-  await open(); await sleep(800);
+  // the open workspace still shows the banner until the user chooses its own Recheck button (the same URL would not reload the page)
+  await js(`([...document.querySelectorAll('.foWsBanner.fail button')].find((b) => b.textContent.includes('Recheck')).click(), 1)`);
+  await waitFor(`!document.querySelector('.foWsShell').textContent.includes('Settings file problem')`, 'the banner to clear after Recheck');
   ok(!(await text('.foWsShell')).includes('Settings file problem'), 'banner gone after recovery');
+  ok(await js(`[...document.querySelectorAll('.foWsSavebar button')].find((b) => b.textContent.includes('Save')).disabled === false`), 'Save is enabled again after recovery');
 
   // ---- cleanup and console
   const d = await call('GET', `Admin/Franchises/${id}`);
