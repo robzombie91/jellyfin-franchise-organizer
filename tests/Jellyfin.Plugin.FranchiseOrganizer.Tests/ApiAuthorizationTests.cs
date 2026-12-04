@@ -1,5 +1,7 @@
 using System.Reflection;
 using Jellyfin.Plugin.FranchiseOrganizer.Api;
+using Jellyfin.Plugin.FranchiseOrganizer.Storage;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Xunit;
@@ -39,10 +41,19 @@ public class ApiAuthorizationTests
     [Fact]
     public void HealthReportsOkAndAssemblyVersion()
     {
-        var response = new FranchiseOrganizerController().GetHealth().Value;
+        var root = Directory.CreateTempSubdirectory("fo-health-").FullName;
+        try
+        {
+            var response = new FranchiseOrganizerController(new FranchiseSettings(root, NullLogger<FranchiseSettings>.Instance)).GetHealth().Value;
 
-        Assert.NotNull(response);
-        Assert.Equal("ok", response.Status);
-        Assert.Equal(typeof(Plugin).Assembly.GetName().Version!.ToString(), response.Version);
+            Assert.NotNull(response);
+            Assert.Null(response.SettingsProblem);
+            Assert.Equal("ok", response.Status);
+            Assert.Equal(typeof(Plugin).Assembly.GetName().Version!.ToString(), response.Version);
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
     }
 }
