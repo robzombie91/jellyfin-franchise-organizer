@@ -1,3 +1,8 @@
+## Phase 9.0 design drafted (2026-12-03); stopped at the design approval gate
+- The user authorized Phase 9 **design only**. Deliverable `PHASE_9_DESIGN.md` (audit of admin page, editor, franchise page and API; IA; ASCII wireframes desktop/mobile; component inventory; API gap table with additive routes: Summaries, Timeline Preview, DateDiagnostics, Batch ops, timeline find/index; `settings.json` additions for sort name and artwork; a11y/theme, performance, security; checkpoints with acceptance criteria and complexity; risks).
+- **Proposed sequence change:** 9.0b measure/verify/mocks, 9.1 admin (0.4.0), 9.3 user-facing page BEFORE 9.2 editor, 9.4, 9.5. Open decisions: draft preview endpoint, Batch vs single writes, artwork source (members first), plus [HYP] items to verify in 9.0b. **Opus review of sections 4, 5, 9 still pending.**
+- Nothing implemented, built, tested, released or deployed; production untouched. Docs are uncommitted. Next: the user approves or amends the design; then 9.0b.
+
 ## Phase 8 marked COMPLETE by the user (2026-12-03)
 - Met through manual use: the WWE Universe franchise works in production (Chronological interleave verified after the BUG-009 metadata fix; movies sort correctly). No `dateWindow()` or grouping-facet work was done; those remain optional future enhancements. **Phase 9 is the next milestone and stays paused until the user resumes development.** Earlier mentions below of Phase 8 as "skipped" or "do not begin" are superseded.
 
