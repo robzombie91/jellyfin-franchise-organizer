@@ -32,11 +32,20 @@ for L in string.ascii_uppercase:                                  # 260 more, so
     for k in range(1, 11):
         movie(f"{L}{L.lower()}ra {k:02d}", 1950 + k, tmdb=900000 + ord(L) * 20 + k)
 movie("Custom Sorted", 2021, sort="AAA Custom Sorted")           # SortName differs from the title
+# BUG-006 (production, 0.3.2.1): a block of films whose forced sort title differs completely from the visible title (production: "MCU 0001"...
+# with titles like "Thor", "Black Widow"). Listed by SortName they sit among the D films on page 1 but their titles read Z..B, out of order.
+for n, title in enumerate(["Zulu Dawn", "Black Widow Rising", "Thorn Ridge", "Ant Colony", "Winter Soldier Rest", "Civil Harbor", "Quantum Gate", "Yellow Tide",
+                           "Endgame Hour", "Cobalt Strike", "Xenon Falls", "Dark World Atlas", "Panther Run", "Vision Quest", "Ragnarok Eve", "Strange Doctorate",
+                           "Marvel Mirror", "Eternal Sun", "Guardian Dust", "Infinity Door", "Homecoming Lane", "Far Shore", "Shang Echo", "Widow Web"], 1):
+    movie(title, 2000 + n, sort=f"Dzmcu {n:04d}", tmdb=960000 + n)
 # the movie-only franchise "Nova Saga" (released out of order on purpose) and one unrelated look-alike
 movie("Nova Saga Return", 2006, premiered="2006-03-01", plot="The second film.")
 movie("Nova Saga Beginning", 2000, premiered="2000-05-05", plot="The first film.")
 movie("Nova Saga End", 2012, premiered="2012-09-09", plot="The last film.")
 movie("Nova Unrelated", 2022)
+# a franchise whose place is on page 1, inside the forced-sort block's page (BUG-006 in production: the Matrix, Digimon, Dragon Ball)
+for k, y in ((1, 1999), (2, 2003), (3, 2008)):
+    movie(f"Delta Saga {k}", y, premiered=f"{y}-04-01", plot="A page-one franchise.")
 for show, eps in (("Orion Show", 3), ("Vega Show", 3)):
     base = os.path.join(root, "tv", show)
     w(os.path.join(base, "tvshow.nfo"), f'<?xml version="1.0"?>\n<tvshow><title>{show}</title><premiered>2010-01-01</premiered><uniqueid type="tmdb" default="true">{800000 + len(show)}</uniqueid></tvshow>')

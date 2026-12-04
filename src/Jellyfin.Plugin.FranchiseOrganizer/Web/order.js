@@ -6,6 +6,8 @@
 // pairs rather than by every pair, and the active direction (ascending or descending) is honoured.
 const ARTICLES = /^(the|a|an)\s+/i;
 export const keyOf = (name) => (name || '').trim().replace(ARTICLES, '').toLowerCase();
+/** Key of an item's SortName as Jellyfin stores it (articles already dropped); falls back to the visible title. */
+export const sortKeyOf = (sortName, name) => (sortName ? sortName.trim().toLowerCase() : keyOf(name));
 export const compare = (a, b) => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true });
 
 /** 'asc', 'desc', or null when the keys do not follow a name order (another sort, or too little to tell). */
@@ -26,7 +28,7 @@ export function detectOrder(keys) {
 /**
  * Where the franchise card goes on this page of the listing.
  * `index`: the index among the native cards before which it goes (keys.length = after the last), or null when it belongs on another page.
- * An unrecognised order puts it first, where it is easy to find.
+ * An unrecognised order puts it first on the first page only, so it is shown once.
  * `needsBefore`: the card would sit at the top of a page that has a previous page, so its place depends on the last item of that previous
  * page; pass that item's key as `before` (null when unknown) and the card is shown here exactly when it sorts at or after it.
  * A card that sorts after the last item of a page is never claimed by that page: the next page claims it, so it is shown once, never twice and never lost.
@@ -37,7 +39,7 @@ export function detectOrder(keys) {
  */
 export function placement(keys, name, pages, before) {
   const order = detectOrder(keys);
-  if (!order) { return { index: 0, needsBefore: false }; }
+  if (!order) { return { index: pages.previous ? null : 0, needsBefore: false }; } // unknown order: once, on the first page
   const key = keyOf(name);
   const sign = order === 'asc' ? 1 : -1;
   let index = keys.findIndex((k) => compare(k, key) * sign > 0);

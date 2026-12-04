@@ -1,7 +1,7 @@
 // BUG-001 regression: run with `node --test tests/web/`. No dependencies.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { keyOf, detectOrder, insertionIndex } from '../../src/Jellyfin.Plugin.FranchiseOrganizer/Web/order.js';
+import { keyOf, sortKeyOf, detectOrder, insertionIndex } from '../../src/Jellyfin.Plugin.FranchiseOrganizer/Web/order.js';
 
 // A realistic Anime library page in Jellyfin's SortName order: leading articles ignored, digits first.
 const anime = ['3-gatsu no Lion', '86', 'Akira', 'The Apothecary Diaries', 'Attack on Titan', 'Bleach', 'Cowboy Bebop', 'Death Note',
@@ -92,4 +92,26 @@ test('BUG-006: descending listings are symmetric; an unknown neighbour hides the
   assert.equal(placement(keys(desc), 'Jz Saga', mid, 'kkra 01').index, 0);
   assert.equal(placement(keys(desc), 'Kz Saga', mid, 'kkra 01').index, null);
   assert.equal(placement(keys(desc), 'Jz Saga', mid, null).index, null);
+});
+
+// BUG-006 in production (0.3.2.1): Jellyfin lists by SortName, but the cards only show titles. A real Movies library has forced sort titles
+// ("MCU 0001" for Thor, Black Widow...), so the visible titles are not in order and the direction was not recognised: the card went first.
+test('forced sort titles: visible titles lose the order, SortNames keep it (production Movies page 1)', () => {
+  const rows = [['Austin Powers', 'austin powers'], ['Django Unchained', 'django unchained'], ['Eternals', 'eternals'], ['Thor', 'mcu 0000000007'], ['The Avengers', 'mcu 0000000009'],
+    ['Ant-Man', 'mcu 0000000018'], ['Black Widow', 'mcu 0000000020'], ['Black Panther', 'mcu 0000000021'], ['Doctor Strange', 'mcu 0000000023'], ['Minions', 'minions']];
+  const titles = rows.map((r) => keyOf(r[0]));
+  const sorts = rows.map((r) => sortKeyOf(r[1], r[0]));
+  assert.equal(detectOrder(titles), null);
+  assert.equal(detectOrder(sorts), 'asc');
+  assert.equal(placement(sorts, 'Dragon Ball', { previous: false, next: true }, null).index, 2);
+  assert.equal(placement(sorts, 'Zorro', { previous: false, next: true }, null).index, null);
+  assert.equal(sortKeyOf('', 'The Matrix'), 'matrix');
+  assert.equal(sortKeyOf(undefined, 'A Quiet Night'), 'quiet night');
+});
+
+test('unknown sort order: the card is shown once, on the first page only', () => {
+  const shuffled = ['kilo', 'alpha', 'zulu', 'echo', 'mike', 'bravo'];
+  assert.equal(placement(shuffled, 'Dragon Ball', { previous: false, next: true }, null).index, 0);
+  assert.equal(placement(shuffled, 'Dragon Ball', { previous: true, next: true }, 'x').index, null);
+  assert.equal(placement(shuffled, 'Dragon Ball', { previous: true, next: false }, undefined).index, null);
 });

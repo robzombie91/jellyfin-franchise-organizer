@@ -6,7 +6,7 @@
 // originals, their cards are hidden in the card's own listing and, once the replacement page is confirmed reachable,
 // in every other library listing too (the server only offers hiding to users who can open a library showing the card). Nothing else is touched: not item pages, search, home rows,
 // playback, nor any request. Anything that goes wrong leaves the stock listing as Jellyfin drew it.
-import { keyOf, detectOrder, placement } from './order.js';
+import { keyOf, sortKeyOf, detectOrder, placement } from './order.js';
 const LISTING = /^#\/(movies|tv|list)(\?|$|\/)/;
 const dash = (id) => (id || '').replace(/-/g, '').toLowerCase();
 let observer = null;
@@ -88,13 +88,31 @@ function requestNeighbour(library, start, order) {
   neighbours.set(id, null);
   const kind = KINDS[location.hash.slice(2).split(/[?/]/)[0]];
   if (!kind || !library || !start || start < 2) { return; }
-  ApiClient.getItems(ApiClient.getCurrentUserId(), { ParentId: library, IncludeItemTypes: kind, Recursive: true, SortBy: 'SortName', SortOrder: order === 'desc' ? 'Descending' : 'Ascending', StartIndex: start - 2, Limit: 1, EnableTotalRecordCount: false })
-    .then((r) => { neighbours.set(id, r.Items?.[0] ? keyOf(r.Items[0].Name) : null); apply(); }, () => {});
+  ApiClient.getItems(ApiClient.getCurrentUserId(), { ParentId: library, IncludeItemTypes: kind, Recursive: true, SortBy: 'SortName', SortOrder: order === 'desc' ? 'Descending' : 'Ascending', Fields: 'SortName', StartIndex: start - 2, Limit: 1, EnableTotalRecordCount: false })
+    .then((r) => { neighbours.set(id, r.Items?.[0] ? sortKeyOf(r.Items[0].SortName, r.Items[0].Name) : null); apply(); }, () => {});
 }
 
-/** Index among the native cards before which the franchise card goes, or null when it belongs on another page. */
+// Jellyfin orders a listing by SortName, which differs from the visible title (forced sort titles such as "MCU 0001", dropped articles, padded
+// numbers; BUG-006 in production). Cards carry only the title, so the SortNames of the page's items are fetched once (one request per page, cached
+// by item id). Until they are known a new card is not placed; if the request fails the card is not placed alphabetically at all (visible titles are not
+// Jellyfin's order): it is shown once, first on the first page.
+const sortKeys = new Map(); // item id -> key of its SortName, or null when the lookup failed
+const asking = new Set();
+function requestSortNames(cards) {
+  const ids = cards.map((c) => c.dataset.id).filter((id) => id && !sortKeys.has(id) && !asking.has(id));
+  if (!ids.length) { return; }
+  ids.forEach((id) => asking.add(id));
+  const fallback = () => { for (const c of cards) { if (ids.includes(c.dataset.id) && !sortKeys.has(c.dataset.id)) { sortKeys.set(c.dataset.id, null); } } };
+  ApiClient.getItems(ApiClient.getCurrentUserId(), { Ids: ids.join(','), Fields: 'SortName', EnableTotalRecordCount: false })
+    .then((r) => { for (const i of r.Items || []) { sortKeys.set(i.Id, sortKeyOf(i.SortName, i.Name)); } fallback(); }, fallback)
+    .finally(() => { ids.forEach((id) => asking.delete(id)); apply(); });
+}
+
+/** Index among the native cards before which the franchise card goes, or null when it belongs on another page, or undefined while the sort names load. */
 function targetIndex(cards, entry) {
-  const keys = cards.map((c) => keyOf(nameOf(c)));
+  if (cards.some((c) => !sortKeys.has(c.dataset.id))) { requestSortNames(cards); return undefined; }
+  const keys = cards.map((c) => sortKeys.get(c.dataset.id));
+  if (keys.some((k) => k === null)) { return pagesAround().previous ? null : 0; }
   const pages = pagesAround();
   const order = detectOrder(keys);
   const id = `${libraryId()}|${pages.start}|${order}`;
@@ -131,10 +149,12 @@ function apply() {
         if (!wanted.has(id) || seen.has(id)) { c.remove(); } else { seen.add(id); }
       }
       const cards = natives(container);
+      const elsewhere = new Set(); // cards that belong on another page of this listing: their originals are hidden here too
       for (const f of entries) {
         const index = targetIndex(cards, f);
         const existing = [...container.querySelectorAll('[data-fo-franchise]')].find((c) => c.dataset.foFranchise === f.FranchiseId);
-        if (index === null) { existing?.remove(); seen.delete(f.FranchiseId); continue; } // belongs on another page
+        if (index === undefined) { if (existing) { seen.add(f.FranchiseId); } continue; } // sort names still loading
+        if (index === null) { existing?.remove(); seen.delete(f.FranchiseId); elsewhere.add(f.FranchiseId); continue; } // belongs on another page
         if (existing) {
           // Rendering is asynchronous (cards arrive, the sort or the page changes): put an already placed card right if it is not.
           if (nativesBefore(existing, cards) !== index) { insertAt(existing, cards, index); }
@@ -143,7 +163,7 @@ function apply() {
       }
       for (const card of cards) {
         const f = owner.get(dash(card.dataset.id));
-        if (f && (seen.has(f.FranchiseId) || !wanted.has(f.FranchiseId)) && !card.dataset.foHidden) { card.dataset.foHidden = '1'; card.style.display = 'none'; }
+        if (f && (seen.has(f.FranchiseId) || elsewhere.has(f.FranchiseId) || !wanted.has(f.FranchiseId)) && !card.dataset.foHidden) { card.dataset.foHidden = '1'; card.style.display = 'none'; }
       }
     }
   } catch (e) {
@@ -173,6 +193,7 @@ function stop() {
 /** Called on every navigation. Does nothing off the library listing pages. */
 export async function listings() {
   if (!LISTING.test(location.hash)) { stop(); return; }
+  sortKeys.clear(); // sort titles can be edited between visits: ask again on every navigation
   try {
     data = await api('LibraryEntries').catch(() => ({ Franchises: [] }));
     if (!LISTING.test(location.hash)) { return; }
@@ -196,6 +217,7 @@ export async function listings() {
 /** After a setting changed: forget the answer and start again. */
 export async function refresh() {
   neighbours.clear();
+  sortKeys.clear();
   stop();
   restore();
   data = null;

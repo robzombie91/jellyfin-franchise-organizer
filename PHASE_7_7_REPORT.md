@@ -46,3 +46,35 @@ Not repeated (unaffected by these changes): `run_all.sh`, the upgrade rehearsal 
 
 ## Proposed maintenance release 0.3.2.1
 Contents: BUG-006, BUG-007, BUG-008 (client script and admin page only; no data model, setting or API change). Risk: low, rollback by `rollback-upgrade` to 0.3.2.0 (same schema, no data change). Steps after approval: commit; `tools/production/make-artifact.sh` twice (hash identical), pin `V3121_*` and the 0.3.2.0 -> 0.3.2.1 upgrade in `jfu-server.sh`; rerun `rehearse_0312.sh`-style rehearsal for 0.3.2.0 -> 0.3.2.1 (franchise files and settings.json byte-identical, rollback); then the supervised production upgrade with `config-baseline` / `config-verify` (all current franchises derived from the live server).
+
+
+## Phase 7.7.1: BUG-006 reopened after production acceptance of 0.3.2.1 (version 0.3.2.2, not released)
+
+### Confirmed root cause [RUN, read-only GET of the production Movies library, 165 films / 2 pages]
+`library.js` placed the franchise card by comparing its name with the cards' **visible titles**; Jellyfin orders by **SortName**. Production holds forced sort titles (24+ MCU films sorted as "mcu 0000000001", "Minions & Monsters", "The Conjuring: The Devil Made Me Do It" under C...). On page 1 the visible titles have about 14 descending pairs (about 86% ascending, below the 90% rule), so `detectOrder` returned null and the card went **first**. Compared by SortName the whole library has **0 inversions**, both pages ascending, and the placement function puts every franchise on the right page and slot (Matrix p1 idx 69, Digimon 24, Dragon Ball 26, Pokemon p2 idx 4, Yu-Gi-Oh p2 end).
+Not causes: stale assets, File Transformation caching, pager detection (the 0.3.2.1 fix stands), hidden originals (hidden cards stay in the DOM and in the keys). I did not inspect the production DOM or browser caches; the SortName evidence explains the symptom completely.
+**Why the earlier tests passed:** the fixture had one forced sort title (inside the 90% tolerance) and the franchise sat on page 2 where titles and SortNames agree. Production-shaped fixture now: 24 forced-sort films on page 1 (`fixtures_movies.py`), a page-1 franchise "Delta Saga" and a franchise exactly at the page 1/2 boundary. On the 0.3.2.1 build the card was **first** (reproduced, `bug0062.mjs`).
+Two further defects found while validating (both fixed): (1) unknown order put the card first on **every** page (duplicates in a paged library); now only on the first page; (2) originals of a franchise were hidden only on the page showing its card, so descending order left a member visible on another page; now hidden wherever the card belongs to the listing.
+
+### Correction
+`order.js` `sortKeyOf`, unknown order = first page only. `library.js`: SortNames of the page's items from one `GET Items?Ids=..&Fields=SortName` (signed-in user's own client, cached per id, cleared on every navigation and `refresh()`); neighbour lookup for the previous page uses SortName; card not placed until the names are known; if the lookup fails the card is **not guessed**: shown once, first on page 1; originals hidden on every page of the listing. The direction is still inferred, but from exact SortNames (0 inversions), no longer from titles. Jellyfin Web 12.4 keeps the sort direction in a React state/local setting I did not rely on.
+
+### Targeted test results (isolated, 0.3.2.2 build; `run_all.sh`, the full regression and an upgrade rehearsal were not repeated)
+| Suite | Result |
+|---|---|
+| `build.sh` (xUnit) | 247/247 |
+| `node --test tests/web` | 16/16 (new: forced sort titles; unknown order shown once. The first fails on 0.3.2.1: no `sortKeyOf`) |
+| `bug0062.mjs` (new, real browser, 4 pages) | **21/21**: ascending, descending, ascending restored: each card exactly once, natives in the server's SortName order, each card after exactly the expected number of films (alphabetical placement, not just no duplicates); page-boundary franchise on the right page; Anime listing intact; lookup failing (client rejects the Ids request): each card once, listing intact; request asks only for `Fields=SortName` of the listed ids. **Fails on 0.3.2.1** (card first) |
+| `phase77.py` / `phase77.mjs` | 16/16 / ALL PASSED (BUG-006 paging, BUG-007, BUG-008 preserved) |
+| `phase76.py` / `phase76.mjs` (Anime and Movies listing, hiding, restricted users; merged fixture rebuilt by hand with an Unrelated Show/Movie) | 26/26 / ALL PASSED |
+| `bug0062_perm.py` | no token is refused; see limitation 1 |
+
+### Remaining limitations
+1. **Permissions [RUN]:** the SortName lookup is the signed-in user's own request and only asks for the ids of cards already on their page. Jellyfin 12.4 itself does not apply a user's library restriction to an `Ids` lookup (an anime-only user gets the SortName of movie ids with no plugin involved), so the plugin adds no exposure; nothing to fix here.
+2. Sort direction is inferred (now from exact SortNames), not read from Jellyfin Web's state. Other sort modes keep "card first, first page only".
+3. Not browser-tested: a failing lookup is simulated by rejecting the request in the page, not by a server error; a Shows (TV) library of the same shape was covered by the Anime listing in `phase76.mjs` only.
+4. The filter-aware neighbour limitation and custom franchise sort names (Phase 9) are unchanged.
+5. The merged Pokemon+Digimon+unrelated snapshot used by phase76 was not recorded before; rebuilt from `snapshot.json` + `snapshot_digimon.json` + "Unrelated Show/Movie" (distinct folder and file names).
+
+### Proposed release 0.3.2.2 (frontend only, no data/API change, rollback to 0.3.2.1 by `rollback-upgrade`)
+Steps after approval: commit (done); `make-artifact.sh` twice (hash identical); pins `V3122_*` and the 0.3.2.1 -> 0.3.2.2 upgrade in `jfu-server.sh`; supervised upgrade with `config-baseline --focused` / `config-verify 0.3.2.2 --focused`; then manual check of the Movies listing (Matrix, Digimon, Dragon Ball, Pokemon, Yu-Gi-Oh) both ascending and descending.
