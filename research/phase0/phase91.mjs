@@ -176,6 +176,15 @@ await session(base, resolve(out), async ({ js, waitFor, shot, navigate, sleep, e
     writeFileSync(settingsFile, '{ this is not json');
     const re = await call('POST', 'Admin/Franchises/Settings/Recheck');
     ok(!!re.Problem && re.Problem.includes('Recheck'), 'Recheck reports the unreadable file with recovery steps');
+    // 1) a workspace that is already open (stale: it loaded before the file broke): a refused save must reveal the problem, keep the draft and disable Save
+    await tab('appearance'); await type('.foWsPanel textarea', 'cannot be saved'); await sleep(200);
+    await js(`([...document.querySelectorAll('.foWsSavebar button')].find((b) => b.textContent.includes('Save')).click(), 1)`);
+    await waitFor(`!!document.querySelector('.foWsPanel .foWsBanner.fail')`, 'the refusal banner');
+    ok((await text('.foWsPanel')).includes('Settings file problem'), 'stale workspace: a refused save shows the settings problem banner');
+    ok(await js(`[...document.querySelectorAll('.foWsSavebar button')].find((b) => b.textContent.includes('Save')).disabled === true`), 'stale workspace: Save is disabled after the refusal');
+    ok((await js(`document.querySelector('.foWsPanel textarea').value`)) === 'cannot be saved', 'stale workspace: the draft is kept');
+    // 2) a fresh load (leave the page and come back; the same URL would not reload the single-page route)
+    await navigate(`${base}/web/#/dashboard`); await sleep(800);
     await open();
     await js(`(([...document.querySelectorAll('.foWsItem')].find((e) => e.textContent.includes('Workspace Test'))).click(), 1)`); await sleep(1200); await tab('appearance');
     ok(await visible('.foWsBanner.fail') && (await text('.foWsPanel')).includes('Settings file problem'), 'the settings problem banner is shown in the workspace');
@@ -188,7 +197,8 @@ await session(base, resolve(out), async ({ js, waitFor, shot, navigate, sleep, e
     writeFileSync(settingsFile, original);
   }
   const fixed = await call('POST', 'Admin/Franchises/Settings/Recheck');
-  ok(fixed.Problem === null, 'after the file is restored, Recheck clears the problem');
+  // the server omits null properties, so "no problem" arrives as absent: both null and undefined mean cleared; Health must agree
+  ok(fixed.Problem == null && !((await call('GET', 'Health')).SettingsProblem), 'after the file is restored, Recheck clears the problem');
   await open(); await sleep(800);
   ok(!(await text('.foWsShell')).includes('Settings file problem'), 'banner gone after recovery');
 

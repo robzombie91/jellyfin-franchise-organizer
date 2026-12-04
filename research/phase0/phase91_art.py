@@ -1,7 +1,8 @@
 """Phase 9.1: representative poster and backdrop artwork for the synthetic series of the isolated instance (generated gradients with the title; no real media).
 Writes poster.png and backdrop.png next to each series in .data/media/tv, then asks the isolated server to refresh those series' images.
-Needs JF in the environment (export JF=http://$(./harness.sh ip):8096) and the instance from run_phase77.sh. Usage: python -I phase91_art.py"""
+Needs JF in the environment (export JF=http://$(./harness.sh ip):8096) and the instance from run_phase77.sh. Usage: python3 phase91_art.py"""
 import os, sys, colorsys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # also works under python -I, which drops the script folder from sys.path
 import jf
 from PIL import Image, ImageDraw, ImageFont
 

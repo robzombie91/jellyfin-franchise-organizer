@@ -127,7 +127,11 @@ export async function open(ctx) {
         banner = { kind: 'conflict', text: 'These settings were changed elsewhere since you opened them. Nothing was saved and your changes are kept.',
           actions: [['Load latest and keep my changes', reapply], ['Discard my changes and reload', async () => { banner = null; await loadOne(); draw(); }]] };
         say('Save refused: the settings changed elsewhere.'); draw();
-      } else { await fail(e); }
+      } else {
+        // A refused write (409) can mean the settings file became unreadable while this page was open: learn that now, keep the draft, disable Save and show the banner.
+        if (e && e.status === 409) { try { const latest = await api('GET', `${FR}/${selected}/Presentation`); if (latest?.SettingsProblem) { presentation.SettingsProblem = latest.SettingsProblem; } } catch { /* the message below still explains */ } }
+        await fail(e);
+      }
       return;
     }
     draw();
