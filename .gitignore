@@ -1,0 +1,18 @@
+bin/
+obj/
+*.user
+research/phase0/.token
+research/phase0/state.json
+dist/
+.cache/
+research/phase0/.data/
+__pycache__/
+
+# Pokémon audit outputs (library data, watch history, keys)
+pokemon-export/
+tools/pokemon/plan*/
+
+# Pokémon franchise snapshot (library metadata)
+tools/pokemon/franchise/snapshot.json
+tools/pokemon/franchise/out/
+tools/pokemon/franchise/snapshot_*.json

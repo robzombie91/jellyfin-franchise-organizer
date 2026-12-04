@@ -1,0 +1,216 @@
+# Decision Records
+
+Format: ID · status · decision · rationale (evidence IDs from `FEASIBILITY.md`). Statuses: PROPOSED, ACCEPTED, REJECTED, SUPERSEDED.
+
+**GATE 0 (2026-11-30):** the user accepted D-001…D-009 and required the safeguards recorded in D-010…D-017.
+
+## D-001 · ACCEPTED · Build a new plugin; do not fork an existing one
+- Watch Order's core is a flat linear order (§7). An organiser needs a hierarchical, paged model, which would mean rewriting most of it.
+- Franchise Collections has **no licence** and makes external calls.
+- Franchise Explorer has a draft noncommercial licence and is self-described as unfinished. It also has about 20k lines of UI, stores all state in the config XML, and depends on JavaScript Injector, which writes to `index.html` on disk (W3).
+- Their *patterns* are reused as ideas: provider-ID references, File Transformation script injection, a node tree, and diff-sync. Franchise Explorer's BoxSet per node is **not** adopted (D-017).
+
+## D-002 · ACCEPTED · Native BoxSet as the franchise entry point; the plugin model is the source of truth
+- BoxSets mix series, movies and episodes, live in program data, and appear in every client (C1, C2).
+- BoxSet links are silently dropped when items are renamed or removed (I5), so the plugin keeps durable references and re-projects.
+- **Only top-level members go into the BoxSet**, because large BoxSets cost hundreds of milliseconds per request (§8, C3).
+
+## D-003 · ACCEPTED · Durable references (ID, then provider IDs, then path) plus a Reconciler
+- IDs are stable across rescans and restarts but change when a file is renamed or moved (I1–I3).
+- Watched state already follows provider keys (I4), so resolving through provider IDs matches Jellyfin's own notion of "same item".
+
+## D-004 · ACCEPTED · Rule-based, lazily resolved, paged view nodes
+- Paged SQL queries with date and ancestor filters take 10–30 ms at 3k items. Materialised BoxSets and playlists take 150–300 ms and grow without bound (§8).
+- Overrides store only exceptions.
+
+## D-005 · ACCEPTED · Web UI injected through File Transformation, with a standalone-page fallback
+- Plugin `IHasWebPages` pages are admin-dashboard only (§3). File Transformation is in-memory and non-destructive (W1).
+- The UI uses a plugin-owned hash route and links to native details pages, which minimises fragile DOM hooks (W5).
+- **JavaScript Injector is forbidden** (W3).
+
+## D-006 · ACCEPTED · Hiding originals uses only the native grouping setting, as an explicit user choice
+- `EnableGroupingShowsIntoCollections`/`Movies` is the only supported non-destructive mechanism (C4). It is global.
+- The plugin never changes this server setting automatically. It only documents the setting and reports its state.
+- GATE 0: **do not enable global collection grouping on the production server.**
+
+## D-007 · ACCEPTED (by brief) · Rejected approaches
+- Channels (F) and resolver-based or custom-type virtual libraries (G) are rejected: they create duplicate playable items with separate watched state and leave orphaned rows (§3, I7).
+- No direct database access.
+- No modification of Jellyfin Server or Web (H).
+
+## D-008 · ACCEPTED · Persistence in JSON files, not plugin XML configuration or SQLite
+- One file per franchise, with `schemaVersion`, atomic writes, rolling backups, and export/import for backup and restore.
+- Franchise Explorer's single growing XML configuration is the anti-pattern.
+
+## D-009 · ACCEPTED · Proof-of-concept test pair: *Dragon Ball Z Kai* + *Dragon Ball Super*
+- Original *Dragon Ball* and *Dragon Ball Z* are not in the library (§1).
+- The pair has clean NFOs with TMDB and TVDB IDs, multiple seasons and specials posters.
+- The PoC is first run against **copies of the metadata only** in the Docker test instance, using synthetic media with the same folder and NFO layout. Production comes later, with permission.
+
+## D-010 · ACCEPTED · Verify cached item IDs before use (amends D-003)
+- A cached `lastItemId` is a hint, not proof. It is accepted only if the item exists **and** its type equals the reference's `kind` **and** its identity matches the reference: provider IDs; for episodes, series provider IDs plus season and episode number; or, where no provider ID is stored, the exact path.
+- On any mismatch the cached ID is discarded and resolution continues down the ladder. A reference that cannot be verified is unresolved, never "probably right".
+- Reason: an ID is only a hash of type and path (I1), so different content at the same path keeps the same ID.
+
+## D-011 · ACCEPTED · Never auto-select an ambiguous provider-ID match (amends D-003)
+- If a provider-ID lookup returns more than one candidate of the expected type, the reference is marked **Ambiguous** and resolution stops. No ordering, "first result", title similarity or recency tie-break is applied.
+- Candidates are reported for an explicit administrator choice. Until then the entry is treated like missing media: hidden from views, kept in JSON.
+- Conflicting provider IDs (two IDs on one reference pointing to different items) are also Ambiguous.
+
+## D-012 · ACCEPTED · Every endpoint respects Jellyfin authentication, authorization and library access
+- Every API controller carries `[Authorize]`. Mutating and administrative endpoints require the elevation policy.
+- Read endpoints resolve and query **as the calling user**, so library access and parental restrictions apply. Inaccessible items are not exposed through titles, IDs, counts, images or "missing" reports. A franchise with no visible member is not listed for that user.
+- The user identity comes from the authenticated request, never from a client-supplied parameter alone.
+- Open for Phase 6: a `<script>` tag cannot send an auth header, so the static client bundle needs an anonymous route. Such a route must contain no library or franchise data, and needs approval when it is introduced.
+
+## D-013 · ACCEPTED · Modify or remove only BoxSets the plugin owns (amends D-002)
+- Ownership requires **both** the `collectionId` recorded in the franchise JSON **and** a matching plugin marker on the BoxSet (a `FranchiseOrganizer` provider-ID entry holding the franchise ID).
+- If either is missing or disagrees, the plugin does not modify or delete that BoxSet. It reports the conflict.
+- A BoxSet is never adopted by name. Uninstall cleanup applies the same test.
+- [RUN] The marker survives a library scan, a replace-all metadata refresh, a restart, and plugin removal and reinstall (C11). The plugin registers it as a BoxSet external ID so that Jellyfin reads it back from `collection.xml`.
+
+## D-014 · ACCEPTED · Reject stale concurrent edits (amends D-008)
+- Each franchise document has a monotonically increasing `revision`, exposed as an `ETag`.
+- Update and delete require `If-Match`. A missing header returns 428 and a stale one returns 412. Nothing is merged and nothing is overwritten.
+- Compare-and-write happens under a per-franchise lock around the atomic file replacement. The Reconciler uses the same path.
+
+## D-015 · ACCEPTED · File Transformation failure must leave the stock web client working (amends D-005)
+- File Transformation is optional: no compile-time reference, registration wrapped in error handling, and the server API works without it.
+- The transformation callback must never throw and must return the **input unchanged** on any error. It must never return an empty or partial document: [SRC] File Transformation writes any non-null string it receives, including an empty one (`TransformationHelper.ApplyTransformation`).
+- The callback is idempotent and only inserts one deferred `<script>` tag.
+
+## D-016 · ACCEPTED · Reconciliation and rename recovery gate routine production use
+- GATE 2 permits only a limited, supervised production validation.
+- Routine production use is not recommended until R-1…R-6 and the Phase 3 safeguard tests pass.
+
+## D-017 · ACCEPTED · One BoxSet per franchise (clarifies D-002)
+- Each franchise projects to exactly **one** BoxSet holding its top-level members.
+- Views, groups, virtual seasons, categories, arcs and other nodes exist only in the plugin model. They never create BoxSets.
+
+## D-018 · ACCEPTED · Build with the .NET 10 SDK Docker image
+- Chosen at GATE 0 over a host SDK install. The image is pinned by digest in `build.sh`, and NuGet versions are locked by `packages.lock.json`.
+- File Transformation is approved for the **isolated test instance only**.
+
+## D-019 · ACCEPTED · Media directories are read-only inputs
+- After Phase 1 the user permitted reading media directories and NFO files for inspection and synthetic fixtures. All writes there remain prohibited (full rules in `CLAUDE.md`).
+
+## D-020 · ACCEPTED · Flat presentation uses stable season sections (supports the added requirement)
+- Section key `(nodeId, seasonNumber)` with sparse overrides, stored in the view (ARCHITECTURE §3). Season item IDs and series-folder structure are not part of the key.
+
+## D-021 · ACCEPTED · Collection folders are unique per franchise
+- The BoxSet is created as `<name> [fo-<franchiseId>]` and renamed afterwards, because creating by plain name would reuse an existing collection's folder and ID (C9).
+- Creation is refused if the folder is occupied, or if any BoxSet already carries the marker. Deletion additionally requires the BoxSet to sit directly in the server's collections folder (C10).
+
+## D-022 · ACCEPTED · Conservative projection
+- While any source is unresolved, sync adds members and removes none.
+- When all sources resolve, the owned BoxSet is made to match the model, so members added to it by hand are removed.
+- Writes are read back and retried once. Deleting a franchise keeps its BoxSet unless `deleteCollection=true`.
+
+- **Approved clarification:** plugin-owned collections are managed projections of the franchise configuration. Manual changes to their membership are not authoritative.
+
+## D-023 · ACCEPTED · Resolver and store details
+- A reference with provider IDs needs at least one shared ID and no disagreement. A series re-identified with entirely new IDs becomes Missing until an administrator re-points it.
+- Episode references are not resolved yet (they report Missing). Resolution never rewrites stored references.
+- The ETag is the revision plus a content hash. The last 10 revisions are backed up. A file with a newer `schemaVersion` is left untouched. Unknown properties count as corruption, so they are never silently dropped.
+
+## D-024 · ACCEPTED · GATE 2 deferred (amends D-016)
+- No production installation until Phase 3 is complete **and** a targeted Opus review of the data-integrity code (`REVIEW_OPUS.md`) is done. Then the user is asked.
+
+## D-025 · ACCEPTED · Reconciliation
+- Triggers: server start and daily (a dashboard scheduled task), library scan completion, a delayed run after series, movies or collections are added or removed (deferred while a scan runs), a delayed verification after any collection write or failure (at most three without a quiet run), and on request.
+- Runs never overlap; requests made during a run share the next one. Reconciliation writes no franchise configuration except the projected collection ID, and never rewrites references (D-023).
+- Unresolved sources are classed as Missing, LocationUnavailable or Ambiguous. References are never deleted automatically.
+
+## D-026 · ACCEPTED · Record the collection ID before creating (refines D-021)
+- The BoxSet ID follows from its path, so it is saved first. An interruption then cannot leave an unrecorded plugin collection. Ownership still requires the marker (D-013).
+
+## D-027 · ACCEPTED · Backup and cleanup
+- Import restores only franchises that are absent or damaged beyond recovery; it never overwrites a readable one. The whole file is validated before any write.
+- Uninstall cleanup deletes owned collections, keeps definitions, and suspends projection until an administrator resumes it.
+- Uninstalling through Jellyfin triggers no automatic deletion.
+
+## D-028 · ACCEPTED · A different location is a replacement candidate, never an automatic substitute (amends D-003, D-010, D-011)
+- **User direction:** a separately existing copy must not silently replace the selected series because it shares provider IDs. Where continuity cannot be established confidently, keep the original reference and require explicit approval. Keep automatic recovery when the original returns.
+- **Remediation (review M-1, L-5):** the cached item is accepted only if it also has the stored path. Exactly one verified provider-ID match at the stored path is used even if copies exist elsewhere; two items there, or a contradicting one, are Ambiguous.
+- **Rule:** provider IDs identify the work, not the copy. A provider-ID match is used automatically only at the **stored path** (the verified cached ID, or a new ID at the same path). A single match anywhere else, including a missing stored path, is a **replacement candidate**. Several or contradicting matches remain Ambiguous. Paths compare exactly.
+- **Effect:** while unapproved, the source is hidden from browsing, nothing is removed from or added to the collection for it, and the reference is unchanged. If the original returns to its path it resolves again with no action.
+- **Approval:** `PUT Admin/Franchises/{id}` with `If-Match`, giving the source's `sourceId` and the candidate's `itemId`. Approval replaces the reference, so a later return of the old original does not switch back.
+- **Cost:** renaming or relocating a series folder, remapping a media mount, or importing onto a server with different paths now needs approval for each affected source.
+- Automatic recovery of renames is **not** attempted: no reliable evidence of continuity is available without a design change (open question in `REVIEW_OPUS.md`).
+
+## D-029 · ACCEPTED (remediation of review M-2) · Bounded storage checks
+- The only plugin code that reads media storage is the "is this library location readable" diagnostic. It runs after the collection lock is released.
+- Each check runs on its own thread, is waited for at most 5 seconds, and then counts as `LocationUnavailable`. At most one check per location and four in total can be outstanding; a check already overdue is not waited for again.
+- A stuck thread cannot be cancelled. It ends when the filesystem call returns or the server stops.
+- This bounds the plugin only. Jellyfin's own scans and requests may still block on the same mount.
+
+## D-030 · ACCEPTED · Deferred review findings
+- **R-4** (L-2: newer-schema franchises should return 404 on browse routes; repair-on-read) is deferred, not required before supervised testing.
+- **R-5** (M-3, M-5, L-3, L-4) is deferred to Phase 4 or later.
+- Owners and phases are listed in `ROADMAP.md`.
+
+## D-031 · ACCEPTED · An unexposed collection is reported, not repaired (finding N-1, option A)
+- A BoxSet that no library would list gives the status **LibraryScanRequired** instead of InSync or Partial. Conflict, Failed and Suspended take precedence.
+- The test mirrors Jellyfin's listing rule: some library from `GetCollectionFolders(boxSet)` must have the BoxSet's top folder in `PhysicalFolderIds`. Path containment alone missed a variant (C15).
+- Membership is still maintained as usual. For this condition itself the plugin writes nothing: it does not recreate or delete the collection, start a scan, or call Jellyfin initialisation methods.
+- The dashboard page shows instructions to run "Scan All Libraries". The status clears at the next reconciliation after a scan, which the post-scan task runs automatically.
+
+## D-032 · PROPOSED (Phase 4) · Entries, groups and schema version 2
+- A view is a tree of nodes: `series` (all seasons of a series, discovered at run time), `season` (one season of a series), `item` (one movie or episode, with a label: Movie, Special, Ova, Short, Featurette, Other), and `group` (a named container of items, one level deep: category, arc, era or virtual season). Nodes reference franchise sources; items and series are never copied.
+- Sources may now be series, movies or episodes. Episode references resolve by the same rules as series (D-010, D-011, D-028); matching uses the episode's own provider IDs or its path.
+- Schema version 2 adds the new node types. Version 1 files load unchanged and are never rewritten by reading; their backups stay version 1. A build older than this one treats version 2 as newer and leaves it untouched (D-014 gate), so rolling back to 0.1.0.0 is safe. *Amended by D-034: a file is written with the lowest version its content needs; an edit migrates it only if the edit uses a newer feature.*
+- The collection still holds one BoxSet per franchise (D-017) with series and movie sources only (D-002). Episode sources, such as specials, are listed by the franchise view, not the collection.
+- Order is the node order, plus `Position` overrides: a node's index (the default position of all its seasons), or an explicit position. *Amended by D-034: the season number is no longer divided by 1000 into the position; seasons of one node tie on position and are ordered by season number.*
+- Flat presentation lists every season of every series node directly; grouped lists the series. Names, numbers and artwork come from Jellyfin; overrides add a virtual name, number, position or hidden flag.
+- Limits: 500 nodes per view, 20 views, 100 sources.
+
+## D-033 · PROPOSED (Phase 5) · Ordering and chronological timelines
+- **Two orderings per view** (`Manual`, `Chronological`, the view's default; a request may choose). Each view orders independently. The timeline is one stream of playable items: episodes of series and season nodes, standalone items, and a group's items. An item reachable twice appears once, at its first place.
+- **Manual order** = sections in view order (the Phase 4 flat sections, with position overrides), each expanded to its entries: episodes by number, a group's items in order.
+- **Anchors** place an item between individual episodes. An item node may carry `(series source, season, episode, after|before)`. By number, not identity, so it holds when episodes are renamed, added or missing: after the last episode numbered up to the anchor (or before the first numbered from it). The item joins the section of the first node that shows that series and season; if the view does not show it, the item keeps its own place. Anchored items follow their section's hidden state.
+- **Chronological order** sorts by date, then breaks ties by the manual structure. The date is, in turn: the entry's date override, Jellyfin's premiere date, or the date inherited from the entry before it in the same series (the first dated entry, for leading undated ones). An anchored item without a date inherits like an episode. **Missing dates:** standalone items and series with no date at all sort after every dated entry, by node order, season, episode.
+- **Total order, always:** the comparison ends with node order, season, episode, own position and finally the item ID, so identical dates, equal positions and any library return order give one result. **Identical dates:** earlier node first, then season, episode. **Conflicting positions:** equal positions order by node, then season. Positions are compared as decimals, so `0.1 + 0.2` ties with `0.3`; at most 1,000,000 in size. *Amended by D-034: seasons are compared as numbers, not folded into the position.* Section positions apply to the manual order only.
+- **Entry overrides** hold a date or a hidden flag for one entry; keyed by node, season and episode number (episodes) or node (items); never written to Jellyfin.
+- **Seasons:** every season is listed (pages are read until the total is reached). Unnumbered seasons are keyed -1, -2, ... in Jellyfin's order, after the numbered ones.
+- **Efficiency:** a light per-series episode index (ID, season, episode, date) is cached per user and invalidated when episodes, seasons or series change (10 minute limit); only the requested page is turned into Jellyfin items. Seasons without anchored items keep Jellyfin's own SQL paging.
+- **Schema 3** adds the view ordering, anchors and entry overrides. Files of version 1 and 2 still load and are never rewritten by reading. *Amended by D-034: they are migrated only by an edit that needs schema 3, not by any edit.*
+- **Rolling back to the 0.1.0.0 plugin (schema 1 only):** it treats version 2 and 3 files as newer and leaves them untouched. For those franchises it cannot browse (409), edit or delete them; the reconciler reports them as unreadable; their collections stay as last written and are not updated, and its cleanup reports them as failed and does not remove their collections. Nothing is lost. Reinstalling a newer build resumes them. A franchise edited by a newer build that uses a newer feature cannot be read by the old one even if it was created by it; its version 1 backup stays in `backups/` and can be restored by hand, losing later edits. Before a downgrade, run cleanup in the newer build, export, or restore the pre-upgrade backup. *Corrected by D-034: files that use only series nodes stay schema 1 and remain readable by 0.1.0.0, whatever the newer build did to them (reconciliation, restore, rename). Importing an export keeps each file's own lowest schema, so restoring a version 1 export through import now works.*
+
+## D-034 · PROPOSED (Phase 4–5 remediation) · Ordering, hosts, schema and paging corrections
+Answers the Phase 4–5 targeted review (`CODE_REVIEW.md`, findings `P5-*`). Where it differs from D-032 and D-033, this decision wins.
+- **Ordering (P5-H-1).** Season keys are never folded into a decimal. Entries compare as a tuple: position (a node's index, or an explicit override), node index, season order, place among the episodes, Jellyfin's own order within the node, item ID. Season order: numbered seasons by number, then unnumbered ones in Jellyfin's order. Any season number up to **9999** is accepted (years). *Consequence:* the seasons of one node share its index as their default position; an explicit position now moves a season relative to other nodes, and to sibling seasons only if those have positions too.
+- **Multi-episode files (P5-M-1).** An episode carries its last number (`IndexNumberEnd`). An anchor "before N" goes before the file whose range covers N, "after N" after it; if no file covers N, by number. An entry override addresses a file by any number in its range. If several overrides address one file, the one on the file's first number wins, else the lowest number; it applies whole (a date and a hidden flag are not merged).
+- **One visibility rule (P5-M-2).** A section hidden with no season hides every season of that node. One helper (`ViewContext.IsHidden`) serves flat sections, grouped sections, section item lists, group children and the timeline.
+- **Hosts by real state (P5-M-3).** An anchored item joins the first node, in view order, that shows the anchor's series (by resolved item) and season, is visible to the requesting user, whose season exists in their library, and whose section is not hidden. With no such node the item keeps its own place (own section, own timeline position). Sections, section item lists and the timeline use the same `ViewContext.Host`.
+- **Schema (P5-M-4).** A file is written with the lowest schema its content needs: 1 = series nodes only; 2 = season, item or group nodes or episode sources; 3 = anchors, entry overrides or a chronological default ordering. Below 3, the members `ordering` and `entryOverrides` are left out of the file, because 0.1.0.0 rejects unknown members. Recording a collection ID (reconciliation) and import never raise the version; only an edit that uses a newer feature does, and removing the feature lowers it again. [RUN] a series-only franchise stayed schema 1 through collection deletion, recreation and a rename.
+- **Unnumbered seasons (P5-M-5).** Their keys (-1, -2, …) follow Jellyfin's order, so they are not stable. New season nodes, section overrides, anchors and entry overrides that name an unnumbered season are refused with a reason. Existing ones keep loading and can be removed or replaced by a numbered one. *Not chosen:* storing a season identity (provider IDs or path); a later phase can add it.
+- **Stale pages (P5-M-6).** Sections and Timeline responses carry `Revision` = franchise document revision plus the library-index state (item changes, and the requesting user's access). A request may send `ifRevision`; if the current revision differs the answer is **412**, and the client starts again from the first page. A client pages a browse like this: read page 0 without `ifRevision`, keep `Revision`, send it on every later page, restart on 412. `Timeline/Next` returns the same `Revision` on its entry so a client can compare its `Index` with a page. Without `ifRevision` nothing changes for existing clients. The revision also changes during scans and when the reconciler records a collection ID: it is conservative on purpose.
+- **Access (P5-L-1, P5-L-2).** A timeline entry whose item the user cannot see is left out with all its metadata, from pages and from Next (`Index` stays the place in the whole timeline; `TotalRecordCount` is the count before this filter). The per-user episode index is checked against a fingerprint of the account's access settings (enabled folders, blocked and allowed tags, parental rating, unrated blocks, disabled flag) on every use, and `IUserManager.OnUserUpdated` also drops it. `OnUserUpdated` exists in 12.4 (checked in the installed assemblies); whether a policy change raises it was not confirmed from source, so the fingerprint is what is relied on. [RUN] a blocked-tag change applied to the next request, with no waiting.
+- **Ties (P5-L-3).** Equal numbers keep Jellyfin's own order (the index query's order) before falling back to the item ID.
+- **Duplicates (P5-L-5).** Compared by resolved item, not source record. The editor reuses a source that resolves to the item and refuses a second entry for it. In a view, an item reachable by several item nodes appears once: the first node in view order (hidden nodes do not count) in sections and timeline alike. An episode reachable through two series or season nodes appears once in the timeline, at its first place in the sorted order; sections list each node's own episodes.
+- **Dates (P5-L-6).** A missing date is inherited along the series (by its item), across every node that shows it, in season and episode order.
+- **Anchors (P5-L-7).** An anchor needs series, season and episode (placement defaults to After); any anchor field without the others is refused.
+- **Entry overrides by number (P5-L-4, limit).** Same-numbered episodes of a season share an override; unnumbered episodes cannot be addressed; renumbering in Jellyfin moves an override to the new owner of the number (a "hide" can then hide a different episode). Keying by item identity is possible later.
+- **Anchor-only series (P5-Q-1).** A series that a view refers to only as the target of an anchor is **not** a collection member (it was before). It is kept as a source so the anchor resolves and is reported if missing.
+- **Phase 6 requirements** (approved, not implemented): see `ROADMAP.md`, "Phase 6 requirements recorded at the P5-G review".
+
+## D-035 · PROPOSED (Phase 6) · Web client, hiding and the editor
+- **Delivery [RUN]:** File Transformation injects one `<script type="module">` into `index.html` in memory (`Web/WebIntegration.cs`, safe: any doubt returns the original). Client files are embedded and served from an allow-listed anonymous route `FranchiseOrganizer/Client/{file}` (static code, no data). Nothing is written to disk; no request is intercepted.
+- **Browser [RUN]:** a plugin-owned hash route `#/franchise?id=` drawn as an overlay under Jellyfin's header (unknown hashes do not redirect in jellyfin-web). Entry: one button on the franchise's native collection page. All ordering, paging and revisions come from the existing API; the client only draws. 412 restarts the window with a notice.
+- **Playback [RUN]:** jellyfin-web 12.4 has no global playbackManager, so playback goes through the browser's own session (`sendPlayCommand` with original item IDs and resume ticks), falling back to the item page.
+- **Hiding:** per-franchise flag in `settings.json`, outside franchise documents. The server only reports per-user `HiddenMembers` (cached; keyed on store, settings, item and user-access generations; fails open). The client swaps cards in `#/movies`, `#/tv`, `#/list` at DOM level; it never touches requests, item pages, search, home rows, playback or the browser. Any error restores the original cards. First franchise wins for overlapping members.
+- **Editor:** a panel over the existing Admin routes with If-Match; no ordering logic in JS. Unnumbered-season references are shown with a warning and can be cleared/removed but not created.
+- **Limits:** native/third-party clients and search/home rows are unaffected by hiding. Group entries cannot be dragged (↑/↓ only).
+
+## D-036 · ACCEPTED, implemented in the isolated instance (Phase 6.1) · Franchises presented like series; management only in the dashboard
+Context: Phase 6 works, but a franchise is reached through the Collections list or a hidden-original replacement card, then the native collection page, then an "Open unified franchise" button, and the browser opens on series cards with an Edit button. The wanted experience is a franchise beside the ordinary series in its library, opening straight onto its unified seasons, looking like a series page, with all organization in the dashboard. Evidence W10–W13.
+- **Library presence, client side (W12).** The franchise card is inserted into the series (or movies) grid of each library that holds at least one of its members the user can see, linking to `#/franchise?id=`. On by default per franchise, switchable off ("Show in library"); stored in `settings.json` beside the hiding flag as an opt-out list, so an absent file still means on and 0.3.0.0 ignores the new property. Hiding originals stays a separate, optional, off-by-default switch; when on, the franchise card takes the first hidden member's place. Presentation only; nothing on the server is filtered or written.
+- **Direct entry.** Opening the franchise's native collection (`#/details?id=<collection>` from Collections, search, home rows) is replaced in history by `#/franchise?id=…`, so there is no intermediate page or button; `&fo=native` (used by the dashboard) skips the redirect. The native BoxSet stays as supporting infrastructure: membership, other clients, ownership.
+- **Series-like page (W13).** `#/franchise` opens on the default view's flattened seasons. Layout follows the native series page using Jellyfin's own CSS classes: backdrop, title, a metadata line (years, seasons, episodes), Play/Resume driven by the existing franchise Next-up, overview, a "Seasons" card grid, then episodes of a season as a native-style list. Artwork and overview are read from the native collection when it has them, otherwise from the first resolved member series; nothing is written. Series/Timeline/Chronological and other views move to a secondary selector. No Edit button.
+- **Management only in the dashboard (W10, W11).** The existing `IHasWebPages` page becomes the single place to create, edit and delete franchises and to set "Show in library" and "Hide originals"; it loads `editor.js` from the plugin's Client route, so management no longer depends on File Transformation. The Plugin Pages plugin is not used.
+- **Unchanged:** API, schema, reconciler semantics, item IDs, metadata, permissions, playback and user data; the browser still plays original item IDs.
+- **Rejected:** server-side grouping into collections (global, hides all members, I8); fake series items or channels (prohibited); depending on Plugin Pages (user menu only, another third-party dependency).
+- **Limits:** only Jellyfin Web shows the franchise card and the series-like page; other clients show the native collection and the originals. Listing counts, paging, A–Z jump and non-name sort orders do not account for the inserted card (placed by name when sorted by name ascending, otherwise first). DOM coupling to jellyfin-web 12.4 markup; failures are cosmetic and fail open.
+
+
+Approved defaults (2026-12-01): library cards on, hiding originals off, collection page redirects to the franchise page, default presentation unified seasons, management only in the dashboard. Implementation notes: "Show in library" off also disables hiding for that franchise (the card is what replaces the originals, so hiding without it would leave nothing to open; fail open). A franchise needs one visible member to get a card; the native collection is optional for the card (its ID is only sent when the user can see it). Delete in the dashboard removes the franchise and its owned collection, never series or movies. The Reconciler no longer disposes its semaphore and `Dispose` cancels runs (`OperationCanceledException`, treated as quiet shutdown by the debouncer).

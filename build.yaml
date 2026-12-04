@@ -1,0 +1,13 @@
+---
+name: "Franchise Organizer"
+guid: "c0f4c2a7-5d0e-4a53-9a63-1f6b7a9d2e48"
+version: "0.3.2.2"
+targetAbi: "12.4.0.0"
+framework: "net10.0"
+overview: "Present existing media as unified franchises"
+description: "Presents existing media as unified franchises without modifying it."
+category: "General"
+owner: "robzombie91"
+artifacts:
+  - "Jellyfin.Plugin.FranchiseOrganizer.dll"
+changelog: "Phase 6.1: franchise cards in libraries, series-style page, dashboard management, custom descriptions"
