@@ -16,7 +16,7 @@ A Jellyfin **12.4** plugin that presents the series, movies and specials you alr
 - The **File Transformation** plugin (3.0.3.0 tested) so the web client can load the plugin's UI in memory. Without it the server API and a standalone page still work, but not the cards and franchise pages in the normal web UI.
 
 ## Install
-See [INSTALL.md](INSTALL.md). Release files, checksums and notes: the Releases page.
+See [INSTALL.md](INSTALL.md) (plugin repository URL or manual install). Release files, checksums and notes: the Releases page.
 
 ## Build
 Requires Docker only (the .NET 10 SDK image is pinned by digest).
