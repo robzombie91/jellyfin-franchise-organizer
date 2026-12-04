@@ -19,14 +19,14 @@ Status: **prepared, NOT built as a release, NOT merged, NOT deployed.** Producti
 - ☐ Pin the artifact in `tools/production/jfu-server.sh` (`V400_*`, allowed pair `0.3.2.2 -> 0.4.0.0`, rollback treated as compatible for franchise data) and in `jfu-api.py` verification; `bash -n`; `test_jfu_api.py`.
 - ☐ Fill in the artifact table below, then the user decides on production.
 
-## Artifact (to fill in after the release build)
+## Artifact (source commit `e7fe138` on master, built twice from a clean clone: identical)
 | File | SHA-256 |
 |---|---|
-| Jellyfin.Plugin.FranchiseOrganizer.dll | _pending_ |
-| meta.json | _pending_ |
+| Jellyfin.Plugin.FranchiseOrganizer.dll | `0110fee0daf76166d8abccf4461461156c08c9e30f61145e0ee8e029083d1e4b` |
+| meta.json | `4e1f662b87da9b0f4eb4751739636536bc84d434db2096c00483ab0406e0564e` |
 
 ## Production procedure (after approval; the user runs sudo)
-Same safeguards as `RELEASE_0.3.2.2.md`: verify checksums; `jfu-api.py check`, `config-baseline --focused`, `export`; `sudo tools/production/jfu-server.sh backup` (verify the newest dated directory); `sudo tools/production/jfu-server.sh upgrade <artifact dir>`; `jfu-api.py config-verify 0.4.0.0 --focused`. Rollback: `sudo tools/production/jfu-server.sh rollback-upgrade /var/backups/jellyfin-unified/pre-upgrade-<timestamp>` (settings.json is restored from that snapshot, so sort names and artwork return too when restoring the snapshot).
+Same safeguards as `RELEASE_0.3.2.2.md`: verify checksums; `jfu-api.py check`, `config-baseline --focused`, `export`; `sudo tools/production/jfu-server.sh backup` (verify the newest dated directory); `sudo tools/production/jfu-server.sh upgrade <artifact dir>`; `jfu-api.py config-verify 0.4.0.0 --focused`. Rollback: `sudo tools/production/jfu-server.sh rollback-upgrade /var/backups/jellyfin-unified/pre-upgrade-<timestamp>` (compatible rollback: franchise files and settings.json are kept, so sort names and artwork stay in the file but 0.3.2.2 forgets them at its next settings write; the pre-upgrade snapshot predates them, so restoring it would not bring them back either).
 Manual acceptance (user, Ctrl+F5 first): open the workspace; each tab; change a description and save; custom sort name moves a card in a name-sorted library; choose a poster; delete confirmation; mobile width; existing franchises and cards unchanged; browser console free of `[FranchiseOrganizer]` warnings.
 
 ## Deferred

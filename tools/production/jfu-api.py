@@ -452,14 +452,17 @@ def config_verify(args):
             result(f"watch states and resume positions identical (user {user[:6]})", not found, found[:20])
     result("saver settings of the existing libraries unchanged", {k: {f["Name"]: saver_summary(f) for f in libraries()}.get(k) for k in base["libraries"]} == base["libraries"])
     if version_tuple(expected) >= (0, 3, 0, 0):
-        client = ["main.js", "browser.js", "editor.js", "library.js", "dom.js", "franchise.css"] + (["order.js", "routes.js"] if version_tuple(expected) >= (0, 3, 1, 1) else [])
+        client = ["main.js", "browser.js", "editor.js", "library.js", "dom.js", "franchise.css"] + (["order.js", "routes.js"] if version_tuple(expected) >= (0, 3, 1, 1) else []) + (["workspace.js"] if version_tuple(expected) >= (0, 4, 0, 0) else [])
         served = {}
         for name in client:
             resp = urllib.request.urlopen(f"{URL}/FranchiseOrganizer/Client/{name}", timeout=20)
             served[name] = resp.read().decode("utf-8", "replace")
             result(f"client file {name} is served", resp.status == 200, resp.status)
         # The scripts of a build carry markers of what it changed, so a stale or cached older script is noticed.
-        if version_tuple(expected) >= (0, 3, 2, 2):
+        if version_tuple(expected) >= (0, 4, 0, 0):
+            for name, marker in (("library.js", "placementByKey"), ("order.js", "placementByKey"), ("workspace.js", "SettingsProblem"), ("editor.js", "search_")):
+                result(f"served {name} is the 0.4.0.0 script ({marker})", marker in served.get(name, ""))
+        elif version_tuple(expected) >= (0, 3, 2, 2):
             for name, marker in (("library.js", "requestSortNames"), ("order.js", "sortKeyOf"), ("editor.js", "search_")):
                 result(f"served {name} is the 0.3.2.2 script ({marker})", marker in served.get(name, ""))
         elif version_tuple(expected) >= (0, 3, 2, 1):
