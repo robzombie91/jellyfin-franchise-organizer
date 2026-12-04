@@ -1,3 +1,6 @@
+## Phase 8 marked COMPLETE by the user (2026-12-03)
+- Met through manual use: the WWE Universe franchise works in production (Chronological interleave verified after the BUG-009 metadata fix; movies sort correctly). No `dateWindow()` or grouping-facet work was done; those remain optional future enhancements. **Phase 9 is the next milestone and stays paused until the user resumes development.** Earlier mentions below of Phase 8 as "skipped" or "do not begin" are superseded.
+
 ## BUG-009 RESOLVED in production (2026-12-03): user confirmed Raw and SmackDown interleave in Chronological
 - The corrected SmackDown metadata (see the update below) gives the right order. Interleaving starts at entry 54 of 93 because the library holds Raw only for 1998 and Nov 2000-Apr 2001 and SmackDown only for Nov 2000-Mar 2001; that is a library gap, not a defect. Tab "Timeline" is Manual order by design. No plugin change was needed. The Phase 9 date-diagnostics items stay on the roadmap as optional.
 
