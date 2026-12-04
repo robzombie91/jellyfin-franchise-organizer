@@ -139,13 +139,32 @@ class MultiFranchise(unittest.TestCase):
         api.saver_summary = lambda f: {}
         api.plugins = lambda: [("Franchise Organizer", self.version, "Active")]
 
+        outer = self
+
         class Page:
             status = 200
+            def __init__(self, url): self.url = url
             def read(self):
+                if self.url.endswith("library.js"):
+                    return b"LibraryEntries" + (b" NavigateNextIcon" if outer.version >= "0.3.2.1" else b"")
+                if self.url.endswith("order.js"): return b"export function placement" if outer.version >= "0.3.2.1" else b"x"
+                if self.url.endswith("editor.js"): return b"search_" if outer.version >= "0.3.2.1" else b"x"
                 return b"FranchiseOrganizer/Client/main.js"
-        api.urllib.request.urlopen = lambda *a, **k: Page()
+        api.urllib.request.urlopen = lambda url, *a, **k: Page(url)
+        # the focused state: two collections, one user, a sampled episode per franchise
+        self.fo_items = {"BoxSet": [{"Id": "c0"}, {"Id": "c1"}, {"Id": "c2"}]}
+        api.viewer = lambda: "admin"
+        def fake_items(**q):
+            if q.get("IncludeItemTypes") == "BoxSet": return self.fo_items["BoxSet"]
+            if "ParentId" in q and q["ParentId"].startswith("c"): return [{"Id": "m" + q["ParentId"]}]
+            if q.get("IncludeItemTypes") in ("Series", "Movie"): return [{"Id": "s1"}]
+            if q.get("IncludeItemTypes") == "Episode": return [{"Id": "ep" + q["ParentId"]}]
+            return [{"Id": i, "Type": "Episode", "UserData": {"Played": self.userdata["u"]["e1"]["Played"]}} for i in q["Ids"].split(",")]
+        api.items = fake_items
 
     def get(self, path):
+        if path == "/Users": return [{"Id": "u"}]
+        if "/PlaybackInfo" in path: return {"MediaSources": [{"Id": "ms", "Path": "/p/" + path.split("/")[2], "Size": 1, "Container": "mkv"}]}
         if path.endswith("/Admin/Franchises"):
             return {"TotalRecordCount": len(self.docs), "Items": [{"Id": i} for i in self.docs]}
         fid = path.split("/Franchises/")[1].split("/")[0]
@@ -212,6 +231,32 @@ class MultiFranchise(unittest.TestCase):
         self.assertEqual(self.run_command(api.config_verify, ["0.3.2.0"])[0], 0)
         self.snapshot_visible = {"u": {"series": []}}
         self.assertEqual(self.run_command(api.config_verify, ["0.3.2.0"])[0], 1)
+
+    def test_focused_mode_passes_after_a_frontend_only_upgrade_and_catches_damage(self):
+        self.run_command(api.config_baseline, ["--focused"])
+        self.assertIn("config-baseline-focused.json", self.files)
+        self.version = "0.3.2.1"
+        for p in self.pres.values():
+            p["DisplayLibraryIds"] = []
+        code, out = self.run_command(api.config_verify, ["0.3.2.1", "--focused"])
+        self.assertEqual(code, 0, out)
+        self.assertIn("served library.js is the 0.3.2.1 script", out)
+        self.assertIn("representative playback", out)
+        for label, damage in (("a collection vanished", lambda: self.fo_items["BoxSet"].pop()), ("a duplicate collection", lambda: self.fo_items["BoxSet"].append({"Id": "c9"})),
+                              ("a watch state changed", lambda: self.userdata["u"]["e1"].update(Played=False)), ("a document changed", lambda: self.docs["f1"].update(Revision="x"))):
+            with self.subTest(label):
+                self.setUp(); self.run_command(api.config_baseline, ["--focused"]); self.version = "0.3.2.1"
+                for p in self.pres.values(): p["DisplayLibraryIds"] = []
+                damage()
+                self.assertEqual(self.run_command(api.config_verify, ["0.3.2.1", "--focused"])[0], 1, label)
+
+    def test_a_stale_frontend_script_is_noticed(self):
+        self.run_command(api.config_baseline, ["--focused"])
+        self.version = "0.3.2.1"
+        for p in self.pres.values(): p["DisplayLibraryIds"] = []
+        self.version = "0.3.2.0"     # the plugin reports 0.3.2.1 but the served scripts are old: simulate through the fake page
+        api.plugins = lambda: [("Franchise Organizer", "0.3.2.1", "Active")]
+        self.assertEqual(self.run_command(api.config_verify, ["0.3.2.1", "--focused"])[0], 1)
 
     def test_no_franchise_is_refused(self):
         self.docs.clear()

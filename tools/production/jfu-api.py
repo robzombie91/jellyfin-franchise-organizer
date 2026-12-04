@@ -8,7 +8,8 @@
   jfu-api.py verify-upgrade <version>   after an upgrade or rollback: expected plugin version, same franchise and collection, hiding off, browser data
   jfu-api.py config-baseline            GET only: records EVERY existing franchise as it is now (documents, presentation settings, collections),
                                         the media and watch state of all their sources; nothing is assumed about how many there are
-  jfu-api.py config-verify <version> [--display-set]   after an upgrade or rollback: the live configuration equals config-baseline (any number of
+  jfu-api.py config-baseline --focused  the cheap variant (seconds, not 15 minutes) for frontend-only releases; see RELEASE_0.3.2.1.md
+  jfu-api.py config-verify <version> [--display-set] [--focused]   after an upgrade or rollback: the live configuration equals config-baseline (any number of
                                         franchises), plugin version, client files, reconciliation; --display-set allows DisplayLibraryIds to differ
   jfu-api.py cleanup                    removes the plugin's collections (rollback; media untouched)
   jfu-api.py export                     saves the franchise configuration
@@ -350,10 +351,40 @@ def franchise_states():
     return out
 
 
-def config_baseline():
+def focused_state(franchises):
+    """The cheap part of the state, enough for a frontend-only release: every collection (IDs and members), what each user finds (series and movie
+    IDs), and per franchise a sample (its first two sources and the first three episodes of a series source): watch state per user and the playback
+    media sources. No library-wide item scan (that is the 15-minute step of the full verification)."""
+    collections = {b["Id"]: sorted(i["Id"] for i in items(ParentId=b["Id"])) for b in items(IncludeItemTypes="BoxSet", Recursive="true")}
+    users = get("/Users")
+    visible = {u["Id"]: {"series": sorted(i["Id"] for i in items(userId=u["Id"], IncludeItemTypes="Series", Recursive="true")),
+                         "movies": sorted(i["Id"] for i in items(userId=u["Id"], IncludeItemTypes="Movie", Recursive="true"))} for u in users}
+    sample, userdata, playback = {}, {u["Id"]: {} for u in users}, {}
+    for fid, f in franchises.items():
+        ids = [s["ItemId"] for s in f["document"].get("Sources", []) if s.get("ItemId")][:2]
+        ids = ids + [e["Id"] for sid in ids for e in items(ParentId=sid, Recursive="true", IncludeItemTypes="Episode", SortBy="ParentIndexNumber,IndexNumber", Limit="3")]
+        sample[fid] = ids
+        for u in users:
+            for i in items(userId=u["Id"], Ids=",".join(ids)):
+                data = i.get("UserData") or {}
+                userdata[u["Id"]][i["Id"]] = {k: data.get(k) for k in ("Played", "PlaybackPositionTicks", "PlayCount", "LastPlayedDate", "IsFavorite")}
+        for i in items(Ids=",".join(ids)):
+            if i["Type"] in ("Episode", "Movie"):
+                info = get(f"/Items/{i['Id']}/PlaybackInfo?userId={viewer()}")
+                playback[i["Id"]] = [(m.get("Id"), m.get("Path"), m.get("Size"), m.get("Container")) for m in info["MediaSources"]]
+    return {"collections": collections, "visible": visible, "sample": sample, "userData": userdata, "playback": playback}
+
+
+def config_baseline(args=()):
     franchises = franchise_states()
     if not franchises:
         raise SystemExit("STOP: no franchise exists; nothing to protect (use baseline/create for the first one)")
+    if "--focused" in args:
+        state = {"takenAt": time.time(), "plugins": plugins(), "franchises": franchises, "libraries": {f["Name"]: saver_summary(f) for f in libraries()}, **focused_state(franchises)}
+        path = save("config-baseline-focused.json", state)
+        print(f"focused baseline: franchises {len(franchises)}: " + ", ".join(f"{f['document'].get('Name')} ({len(f['document'].get('Sources', []))})" for f in franchises.values())
+              + f"\ncollections {len(state['collections'])}, sampled items {sum(len(v) for v in state['sample'].values())}\nsaved", path)
+        return
     ids = sorted({s["ItemId"] for f in franchises.values() for s in f["document"].get("Sources", []) if s.get("ItemId")})
     state = {"takenAt": time.time(), "plugins": plugins(), "franchises": franchises, "seriesIds": ids,
              "libraries": {f["Name"]: saver_summary(f) for f in libraries()}, **snapshot(ids)}
@@ -369,7 +400,8 @@ def version_tuple(v):
 def config_verify(args):
     expected = next((a for a in args if not a.startswith("--")), None) or sys.exit("give the expected plugin version, e.g. 0.3.2.0")
     display_set = "--display-set" in args
-    base = load("config-baseline.json")
+    focused = "--focused" in args
+    base = load("config-baseline-focused.json" if focused else "config-baseline.json")
     ok = True
 
     def result(name, passed, detail=""):
@@ -395,22 +427,43 @@ def config_verify(args):
         if not was["presentation"]["DisplayLibraryIds"] and not display_set:
             result(f"{name}: automatic placement (no display libraries chosen)", cur["presentation"]["DisplayLibraryIds"] == [], cur["presentation"])
         result(f"{name}: every source still resolves", all(s.get("Status") == "Resolved" for s in (cur["document"].get("Sources") or [])), cur["document"].get("Sources"))
-    snap = snapshot(base["seriesIds"])
-    for label in ("media", "playback", "collections", "counts"):
-        found = differences(label, base[label], snap[label])
-        result(f"{label} identical to the baseline", not found, found[:20])
-    # Per user: the users of the baseline must see exactly what they saw; users created since are not a regression.
-    found = differences("library listing", base["visible"], {u: v for u, v in snap["visible"].items() if u in base["visible"]})
-    result("series, movies and episode count each baseline user finds are unchanged", not found, found[:20])
-    for user, states in base["userData"].items():
-        found = differences("watch state", states, snap["userData"].get(user, {}))
-        result(f"watch states and resume positions identical (user {user[:6]})", not found, found[:20])
+    if focused:
+        snap = focused_state(now)
+        result("every collection (IDs and members, franchise collections included) identical", snap["collections"] == base["collections"], differences("collection", base["collections"], snap["collections"])[:20])
+        found = differences("library listing", base["visible"], {u: v for u, v in snap["visible"].items() if u in base["visible"]})
+        result("series and movies each baseline user finds (permissions) are unchanged", not found, found[:20])
+        found = differences("sample", base["sample"], snap["sample"])
+        result("the sampled items of every franchise are the same", not found, found[:20])
+        for user, states in base["userData"].items():
+            found = differences("watch state", states, snap["userData"].get(user, {}))
+            result(f"sampled watch states and resume positions identical (user {user[:6]})", not found, found[:20])
+        found = differences("playback", base["playback"], snap["playback"])
+        result("representative playback: original item IDs with the same media sources (path, size, container)", not found and all(snap["playback"].values()), found[:20])
+    else:
+        snap = snapshot(base["seriesIds"])
+        for label in ("media", "playback", "collections", "counts"):
+            found = differences(label, base[label], snap[label])
+            result(f"{label} identical to the baseline", not found, found[:20])
+        # Per user: the users of the baseline must see exactly what they saw; users created since are not a regression.
+        found = differences("library listing", base["visible"], {u: v for u, v in snap["visible"].items() if u in base["visible"]})
+        result("series, movies and episode count each baseline user finds are unchanged", not found, found[:20])
+        for user, states in base["userData"].items():
+            found = differences("watch state", states, snap["userData"].get(user, {}))
+            result(f"watch states and resume positions identical (user {user[:6]})", not found, found[:20])
     result("saver settings of the existing libraries unchanged", {k: {f["Name"]: saver_summary(f) for f in libraries()}.get(k) for k in base["libraries"]} == base["libraries"])
     if version_tuple(expected) >= (0, 3, 0, 0):
         client = ["main.js", "browser.js", "editor.js", "library.js", "dom.js", "franchise.css"] + (["order.js", "routes.js"] if version_tuple(expected) >= (0, 3, 1, 1) else [])
+        served = {}
         for name in client:
-            code = urllib.request.urlopen(f"{URL}/FranchiseOrganizer/Client/{name}", timeout=20).status
-            result(f"client file {name} is served", code == 200, code)
+            resp = urllib.request.urlopen(f"{URL}/FranchiseOrganizer/Client/{name}", timeout=20)
+            served[name] = resp.read().decode("utf-8", "replace")
+            result(f"client file {name} is served", resp.status == 200, resp.status)
+        # The scripts of a build carry markers of what it changed, so a stale or cached older script is noticed.
+        if version_tuple(expected) >= (0, 3, 2, 1):
+            for name, marker in (("library.js", "NavigateNextIcon"), ("order.js", "export function placement"), ("editor.js", "search_")):
+                result(f"served {name} is the 0.3.2.1 script ({marker})", marker in served.get(name, ""))
+        elif version_tuple(expected) >= (0, 3, 2, 0):
+            result("served library.js is the 0.3.2.0 script (rolled back from 0.3.2.1)", "LibraryEntries" in served.get("library.js", "") and "NavigateNextIcon" not in served.get("library.js", ""))
         index = urllib.request.urlopen(f"{URL}/web/index.html", timeout=20).read().decode()
         result("File Transformation injects the client into index.html", "FranchiseOrganizer/Client/main.js" in index)
     status = request("POST", ADMIN + "/Reconciliation")
@@ -451,7 +504,7 @@ if __name__ == "__main__":
     elif command == "baseline":
         baseline(rest)
     elif command == "config-baseline":
-        config_baseline()
+        config_baseline(rest)
     elif command == "config-verify":
         config_verify(rest)
     elif command == "verify-upgrade":
