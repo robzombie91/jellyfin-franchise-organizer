@@ -1,9 +1,22 @@
 // Phase 9.1 isolated browser acceptance of the administration workspace (five tabs, Save/Cancel, If-Match, conflict, artwork, display libraries,
 // custom sort name, keyboard, mobile). After run_phase77.sh (Anime = /media/tv, Movies = /media/movies). Usage: node phase91.mjs <base> <outdir>
 // Creates and deletes its own franchise ("Workspace Test"); nothing else is changed.
-import { resolve } from 'node:path';
+import { resolve, dirname, join } from 'node:path';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { session } from './bidi.mjs';
-const [base, out] = process.argv.slice(2);
+const [base, out, settingsArg] = process.argv.slice(2);
+const settingsFile = settingsArg || join(dirname(fileURLToPath(import.meta.url)), '.data/config/plugins/configurations/FranchiseOrganizer/settings.json');
+// WCAG contrast ratio of an element's text against its first opaque background (runs in the page).
+const contrastFn = ((sel) => {
+  const parse = (c) => c.match(/[\d.]+/g).map(Number);
+  const lum = ([r, g, b]) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+  const el = document.querySelector(sel); if (!el) { return null; }
+  const fg = parse(getComputedStyle(el).color); let n = el; let bg = null;
+  while (n) { const p = parse(getComputedStyle(n).backgroundColor); if (p.length === 3 || (p.length === 4 && p[3] >= 0.99)) { bg = p; break; } n = n.parentElement; }
+  const a = lum(fg.slice(0, 3)); const b = lum((bg || [16, 16, 16]).slice(0, 3));
+  return Math.round(((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)) * 100) / 100;
+}).toString();
 let fails = 0;
 const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) { fails++; } };
 const q = (s) => JSON.stringify(s);
@@ -15,6 +28,8 @@ await session(base, resolve(out), async ({ js, waitFor, shot, navigate, sleep, e
   const type = (sel, value) => js(`(() => { const e = document.querySelector(${q(sel)}); e.value = ${q(value)}; e.dispatchEvent(new Event('input', { bubbles: true })); return 1; })()`);
   const text = (sel) => js(`document.querySelector(${q(sel)})?.textContent?.trim() || ''`);
   const visible = (sel) => js(`(() => { const e = document.querySelector(${q(sel)}); return !!e && !e.hidden && e.offsetParent !== null; })()`);
+  const contrast = (sel) => js(`(${contrastFn})(${q(sel)})`);
+  const count = (t) => js(`[...document.querySelectorAll('.foWsShell *')].filter((e) => !e.children.length && e.textContent.trim() === ${q(t)}).length`);
   const tab = async (k) => { await click(`#foWsTab-${k}`); await sleep(300); };
 
   // ---- fixture: one franchise of two Anime series
@@ -45,6 +60,13 @@ await session(base, resolve(out), async ({ js, waitFor, shot, navigate, sleep, e
     await shot(file);
   }
   ok((await text('.foWsPanel')).includes('Danger zone'), 'Advanced: danger zone present');
+  ok(!(await text('.foWsPanel')).includes('Open franchise') && (await text('.foWsPanel')).includes('Reconcile this franchise'), 'Advanced keeps franchise maintenance only (no open links)');
+  await tab('overview');
+  ok((await text('.foWsPanel')).includes('Open franchise') && (await text('.foWsPanel')).includes('Open native collection'), 'Overview holds Open franchise and Open native collection');
+  ok(!/\bepisodes\b/.test((await text('.foWsStats')).replace(/standalone episodes/g, '')), 'Overview: no bare "episodes" count (standalone episodes only)');
+  ok(await js(`(() => { const n = document.querySelector('#foNewBox'), f = document.querySelector('#foFranchises'); return !!(n.compareDocumentPosition(f) & Node.DOCUMENT_POSITION_FOLLOWING) && n.getBoundingClientRect().height > 0; })()`), 'New franchise is a visible button above the franchise list');
+  ok(await js(`!document.querySelector('#foPluginMgmt').open && !document.querySelector('.foHelp').open`), 'Plugin management and Help are collapsed by default');
+  await sleep(1200); await shot('91-01-overview');
   // keyboard: ArrowRight/ArrowLeft move between tabs
   await js(`(document.querySelector('#foWsTab-overview').focus(), document.querySelector('#foWsTab-overview').click(), 1)`);
   await js(`(document.querySelector('#foWsTab-overview').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })), 1)`); await sleep(300);
@@ -55,6 +77,11 @@ await session(base, resolve(out), async ({ js, waitFor, shot, navigate, sleep, e
   ok(!(await visible('.foWsSavebar')), 'no unsaved bar before any change');
   await type('.foWsPanel textarea', 'Typed in the workspace.'); await type('#foWsSort', 'Zzz Workspace Sort');
   ok(await visible('.foWsSavebar') && await visible('.foWsUnsaved'), 'unsaved indicator and save bar appear after editing');
+  ok((await count('Saved.')) === 0, 'while unsaved, no "Saved." message is shown (the indicators cannot contradict)');
+  for (const sel of ['.foWsSavebar .foWsChip', '.foWsSavebar button', '#foWsSort', '.foWsPanel textarea', '.foWsCard h3']) { const c = await contrast(sel); ok(c !== null && c >= 4.5, `dark theme contrast ${sel}: ${c}`); }
+  ok(await js(`getComputedStyle(document.querySelector('.foWsSavebar')).backgroundColor !== 'rgb(255, 255, 255)'`), 'save bar is not white in the dark theme');
+  const loaded = await js(`[...document.querySelectorAll('.foWsPick img')].filter((i) => i.complete && i.naturalWidth > 0).length`);
+  ok(loaded >= 4, `representative artwork: ${loaded} poster/backdrop thumbnails loaded`);
   await shot('91-06-unsaved');
   await clickText('Cancel'); await sleep(400);
   ok(!(await visible('.foWsSavebar')) && (await js(`document.querySelector('#foWsSort').value`)) === '', 'Cancel restores the saved values and hides the bar');
@@ -68,7 +95,7 @@ await session(base, resolve(out), async ({ js, waitFor, shot, navigate, sleep, e
   ok(sent.Description === 'Typed in the workspace.' && sent.SortName === 'Zzz Workspace Sort' && !('DisplayLibraryIds' in sent) && !('ArtworkChosen' in sent), `only changed fields travel: ${Object.keys(sent)}`);
   const after = await pres();
   ok(after.Description === 'Typed in the workspace.' && after.SortName === 'Zzz Workspace Sort' && after.Version !== before.Version, 'saved on the server, new version');
-  ok((await text('.foWsBanner')).startsWith('Saved') && !(await visible('.foWsSavebar')), 'saved banner, bar hidden');
+  ok((await text('.foWsBanner')).startsWith('Saved') && !(await visible('.foWsSavebar')) && (await count('Saved.')) === 1, 'one saved banner (no duplicate message), bar hidden');
   const le = await call('GET', 'LibraryEntries'); const entry = (le.Franchises || le.Items || le).find((f) => f.FranchiseId === id);
   ok(entry?.SortName === 'Zzz Workspace Sort', 'the library entry carries the custom sort name');
 
@@ -107,21 +134,63 @@ await session(base, resolve(out), async ({ js, waitFor, shot, navigate, sleep, e
   await tab('overview'); ok((await text('.foWsPanel')).includes(libName.trim()), 'overview lists the chosen display library'); await shot('91-09-overview-after');
   await tab('advanced'); await clickText('Delete franchise'); await sleep(400);
   ok(await js(`document.querySelector('.foWsModal button.button-delete').disabled === true`), 'delete is disabled until the franchise name is typed');
+  for (const sel of ['.foWsModal h3', '.foWsModal p', '.foWsModal input', '.foWsModal button.button-delete']) { const c = await contrast(sel); ok(c !== null && c >= 4.5, `dialog contrast ${sel}: ${c}`); }
+  ok(await js(`getComputedStyle(document.querySelector('.foWsModal > div')).backgroundColor !== 'rgb(255, 255, 255)'`), 'dialog is not white in the dark theme');
   await shot('91-10-delete-confirm');
+  // light theme: a theme that sets Jellyfin's palette variables restyles the dialog, bar and inputs
+  await js(`(() => { const r = document.documentElement.style; r.setProperty('--jf-palette-background-default', '#f5f5f5'); r.setProperty('--jf-palette-background-paper', '#ffffff'); r.setProperty('--jf-palette-text-primary', '#111111'); r.setProperty('--jf-palette-text-secondary', 'rgba(0,0,0,.65)'); r.setProperty('--jf-palette-divider', 'rgba(0,0,0,.2)'); r.setProperty('--jf-palette-primary-main', '#0070a0'); document.body.style.background = '#f5f5f5'; document.body.style.color = '#111'; return 1; })()`); await sleep(300);
+  for (const sel of ['.foWsModal h3', '.foWsModal p', '.foWsModal input']) { const c = await contrast(sel); ok(c !== null && c >= 4.5, `light theme dialog contrast ${sel}: ${c}`); }
+  ok(await js(`getComputedStyle(document.querySelector('.foWsModal > div')).backgroundColor === 'rgb(255, 255, 255)'`), 'light theme: the dialog follows the theme (light surface)');
+  await shot('91-11-light-delete-confirm');
   await js(`(document.querySelector('.foWsModal input').value = 'Workspace Test', document.querySelector('.foWsModal input').dispatchEvent(new Event('input')), 1)`);
   ok(await js(`document.querySelector('.foWsModal button.button-delete').disabled === false`), 'typing the name enables it');
   await js(`(([...document.querySelectorAll('.foWsModal button')].find((b) => b.textContent.trim() === 'Cancel')).click(), 1)`); // keep the franchise for the mobile pass
+  await tab('appearance'); await type('.foWsPanel textarea', 'Light theme draft.'); await sleep(300);
+  for (const sel of ['.foWsSavebar .foWsChip', '#foWsSort', '.foWsPanel textarea']) { const c = await contrast(sel); ok(c !== null && c >= 4.5, `light theme contrast ${sel}: ${c}`); }
+  await shot('91-12-light-unsaved');
+  await js(`(() => { const r = document.documentElement.style; for (const k of ['background-default', 'background-paper', 'text-primary', 'text-secondary', 'divider', 'primary-main']) { r.removeProperty('--jf-palette-' + k); } document.body.style.background = ''; document.body.style.color = ''; return 1; })()`);
+  await clickText('Cancel'); await sleep(300);
+  // plugin management: separate, collapsible
+  await js(`(document.querySelector('#foPluginMgmt > summary').click(), document.querySelector('#foPluginMgmt').scrollIntoView(), 1)`); await sleep(500);
+  ok((await text('#foPluginMgmt')).includes('Reconcile now') && (await text('#foPluginMgmt')).includes('Export') && (await text('#foPluginMgmt')).includes('Clean up collections'), 'Plugin management holds reconcile-all, export/import and uninstall cleanup');
+  await shot('91-13-plugin-management');
+  await js(`(document.querySelector('#foPluginMgmt > summary').click(), window.scrollTo(0, 0), 1)`);
 
   // ---- 6. mobile
   await viewport(390, 844); await open(); await sleep(1500);
   ok(await visible('.foWsMobile'), 'mobile: the franchise selector button is shown');
-  await shot('91-11-mobile-closed');
-  await click('.foWsMobile'); await sleep(400); await shot('91-12-mobile-nav-open');
+  await shot('91-14-mobile-closed');
+  await click('.foWsMobile'); await sleep(400); await shot('91-15-mobile-nav-open');
   await js(`(([...document.querySelectorAll('.foWsItem')].find((e) => e.textContent.includes('Workspace Test'))).click(), 1)`); await sleep(1200);
-  for (const [k, f] of [['appearance', '91-13-mobile-appearance'], ['orders', '91-14-mobile-orders'], ['advanced', '91-15-mobile-advanced']]) { await tab(k); await shot(f); }
+  await tab('overview'); await shot('91-16-mobile-overview');
+  const mh = await js(`document.documentElement.scrollHeight`); ok(mh < 2000, `mobile overview page height ${mh}px (collapsed help and plugin management)`);
+  for (const [k, f] of [['appearance', '91-17-mobile-appearance'], ['orders', '91-18-mobile-orders'], ['advanced', '91-19-mobile-advanced']]) { await tab(k); await shot(f); }
   const overflow = await js(`document.documentElement.scrollWidth <= window.innerWidth + 1`);
   ok(overflow, 'mobile: no horizontal page overflow');
   await viewport(1400, 900);
+
+  // ---- corrupted settings.json: warning banner, Save disabled, the file untouched; restored afterwards
+  await viewport(1400, 900);
+  const original = readFileSync(settingsFile);
+  try {
+    writeFileSync(settingsFile, '{ this is not json');
+    const re = await call('POST', 'Admin/Franchises/Settings/Recheck');
+    ok(!!re.Problem && re.Problem.includes('Recheck'), 'Recheck reports the unreadable file with recovery steps');
+    await open();
+    await js(`(([...document.querySelectorAll('.foWsItem')].find((e) => e.textContent.includes('Workspace Test'))).click(), 1)`); await sleep(1200); await tab('appearance');
+    ok(await visible('.foWsBanner.fail') && (await text('.foWsPanel')).includes('Settings file problem'), 'the settings problem banner is shown in the workspace');
+    await type('.foWsPanel textarea', 'cannot be saved');
+    ok(await js(`[...document.querySelectorAll('.foWsSavebar button')].find((b) => b.textContent.includes('Save')).disabled === true`), 'Save is disabled while the file is unreadable');
+    ok(readFileSync(settingsFile, 'utf8') === '{ this is not json', 'the damaged file was not overwritten');
+    ok(((await call('GET', 'Health')).SettingsProblem || '').length > 0, 'Health reports the problem');
+    await shot('91-20-settings-problem');
+  } finally {
+    writeFileSync(settingsFile, original);
+  }
+  const fixed = await call('POST', 'Admin/Franchises/Settings/Recheck');
+  ok(fixed.Problem === null, 'after the file is restored, Recheck clears the problem');
+  await open(); await sleep(800);
+  ok(!(await text('.foWsShell')).includes('Settings file problem'), 'banner gone after recovery');
 
   // ---- cleanup and console
   const d = await call('GET', `Admin/Franchises/${id}`);

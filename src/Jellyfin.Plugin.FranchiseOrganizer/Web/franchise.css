@@ -177,10 +177,10 @@ a.foOpen { text-decoration: none; }
 .foWsPick.on { outline: 3px solid #00a4dc; }
 .foWsPick:focus-within { box-shadow: 0 0 0 2px currentColor; }
 .foWsSr { position: absolute; opacity: 0; width: 1px; height: 1px; }
-.foWsSavebar { position: sticky; bottom: 0; display: flex; gap: .5em; align-items: center; padding: .6em .8em; border: 1px solid rgba(128,128,128,.4); border-radius: .4em; background: var(--fo-bg, Canvas); }
+.foWsSavebar { position: sticky; bottom: 0; display: flex; gap: .5em; align-items: center; padding: .6em .8em; border: 1px solid rgba(128,128,128,.4); border-radius: .4em; background: var(--fo-ws-surface); color: var(--fo-ws-text); z-index: 3; }
 .foWsSavebar[hidden], .foWsUnsaved[hidden] { display: none; }
 .foWsModal { position: fixed; inset: 0; z-index: 10000; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; }
-.foWsModal > div { background: var(--fo-bg, Canvas); color: inherit; border: 1px solid rgba(128,128,128,.5); border-radius: .5em; padding: 1em 1.2em; max-width: 32em; width: calc(100% - 2em); }
+.foWsModal > div { background: var(--fo-ws-surface); color: var(--fo-ws-text); border: 1px solid var(--fo-ws-line); border-radius: .5em; padding: 1em 1.2em; max-width: 32em; width: calc(100% - 2em); }
 @media (max-width: 800px) {
   .foWsShell { grid-template-columns: 1fr; }
   .foWsMobile { display: block; margin-bottom: .5em; }
@@ -191,3 +191,45 @@ a.foOpen { text-decoration: none; }
 @media (prefers-reduced-motion: reduce) { .foWsItem, .foWsPick { transition: none; } }
 .foWsBanner.conflict { border-color: #d9534f; }
 .foWsIcon { font-size: 1.15em; vertical-align: middle; }
+
+/* Phase 9.1 acceptance: everything in the workspace takes its colours from Jellyfin's own theme variables (--jf-palette-*), with the stock dark values only as
+   fallbacks, so a theme that sets them restyles dialogs, inputs, chips and action bars. No bare system colours (Canvas) and no fixed white/black. */
+.foWorkspace, .foWsModal, .foNewBox, .foPluginMgmt, .foHelp {
+  --fo-ws-bg: var(--jf-palette-background-default, #101010);
+  --fo-ws-surface: var(--jf-palette-background-paper, #202020);
+  --fo-ws-text: var(--jf-palette-text-primary, #fff);
+  --fo-ws-muted: var(--jf-palette-text-secondary, rgba(255,255,255,.7));
+  --fo-ws-line: var(--jf-palette-divider, rgba(128,128,128,.4));
+  --fo-ws-accent: var(--jf-palette-primary-main, #00a4dc);
+}
+.foWorkspace .foInput, .foWsModal .foInput, .foWorkspace textarea, .foNewBox .foInput { background: var(--fo-ws-bg); color: var(--fo-ws-text); border: 1px solid var(--fo-ws-line); border-radius: .3em; padding: .4em .6em; }
+.foWorkspace .foInput::placeholder, .foWsModal .foInput::placeholder, .foNewBox .foInput::placeholder { color: var(--fo-ws-muted); }
+.foWorkspace :focus-visible, .foWsModal :focus-visible { outline: 2px solid var(--fo-ws-accent); outline-offset: 2px; }
+.foWsPick.on { outline-color: var(--fo-ws-accent); }
+.foWsItem[aria-selected="true"] { border-color: var(--fo-ws-accent); }
+.foWsLive { position: absolute; }
+.foWsSavebar .foWsChip, .foWsModal .foWsChip { color: var(--fo-ws-text); }
+/* new franchise: a prominent button above the franchise list */
+.foNewBox { margin: .6em 0 1em; border: 0; padding: 0; }
+.foNewBox[open] { border: 1px solid var(--fo-ws-line); border-radius: .4em; padding: .6em .8em; }
+.foNewSummary { display: inline-block; cursor: pointer; list-style: none; background: var(--fo-ws-accent); color: #fff; font-weight: 600; padding: .65em 1.3em; border-radius: .3em; min-height: 44px; box-sizing: border-box; }
+.foNewBox[open] .foNewSummary { margin-bottom: .6em; }
+.foNewSummary::-webkit-details-marker { display: none; }
+/* help and plugin management: collapsed by default */
+.foHelp, .foPluginMgmt { margin: .4em 0; border: 1px solid var(--fo-ws-line); border-radius: .4em; padding: .3em .8em; }
+.foPluginMgmt { margin-top: 1.5em; }
+.foHelp > summary, .foPluginMgmt > summary { cursor: pointer; min-height: 40px; display: flex; align-items: center; gap: .6em; font-weight: 600; }
+/* overview: the main card gets the room, the two small cards stack beside it */
+.foWsOverviewGrid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: .8em; align-items: start; }
+.foWsStack { display: flex; flex-direction: column; gap: .8em; }
+.foWsOverview { grid-template-columns: auto 1fr; }
+.foWsStats { margin: .5em 0 .8em; }
+@media (max-width: 1100px) { .foWsOverviewGrid { grid-template-columns: 1fr; } }
+@media (max-width: 700px) {
+  .foWsOverview { grid-template-columns: 90px 1fr; gap: .6em; }
+  .foWsOverview .foWsThumb { width: 90px !important; height: 135px !important; }
+  .foWsPanel { gap: .5em; }
+  .foWsCard, .foWsDanger { padding: .6em .7em; }
+  .foWsHead h2 { font-size: 1.3em; }
+  .foWsItem { min-height: 44px; }
+}

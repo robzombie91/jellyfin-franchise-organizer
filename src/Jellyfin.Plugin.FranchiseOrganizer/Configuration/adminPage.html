@@ -6,13 +6,19 @@
   <div data-role="content">
     <div class="content-primary">
       <h2>Franchise Organizer</h2>
-      <p>Franchise collections are managed by the plugin. Changes made to their members by hand are not kept. A replacement candidate is not used until it is approved.</p>
+      <p class="fieldDescription">Present existing media as unified franchises. Nothing is moved, renamed or copied.</p>
+      <details class="foHelp"><summary>How it works</summary>
+        <p>Franchise collections are managed by the plugin. Changes made to their members by hand are not kept. A replacement candidate is not used until it is approved.</p>
+        <p class="fieldDescription">A franchise appears as a card in the libraries you choose for it (until you choose, in every library that holds one of its members), and opens straight onto its unified seasons. Nothing is moved, renamed or copied; the cards need the File Transformation plugin, this page does not.</p>
+      </details>
       <p id="foMessage" role="status"></p>
-      <h3>Franchises</h3>
-      <p class="fieldDescription">A franchise appears as a card in the libraries you choose for it (until you choose, in every library that holds one of its members), and opens straight onto its unified seasons. Nothing is moved, renamed or copied; the cards need the File Transformation plugin, this page does not.</p>
-      <div id="foFranchises" class="foWorkspace"></div>
-      <details id="foNewBox" class="foFranchiseRow">
-        <summary>New franchise</summary>
+      <div id="foScanNotice" role="alert" hidden>
+        <h3>Library scan required</h3>
+        <p id="foScanText"></p>
+        <p><a is="emby-linkbutton" class="button-link" href="#/dashboard/libraries">Open Libraries</a></p>
+      </div>
+      <details id="foNewBox" class="foFranchiseRow foNewBox">
+        <summary class="foNewSummary">+ New franchise</summary>
         <div class="foFormRow"><input id="foNewName" class="foInput" type="text" placeholder="Franchise name" aria-label="Franchise name" size="30" /></div>
         <div class="foFormRow">
           <input id="foSearch" class="foInput" type="search" placeholder="Search series and movies to add" aria-label="Search series and movies" size="30" />
@@ -24,13 +30,11 @@
         <ul id="foPicked" class="foResults"></ul>
         <p><button is="emby-button" type="button" id="foCreate" class="raised button-submit"><span>Create franchise</span></button></p>
       </details>
-      <h3>Reconciliation</h3>
+      <div id="foFranchises" class="foWorkspace"></div>
+      <details id="foPluginMgmt" class="foPluginMgmt">
+        <summary>Plugin management <span class="foHint">(reconcile all, export and import, before uninstalling)</span></summary>
+      <h3>Reconciliation (all franchises)</h3>
       <p id="foSummary"></p>
-      <div id="foScanNotice" role="alert" hidden>
-        <h3>Library scan required</h3>
-        <p id="foScanText"></p>
-        <p><a is="emby-linkbutton" class="button-link" href="#/dashboard/libraries">Open Libraries</a></p>
-      </div>
       <div id="foList"></div>
       <p>
         <button is="emby-button" type="button" id="foReconcile" class="raised button-submit"><span>Reconcile now</span></button>
@@ -44,6 +48,7 @@
         <button is="emby-button" type="button" id="foCleanup" class="raised button-delete"><span>Clean up collections</span></button>
         <button is="emby-button" type="button" id="foResume" class="raised"><span>Resume</span></button>
       </p>
+      </details>
     </div>
   </div>
   <script>

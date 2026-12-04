@@ -22,8 +22,8 @@ async function explain(e) {
   return `Request failed${e && e.status ? ` (${e.status})` : ''}${detail ? `: ${detail}` : '.'}`;
 }
 const image = (id, kind, width) => ApiClient.getUrl(`Items/${id}/Images/${kind}`, { maxWidth: width });
-const thumb = (id, name, w, hgt) => h('div', { class: 'foWsThumb', style: `width:${w}px;height:${hgt}px` },
-  id ? h('img', { src: image(id, 'Primary', w * 2), alt: '', loading: 'lazy', width: w, height: hgt }) : h('span', { 'aria-hidden': 'true' }, (name || '?')[0]));
+const thumb = (id, name, w, hgt, kind = 'Primary') => h('div', { class: 'foWsThumb', style: `width:${w}px;height:${hgt}px` },
+  id ? h('img', { src: image(id, kind, w * 2), alt: '', loading: 'lazy', width: w, height: hgt, onerror: (e) => e.target.replaceWith(h('span', { 'aria-hidden': 'true' }, (name || '?')[0])) }) : h('span', { 'aria-hidden': 'true' }, (name || '?')[0]));
 
 function confirmDialog({ title, text, ok, typed }) {
   return new Promise((resolve) => {
@@ -48,7 +48,9 @@ export async function open(ctx) {
 
   const isDirty = () => !!draft && JSON.stringify(draft) !== base;
   const remember = () => { try { sessionStorage.setItem(KEY, JSON.stringify({ id: selected, tab })); } catch { /* private mode */ } };
-  const say = (text) => { if (ctx.message) { ctx.message.textContent = text; } };
+  // Announcements go to the workspace's own live region (never to a visible line, so nothing is said twice on screen).
+  const live = h('div', { class: 'foWsLive foWsSr', role: 'status', 'aria-live': 'polite' });
+  const say = (text) => { live.textContent = ''; setTimeout(() => { live.textContent = text; }, 30); };
   const fail = async (e) => { banner = { kind: 'fail', text: await explain(e) }; draw(); };
 
   const loadList = async () => {
@@ -138,19 +140,24 @@ export async function open(ctx) {
   const summary = () => list.find((f) => f.Id === selected);
 
   const overview = () => {
-    const s = summary(); const kinds = detail.Sources.length;
+    const s = summary();
     const synced = status?.Report?.CompletedAt ? `Last reconciled ${new Date(status.Report.CompletedAt).toLocaleString()}.` : 'Not reconciled yet.';
-    return h('div', {},
-      h('div', { class: 'foWsCard foWsOverview' }, thumb(s.ImageItemId, s.Name, 120, 180), h('div', {},
+    // Source counts only: an "episode" here is a standalone episode added on its own, not the episodes inside a series (those would cost a request per series).
+    const counts = [[s.Series, 'series'], [s.Movies, 'movies'], [s.Episodes, 'standalone episodes'], [s.Views, 'viewing orders']].filter(([n, l]) => n > 0 || l === 'viewing orders');
+    return h('div', { class: 'foWsOverviewGrid' },
+      h('div', { class: 'foWsCard foWsOverview' }, thumb(s.ImageItemId, s.Name, 150, 225), h('div', {},
         h('p', {}, presentation.Description || 'No custom description: the first member’s own description is shown.'),
-        h('div', { class: 'foWsStats' }, stat(s.Series, 'series'), stat(s.Movies, 'movies'), stat(s.Episodes, 'episodes'), stat(s.Views, 'viewing orders'), stat(kinds, 'sources')))),
-      h('div', { class: 'foWsGrid' },
+        h('div', { class: 'foWsStats' }, counts.map(([n, l]) => stat(n, l))),
+        h('div', { class: 'foRowActions' },
+          h('a', { class: 'emby-button raised button-submit', is: 'emby-linkbutton', href: `#/franchise?id=${detail.Id}` }, 'Open franchise'),
+          detail.CollectionId ? h('a', { class: 'emby-button raised', is: 'emby-linkbutton', href: `#/details?id=${detail.CollectionId}&fo=native` }, 'Open native collection') : null))),
+      h('div', { class: 'foWsStack' },
         h('div', { class: 'foWsCard' }, h('h3', {}, 'Where it appears'),
           h('p', {}, 'Card ', s.ShowInLibrary ? 'shown in: ' : 'not shown in any library. ',
             s.ShowInLibrary ? (s.DisplayLibraryIds.length ? s.DisplayLibraryIds.map((id) => h('span', { class: 'foWsChip' }, libs.find((l) => dash(l.ItemId) === dash(id))?.Name || 'a library that no longer exists')) : h('span', { class: 'foWsChip' }, 'automatic (every library holding a member)')) : ''),
           h('p', {}, 'Original entries: ', h('span', { class: `foWsChip ${s.HideOriginals ? 'ok' : ''}` }, s.HideOriginals ? 'hidden in listings' : 'visible'))),
         h('div', { class: 'foWsCard' }, h('h3', {}, 'Reconciliation'),
-          h('p', {}, h('span', { class: `foWsChip ${s.Status}` }, STATUS[s.Status]), s.Unresolved ? ` ${s.Unresolved} source${s.Unresolved === 1 ? '' : 's'} missing or awaiting approval` : ''),
+          h('p', {}, s.Unresolved ? `${s.Unresolved} source${s.Unresolved === 1 ? '' : 's'} missing or awaiting approval.` : 'Every source is in the library.'),
           h('p', { class: 'foHint' }, synced),
           presentation.Warning ? h('p', { class: 'foWarning' }, presentation.Warning) : null)));
   };
@@ -182,7 +189,7 @@ export async function open(ctx) {
     const d = draft;
     const touch = () => { draw(true); };
     const picks = (field, kind) => h('div', { class: 'foWsPicks', role: 'radiogroup', 'aria-label': kind }, [['', 'Automatic'], ...sources().filter((s) => s.ItemId && s.Status === 'Resolved' && String(s.Reference?.Kind) !== 'Episode' && names[dash(s.ItemId)]?.Type !== 'Episode').map((s) => [dash(s.ItemId), nameOf(s)])].map(([v, t]) =>
-      h('label', { class: `foWsPick ${d[field] === v ? 'on' : ''}` }, v ? thumb(v, t, kind === 'Poster' ? 60 : 110, kind === 'Poster' ? 90 : 62) : h('div', { class: 'foWsThumb', style: `width:${kind === 'Poster' ? 60 : 110}px;height:${kind === 'Poster' ? 90 : 62}px` }, 'auto'),
+      h('label', { class: `foWsPick ${d[field] === v ? 'on' : ''}` }, v ? thumb(v, t, kind === 'Poster' ? 60 : 110, kind === 'Poster' ? 90 : 62, kind === 'Poster' ? 'Primary' : 'Backdrop') : h('div', { class: 'foWsThumb', style: `width:${kind === 'Poster' ? 60 : 110}px;height:${kind === 'Poster' ? 90 : 62}px` }, 'auto'),
         h('span', {}, t), h('input', { class: 'foWsSr', type: 'radio', name: field, checked: d[field] === v, onchange: () => { d[field] = v; touch(); } }))));
     return h('div', {},
       h('div', { class: 'foWsCard' }, h('h3', {}, 'Description'),
@@ -205,15 +212,14 @@ export async function open(ctx) {
   const advanced = () => {
     const s = summary();
     return h('div', {},
-      h('div', { class: 'foWsCard' }, h('h3', {}, 'Maintenance'), h('div', { class: 'foRowActions' },
+      h('div', { class: 'foWsCard' }, h('h3', {}, 'This franchise'), h('div', { class: 'foRowActions' },
         h('button', { type: 'button', class: 'emby-button raised', onclick: async () => { try { await api('POST', `${FR}/${selected}/Sync`, undefined, undefined, 'text'); banner = { kind: 'ok', text: 'Collection re-projected.' }; await loadList(); await loadOne(); draw(); } catch (e) { fail(e); } } }, 'Reconcile this franchise'),
         h('button', { type: 'button', class: 'emby-button raised', onclick: async () => {
           const name = window.prompt('Franchise name', detail.Name);
           if (!name || !name.trim() || name.trim() === detail.Name) { return; }
           try { await api('PUT', `${FR}/${selected}`, { Name: name.trim(), Sources: detail.Sources.map((x) => ({ SourceId: x.SourceId })) }, detail.ETag, 'text'); await loadList(); await loadOne(); draw(); } catch (e) { fail(e); }
         } }, 'Rename'),
-        h('a', { class: 'emby-button raised', is: 'emby-linkbutton', href: `#/franchise?id=${detail.Id}` }, 'Open franchise'),
-        detail.CollectionId ? h('a', { class: 'emby-button raised', is: 'emby-linkbutton', href: `#/details?id=${detail.CollectionId}&fo=native` }, 'Open native collection') : null),
+        null),
         h('p', { class: 'foHint' }, 'Troubleshooting: franchise id ', h('code', {}, detail.Id), ' · revision ', detail.Revision, ' · collection id ', h('code', {}, detail.CollectionId || 'none'))),
       h('div', { class: 'foWsDanger' }, h('h3', {}, 'Danger zone'),
         h('p', {}, 'Deleting removes this franchise and its collection. Series, movies, watched state and resume positions are not touched.'),
@@ -226,8 +232,9 @@ export async function open(ctx) {
   // ---- shell
   const bannerEl = (b, role) => b ? h('div', { class: `foWsBanner ${b.kind}`, role: role || (b.kind === 'fail' || b.kind === 'conflict' ? 'alert' : 'status') }, b.text, ...(b.actions || []).flatMap(([t, fn]) => [' ', h('button', { type: 'button', class: 'emby-button raised', onclick: fn }, t)])) : null;
   const problemEl = () => presentation?.SettingsProblem ? h('div', { class: 'foWsBanner fail', role: 'alert' }, h('b', {}, 'Settings file problem. '), presentation.SettingsProblem, ' ', h('button', { type: 'button', class: 'emby-button raised', onclick: recheck }, 'Recheck')) : null;
-  const bar = () => { const el = container.querySelector('.foWsSavebar'); if (el) { el.hidden = !isDirty(); } const t = container.querySelector('.foWsUnsaved'); if (t) { t.hidden = !isDirty(); } };
+  const bar = () => { if (isDirty() && banner?.kind === 'ok') { banner = null; container.querySelector('.foWsBanner.ok')?.remove(); } const el = container.querySelector('.foWsSavebar'); if (el) { el.hidden = !isDirty(); } const t = container.querySelector('.foWsUnsaved'); if (t) { t.hidden = !isDirty(); } };
   function draw(keepScroll) {
+    if (isDirty() && banner?.kind === 'ok') { banner = null; } // an old "Saved." must never sit beside "Unsaved changes"
     const panelScroll = keepScroll ? container.querySelector('.foWsPanel')?.scrollTop || 0 : 0;
     const shown = list.filter((f) => f.Name.toLowerCase().includes(filter.toLowerCase()));
     const nav = h('nav', { class: `foWsNav ${navOpen ? 'open' : ''}`, 'aria-label': 'Franchises' },
@@ -245,14 +252,14 @@ export async function open(ctx) {
       work = h('main', { class: 'foWsWork' },
         h('header', { class: 'foWsHead' }, h('h2', {}, s.Name, ' ', h('span', { class: 'foWsChip warn foWsUnsaved', hidden: !isDirty() }, 'unsaved')), h('span', { class: `foWsChip ${s.Status}` }, STATUS[s.Status])),
         h('div', { class: 'foTabs', role: 'tablist' }, TABS.map(([k, t]) => h('button', { type: 'button', class: `foTab ${k === tab ? 'foActive' : ''}`, role: 'tab', id: `foWsTab-${k}`, 'aria-selected': String(k === tab), tabindex: k === tab ? 0 : -1,
-          onclick: () => { tab = k; remember(); draw(); },
+          onclick: () => { tab = k; if (banner?.kind === 'ok') { banner = null; } remember(); draw(); },
           onkeydown: (e) => { const i = TABS.findIndex((x) => x[0] === tab); const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (step) { tab = TABS[(i + step + TABS.length) % TABS.length][0]; remember(); draw(); container.querySelector(`#foWsTab-${tab}`).focus(); } } }, t))),
         h('div', { class: 'foWsPanel', role: 'tabpanel', 'aria-labelledby': `foWsTab-${tab}` }, problemEl(), bannerEl(banner), body),
         h('div', { class: 'foWsSavebar', role: 'region', 'aria-label': 'Unsaved changes', hidden: !isDirty() }, h('span', { class: 'foWsChip warn' }, icon('edit'), ' Unsaved changes'), h('span', { style: 'flex:1' }),
           h('button', { type: 'button', class: 'emby-button raised', onclick: () => { draft = JSON.parse(base); banner = null; draw(); } }, 'Cancel'),
           h('button', { type: 'button', class: 'emby-button raised button-submit', disabled: !!presentation?.SettingsProblem, onclick: save }, 'Save changes')));
     }
-    container.replaceChildren(h('button', { type: 'button', class: 'emby-button raised foWsMobile', 'aria-expanded': String(navOpen), onclick: () => { navOpen = !navOpen; draw(); } }, icon('menu'), ` ${detail ? detail.Name : 'Franchises'}`), h('div', { class: 'foWsShell' }, nav, work));
+    container.replaceChildren(h('button', { type: 'button', class: 'emby-button raised foWsMobile', 'aria-expanded': String(navOpen), onclick: () => { navOpen = !navOpen; draw(); } }, icon('menu'), ` ${detail ? detail.Name : 'Franchises'}`), h('div', { class: 'foWsShell' }, nav, work), live);
     if (keepScroll) { const p = container.querySelector('.foWsPanel'); if (p) { p.scrollTop = panelScroll; } }
   }
 
