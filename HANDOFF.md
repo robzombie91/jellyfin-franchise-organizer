@@ -1,3 +1,8 @@
+## 0.4.0 release candidate READY for the user's decision (2026-12-04)
+- master `e7fe138` (merge, local only) + pin/rehearsal commits. xUnit 269/269; web 17/17; browser 70/70; **upgrade rehearsal 284/0** (`rehearse_0400.sh`, log `research/phase0/.data/rehearsal-0400.log`). Artifact `artifact-0.4.0.0-e7fe138` reproducible (DLL `0110fee0...1e4b`); it sits in the Claude scratchpad (`/tmp/claude-1000/s/*/scratchpad/art1/`) and must be copied to `~/jellyfin-unified-prod/` before use (verify with `sha256sum -c SHA256SUMS`).
+- Open: user visual acceptance of the screenshots; production deployment (not touched, user approval and sudo); push to GitHub (not done); `run_all.sh` (not run, risk-based).
+- Rehearsal note: the helper needs two series with >= 2 episodes each; `Dragon Ball Super Beerus (2026)` has one, so `Dragonball Super` was used as the second NFO source.
+
 ## 0.4.0 release preparation started (2026-12-04, authorized by the user)
 - Done (no Docker needed): version 0.4.0.0 in the csproj and `build.yaml`; `RELEASE_0.4.0.md` with changes, the rollback caveat, gates and the production procedure (artifact hashes pending).
 - NOT done: merge to `main`, artifact build, installer pin, rehearsal, regression suites, production. Those need the Docker steps below and the user's approval (merge, production).

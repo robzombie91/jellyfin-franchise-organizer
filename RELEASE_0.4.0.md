@@ -11,13 +11,13 @@ Status: **prepared, NOT built as a release, NOT merged, NOT deployed.** Producti
 0.3.2.2 cannot be changed. Rolling back to 0.3.2.2 keeps all franchise data, but **sort names and artwork choices are forgotten after 0.3.2.2's next settings write** (cosmetic; everything else is kept). `settings.json` is included in the upgrade snapshot. The installer must therefore NOT describe this rollback as "no settings change" the way earlier pairs did.
 
 ## Release gates
-- ☐ Phase 9.1 browser run passes (`research/phase0/phase91.mjs`, after commit `c3f7dd1`); screenshots accepted by the user.
-- ☐ xUnit green on the release commit (`./build.sh`; last full result 269/269 before the visual corrections, which touched web files only).
-- ☐ Targeted + release-candidate regression (CLAUDE.md allows the full suites for a release candidate): `node --test tests/web`; `research/phase0/run_all.sh`.
-- ☐ Upgrade rehearsal 0.3.2.2 -> 0.4.0.0 and rollback on a disposable instance (new `tools/production/rehearse_*` run, with settings.json holding sort name and artwork).
-- ☐ Merge `phase-9.1-admin-workspace` into `main` (user approval), clean tree, then `tools/production/make-artifact.sh` twice (identical hashes).
-- ☐ Pin the artifact in `tools/production/jfu-server.sh` (`V400_*`, allowed pair `0.3.2.2 -> 0.4.0.0`, rollback treated as compatible for franchise data) and in `jfu-api.py` verification; `bash -n`; `test_jfu_api.py`.
-- ☐ Fill in the artifact table below, then the user decides on production.
+- ✔ Phase 9.1 browser run: 70/70 passed on the rebuilt plugin (artwork, light and dark contrast, conflict, corrupt-settings banner and recovery); screenshots in `/tmp/phase91-shots` reviewed by Claude. ☐ **User visual acceptance still open.**
+- ✔ xUnit 269/269, 0 warnings (build of the release content; manifest test caught `meta.json`, now 0.4.0.0). `node --test tests/web` 17/17; old `admin_page.mjs` 0 failures.
+- ☐ Full `run_all.sh` not run (risk-based: the release changes no playback or migration logic beyond settings.json, covered by the rehearsal; run it on request).
+- ✔ Upgrade rehearsal `tools/production/rehearse_0400.sh` (exact 0.3.2.2 artifact -> 0.4.0.0 -> rollback -> upgrade -> sort name/artwork/If-Match -> rollback -> 0.3.2.2 write -> final upgrade): **284 PASS, 0 FAIL**. Franchise files and settings byte-identical across upgrade and rollback; new fields survive a rollback and are forgotten only at 0.3.2.2's next write (the documented loss); unknown fields survive a 0.4.0 save. `If-Match` is optional for older clients by design (D-037).
+- ✔ Merged locally into `master` (`e7fe138`, not pushed); artifact built twice from a clean clone: identical.
+- ✔ Pinned in `jfu-server.sh` (`V400_*`) and `jfu-api.py` (0.4.0.0 markers); `bash -n`, `test_jfu_api.py` 12/12.
+- ☐ Copy the artifact to `~/jellyfin-unified-prod/artifact-0.4.0.0-e7fe138/` (currently only in the Claude scratch directory), then the user decides on production.
 
 ## Artifact (source commit `e7fe138` on master, built twice from a clean clone: identical)
 | File | SHA-256 |

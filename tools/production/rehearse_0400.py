@@ -102,8 +102,8 @@ def workspace():
     v1 = p["Version"]
     detail = api.get(f"{ADMIN}/Franchises/{fid}")
     member = next(s["ItemId"] for s in detail["Sources"] if s.get("ItemId"))
-    st, _, _ = raw("PUT", pres, {"ShowInLibrary": True, "HideOriginals": True})
-    check("a save without If-Match is refused (428)", st == 428, st)
+    st, _, same = raw("PUT", pres, {"ShowInLibrary": True, "HideOriginals": True})
+    check("a save without If-Match is accepted for older clients and changes nothing here (D-037: optional; the workspace always sends it)", st == 200 and same.get("Version") == v1, (st, same))
     st, hdr, out = raw("PUT", pres, {"ShowInLibrary": True, "HideOriginals": True, "Description": "Edited in 0.4.0", "SortName": "Zzz Rehearsal", "ArtworkChosen": True, "PosterItemId": member}, {"If-Match": v1})
     check("a save with the current version succeeds and returns the next version", st == 200 and out.get("Version") and out["Version"] != v1, (st, out))
     st, _, _ = raw("PUT", pres, {"ShowInLibrary": True, "HideOriginals": True, "Description": "stale"}, {"If-Match": v1})
@@ -134,7 +134,7 @@ def fields_kept():
 def old_write():
     """0.3.2.2 (the rollback target) saving any setting rewrites settings.json from the fields it knows: the documented, cosmetic loss."""
     fid = f1()
-    api.request("PUT", f"{ADMIN}/Franchises/{fid}/Presentation", {"ShowInLibrary": True, "HideOriginals": True, "Description": "Written by 0.3.2.2"})
+    api.request("PUT", f"{ADMIN}/Franchises/{fid}/Presentation", {"ShowInLibrary": True, "HideOriginals": True, "Description": "Pre-upgrade description (kept)"})  # the original text again, so the final verification against the baseline is meaningful
     data = json.load(open(SETTINGS))
     check("EXPECTED LOSS: 0.3.2.2 forgets sort names and artwork at its next write (documented in RELEASE_0.4.0.md)", not data.get("sortNames") and not data.get("artwork"), list(data))
     check("everything else is kept (description, hiding, display libraries)", data["descriptions"] and data["hideOriginals"] and data["displayLibraries"], data)
