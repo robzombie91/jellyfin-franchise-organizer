@@ -64,6 +64,7 @@ public class MaintenanceController : ControllerBase
     /// <param name="file">Export file.</param>
     /// <returns>Result.</returns>
     [HttpPost("Import")]
+    [RequestSizeLimit(256L * 1024 * 1024)] // an export can carry uploaded artwork (base64)
     public async Task<ActionResult<ImportResult>> Import([FromBody] JsonElement file)
     {
         var result = await _backup.ImportAsync(file.GetRawText()).ConfigureAwait(false);

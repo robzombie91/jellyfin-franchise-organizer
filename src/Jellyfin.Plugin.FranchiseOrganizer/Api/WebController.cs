@@ -13,12 +13,15 @@ public class WebController : ControllerBase
 {
     private readonly HiddenMembers _hidden;
     private readonly LibraryEntries _entries;
+    private readonly Storage.FranchiseSettings _settings;
 
     /// <summary>Initializes a new instance of the <see cref="WebController"/> class.</summary>
     /// <param name="hidden">Hidden members.</param>
     /// <param name="entries">Library entries.</param>
-    public WebController(HiddenMembers hidden, LibraryEntries entries)
+    /// <param name="settings">Presentation settings (and the uploaded artwork they refer to).</param>
+    public WebController(HiddenMembers hidden, LibraryEntries entries, Storage.FranchiseSettings settings)
     {
+        _settings = settings;
         _hidden = hidden;
         _entries = entries;
     }
@@ -37,6 +40,26 @@ public class WebController : ControllerBase
     [HttpGet("PageInfo/{id}")]
     public async Task<ActionResult<FranchisePageInfo>> PageInfo(Guid id)
         => ApiRequest.UserId(User) is not { } user ? Forbid() : await _entries.PageInfoAsync(user, id).ConfigureAwait(false) is { } info ? info : NotFound();
+
+    /// <summary>
+    /// The uploaded poster or backdrop of a franchise. Authenticated like every other route (the web client appends the user's own token, as it does for streams), and
+    /// only for a user who can be shown the franchise, so it exposes nothing the franchise page does not. Served with its fixed image type and nosniff.
+    /// </summary>
+    /// <param name="id">Franchise.</param>
+    /// <param name="slot">poster or backdrop.</param>
+    /// <returns>The image, or 404 (no such image, not visible to this user, or the file is missing or unreadable: callers fall back to automatic artwork).</returns>
+    [HttpGet("Artwork/{id}/{slot}")]
+    public async Task<IActionResult> Artwork(Guid id, string slot)
+    {
+        if (ApiRequest.UserId(User) is not { } user) { return Forbid(); }
+        if (!Enum.TryParse<Storage.ArtworkSlot>(slot, true, out var which) || !Enum.IsDefined(which)) { return NotFound(); }
+        if (await _entries.PageInfoAsync(user, id).ConfigureAwait(false) is null) { return NotFound(); }
+        var art = _settings.ArtworkOf(id);
+        if ((which == Storage.ArtworkSlot.Poster ? art.PosterCustom : art.BackdropCustom) is not { } image || _settings.Images.Open(id, image) is not { } stream) { return NotFound(); }
+        Response.Headers.CacheControl = "private, max-age=31536000, immutable"; // the URL carries the content version
+        Response.Headers["X-Content-Type-Options"] = "nosniff";
+        return File(stream, image.ContentType);
+    }
 
     /// <summary>
     /// The franchise cards the calling user's library listings may show, per library, and which originals a card replaces.

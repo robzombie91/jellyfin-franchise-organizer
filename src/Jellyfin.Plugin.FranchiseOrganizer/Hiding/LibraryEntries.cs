@@ -15,14 +15,17 @@ namespace Jellyfin.Plugin.FranchiseOrganizer.Hiding;
 /// <param name="HideOriginals">Whether the members' own cards are replaced by this one, in every library listing (the server only sets it when the user can open a library showing the card and the collection).</param>
 /// <param name="MemberIds">The user's visible members; only filled when <paramref name="HideOriginals"/> is on.</param>
 /// <param name="SortName">The administrator's sort name for the card, or null to sort by <paramref name="Name"/>.</param>
-public sealed record LibraryEntry(Guid FranchiseId, string Name, Guid? CollectionId, IReadOnlyList<Guid> LibraryIds, Guid ImageItemId, bool HideOriginals, IReadOnlyList<Guid> MemberIds, string? SortName = null);
+/// <param name="CustomPoster">Version of the administrator's uploaded poster when it is in use and present (the card then shows <c>Artwork/{id}/Poster?v=</c>; <paramref name="ImageItemId"/> stays the fallback), else null.</param>
+public sealed record LibraryEntry(Guid FranchiseId, string Name, Guid? CollectionId, IReadOnlyList<Guid> LibraryIds, Guid ImageItemId, bool HideOriginals, IReadOnlyList<Guid> MemberIds, string? SortName = null, string? CustomPoster = null);
 
 /// <summary>What the franchise page shows besides its sections.</summary>
 /// <param name="Description">The administrator's own description, or null.</param>
 /// <param name="PosterItemId">Item whose primary image is the poster: the collection if it has one, else the first member that has one, else null (placeholder).</param>
 /// <param name="BackdropItemId">The same for the backdrop.</param>
 /// <param name="MemberIds">The members the user can see, in source order (the page takes the first available description from them).</param>
-public sealed record FranchisePageInfo(string? Description, Guid? PosterItemId, Guid? BackdropItemId, IReadOnlyList<Guid> MemberIds);
+/// <param name="CustomPoster">Version of the uploaded poster when present (it then takes precedence over <paramref name="PosterItemId"/>, which stays the fallback), else null.</param>
+/// <param name="CustomBackdrop">The same for the backdrop.</param>
+public sealed record FranchisePageInfo(string? Description, Guid? PosterItemId, Guid? BackdropItemId, IReadOnlyList<Guid> MemberIds, string? CustomPoster = null, string? CustomBackdrop = null);
 
 /// <summary>The franchise cards for a user.</summary>
 /// <param name="Revision">Changes whenever the answer might.</param>
@@ -113,7 +116,7 @@ public sealed class LibraryEntries
             var image = ChosenItem(doc, art.PosterSourceId, _resolver, members, _library.HasPrimaryImage) is { } chosenPoster ? chosenPoster
                 : collection is { } box && _library.HasPrimaryImage(box) ? box : members.FirstOrDefault(_library.HasPrimaryImage, members[0]);
             var hide = hiding.Contains(doc.Id) && collection is not null;
-            found.Add(new LibraryEntry(doc.Id, doc.Name, collection, libraries, image, hide, hide ? members : [], _settings.SortNameOf(doc.Id)));
+            found.Add(new LibraryEntry(doc.Id, doc.Name, collection, libraries, image, hide, hide ? members : [], _settings.SortNameOf(doc.Id), CustomVersion(doc.Id, art.PosterCustom)));
         }
 
         return found.OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase).ThenBy(f => f.FranchiseId).ToList();
@@ -134,8 +137,11 @@ public sealed class LibraryEntries
         var art = _settings.ArtworkOf(franchiseId);
         Guid? poster = ChosenItem(doc, art.PosterSourceId, _resolver, members, _library.HasPrimaryImage) is { } chosenPoster ? chosenPoster : collection is { } a && _library.HasPrimaryImage(a) ? a : members.Where(_library.HasPrimaryImage).Select(m => (Guid?)m).FirstOrDefault();
         Guid? backdrop = ChosenItem(doc, art.BackdropSourceId, _resolver, members, _library.HasBackdrop) is { } chosenBackdrop ? chosenBackdrop : collection is { } b && _library.HasBackdrop(b) ? b : members.Where(_library.HasBackdrop).Select(m => (Guid?)m).FirstOrDefault();
-        return new FranchisePageInfo(_settings.DescriptionOf(franchiseId), poster, backdrop, members);
+        return new FranchisePageInfo(_settings.DescriptionOf(franchiseId), poster, backdrop, members, CustomVersion(franchiseId, art.PosterCustom), CustomVersion(franchiseId, art.BackdropCustom));
     }
+
+    // The uploaded image's cache-busting version, only if its file is there; otherwise null so the automatic or member artwork is used.
+    private string? CustomVersion(Guid franchiseId, CustomImage? image) => _settings.Images.Exists(franchiseId, image) ? image!.Version : null;
 
     // The item an administrator's chosen source resolves to RIGHT NOW, for this user: the source must belong to the franchise, be a series or movie that
     // resolves unambiguously, be one of the members this user can see, and have the image. Anything else (renamed away, removed, hidden from this user) is

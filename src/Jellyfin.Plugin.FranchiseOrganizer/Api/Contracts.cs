@@ -88,7 +88,30 @@ public record HidingSetting(bool Enabled);
 /// <param name="ArtworkChosen">Write: true to apply <paramref name="PosterItemId"/> and <paramref name="BackdropItemId"/> as given (null = automatic); false or omitted leaves the artwork as it is.</param>
 /// <param name="Version">Read: a token for these settings, also sent as the ETag header. Write it back as If-Match; a stale value is refused with 412 and nothing is changed.</param>
 /// <param name="SettingsProblem">Read-only: set when settings.json cannot be read (with how to recover); writes are refused while it is set.</param>
-public record PresentationSetting(bool ShowInLibrary, bool HideOriginals, string? Description = null, IReadOnlyList<Guid>? DisplayLibraryIds = null, string? Warning = null, string? SortName = null, Guid? PosterItemId = null, Guid? BackdropItemId = null, bool ArtworkChosen = false, string? Version = null, string? SettingsProblem = null);
+/// <param name="PosterMode">Poster source: <c>auto</c>, <c>member</c> (see <paramref name="PosterItemId"/>) or <c>custom</c> (an uploaded image). Reading always returns it. Writing: null leaves the poster as it is; <c>custom</c> without <paramref name="PosterUpload"/> keeps the image already stored.</param>
+/// <param name="BackdropMode">The same for the backdrop.</param>
+/// <param name="PosterUpload">Write: token returned by the staging upload, to make that image the poster when saved. Unused tokens expire after an hour and change nothing.</param>
+/// <param name="BackdropUpload">Write: the same for the backdrop.</param>
+/// <param name="PosterCustom">Read: the uploaded poster, if any.</param>
+/// <param name="BackdropCustom">Read: the uploaded backdrop, if any.</param>
+public record PresentationSetting(bool ShowInLibrary, bool HideOriginals, string? Description = null, IReadOnlyList<Guid>? DisplayLibraryIds = null, string? Warning = null, string? SortName = null, Guid? PosterItemId = null, Guid? BackdropItemId = null, bool ArtworkChosen = false, string? Version = null, string? SettingsProblem = null, string? PosterMode = null, string? BackdropMode = null, string? PosterUpload = null, string? BackdropUpload = null, CustomArtworkInfo? PosterCustom = null, CustomArtworkInfo? BackdropCustom = null);
+
+/// <summary>An uploaded image of a franchise.</summary>
+/// <param name="Version">Changes with the content (image URLs carry it as <c>v</c>).</param>
+/// <param name="Width">Pixels.</param>
+/// <param name="Height">Pixels.</param>
+/// <param name="Bytes">Size.</param>
+/// <param name="ContentType">image/jpeg, image/png or image/webp.</param>
+/// <param name="Available">False if the stored file is missing or unreadable (the franchise then uses automatic artwork).</param>
+public record CustomArtworkInfo(string Version, int Width, int Height, long Bytes, string ContentType, bool Available);
+
+/// <summary>A staged (not yet saved) upload.</summary>
+/// <param name="Token">Send as PosterUpload or BackdropUpload when saving.</param>
+/// <param name="ContentType">Detected type.</param>
+/// <param name="Width">Pixels.</param>
+/// <param name="Height">Pixels.</param>
+/// <param name="Bytes">Size.</param>
+public record ArtworkUploadResult(string Token, string ContentType, int Width, int Height, long Bytes);
 
 /// <summary>The state of the settings file.</summary>
 /// <param name="Problem">Why it cannot be used and how to recover, or null when it is fine.</param>
@@ -112,4 +135,5 @@ public record SettingsStatus(string? Problem);
 /// <param name="HideOriginals">Whether the originals are hidden.</param>
 /// <param name="DisplayLibraryIds">Chosen display libraries (empty = automatic).</param>
 /// <param name="SortName">Custom sort name, if any.</param>
-public record FranchiseNavSummary(Guid Id, string Name, string ETag, Guid? CollectionId, int Sources, int Series, int Movies, int Episodes, int Views, int Unresolved, int Missing, string Status, Guid? ImageItemId, bool ShowInLibrary, bool HideOriginals, IReadOnlyList<Guid> DisplayLibraryIds, string? SortName);
+/// <param name="CustomPoster">Version of the uploaded poster when one is in use (the thumbnail is then that image, from the artwork route), else null.</param>
+public record FranchiseNavSummary(Guid Id, string Name, string ETag, Guid? CollectionId, int Sources, int Series, int Movies, int Episodes, int Views, int Unresolved, int Missing, string Status, Guid? ImageItemId, bool ShowInLibrary, bool HideOriginals, IReadOnlyList<Guid> DisplayLibraryIds, string? SortName, string? CustomPoster = null);
