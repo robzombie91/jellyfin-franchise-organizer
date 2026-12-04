@@ -459,9 +459,13 @@ def config_verify(args):
             served[name] = resp.read().decode("utf-8", "replace")
             result(f"client file {name} is served", resp.status == 200, resp.status)
         # The scripts of a build carry markers of what it changed, so a stale or cached older script is noticed.
-        if version_tuple(expected) >= (0, 3, 2, 1):
+        if version_tuple(expected) >= (0, 3, 2, 2):
+            for name, marker in (("library.js", "requestSortNames"), ("order.js", "sortKeyOf"), ("editor.js", "search_")):
+                result(f"served {name} is the 0.3.2.2 script ({marker})", marker in served.get(name, ""))
+        elif version_tuple(expected) >= (0, 3, 2, 1):
             for name, marker in (("library.js", "NavigateNextIcon"), ("order.js", "export function placement"), ("editor.js", "search_")):
                 result(f"served {name} is the 0.3.2.1 script ({marker})", marker in served.get(name, ""))
+            result("served library.js is not the 0.3.2.2 script (rolled back)", "requestSortNames" not in served.get("library.js", ""))
         elif version_tuple(expected) >= (0, 3, 2, 0):
             result("served library.js is the 0.3.2.0 script (rolled back from 0.3.2.1)", "LibraryEntries" in served.get("library.js", "") and "NavigateNextIcon" not in served.get("library.js", ""))
         index = urllib.request.urlopen(f"{URL}/web/index.html", timeout=20).read().decode()

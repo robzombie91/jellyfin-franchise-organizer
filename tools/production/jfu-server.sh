@@ -4,7 +4,7 @@
 #   jfu-server.sh preflight                  read-only report
 #   jfu-server.sh backup                     stop Jellyfin, archive data and config, verify, start
 #   jfu-server.sh install <artifact dir>     first installation of a known build; requires a backup from the last 24 hours
-#   jfu-server.sh upgrade <artifact dir>     0.1.0.0 -> 0.3.0.0, 0.3.1.0 -> 0.3.1.1 or 0.3.1.1 -> 0.3.2.0 or 0.3.2.0 -> 0.3.2.1; requires a backup, snapshots the old plugin and its franchise data
+#   jfu-server.sh upgrade <artifact dir>     0.1.0.0 -> 0.3.0.0, 0.3.1.0 -> 0.3.1.1 or 0.3.1.1 -> 0.3.2.0 or 0.3.2.0 -> 0.3.2.1 or 0.3.2.1 -> 0.3.2.2; requires a backup, snapshots the old plugin and its franchise data
 #   jfu-server.sh rollback-upgrade <dir>     back to the snapshot made by 'upgrade' (0.3.1.1 -> 0.3.1.0 keeps all current data: same schema)
 #   jfu-server.sh uninstall                  move the plugin and its data aside (run "jfu-api.py cleanup" first)
 #   jfu-server.sh restore <backup dir>       replace data and config with a backup (loses later changes)
@@ -41,6 +41,9 @@ V312_META_SHA=4d775b6e70d2f0b8b244b8cc6f671b7422c41034d392ab801276c64954698135
 V3121_NAME=FranchiseOrganizer_0.3.2.1  # commit 2dd913f (BUG-006/007/008, frontend only), reproducible with tools/production/make-artifact.sh (built twice: identical)
 V3121_DLL_SHA=30260e839884993d001d640cb81b0f4fdd5bd9a0506f40e1e09b68c0d1147458
 V3121_META_SHA=4de896bc1da6a01abdc660aa2d99ac3538fb920064d666aa2b85e40467c20d30
+V3122_NAME=FranchiseOrganizer_0.3.2.2  # commit 19c5a24 (BUG-006 SortName placement, frontend only), reproducible with tools/production/make-artifact.sh (built twice: identical)
+V3122_DLL_SHA=1fda2c35c292627ac2ee180b4924eb7f6c2708593a8e4955e43436af60bb2f76
+V3122_META_SHA=7c0c5f0ac73bc700a22d58a374dc7c6bf5771218db75b2b4043b474270eb6c2b
 FO_DATA="$DATA/plugins/configurations/FranchiseOrganizer"
 FO_XML="$DATA/plugins/configurations/Jellyfin.Plugin.FranchiseOrganizer.xml"
 
@@ -60,10 +63,11 @@ identify() {
   elif [ "$dll" = "$V311_DLL_SHA" ] && [ "$meta" = "$V311_META_SHA" ]; then echo "$V311_NAME"
   elif [ "$dll" = "$V312_DLL_SHA" ] && [ "$meta" = "$V312_META_SHA" ]; then echo "$V312_NAME"
   elif [ "$dll" = "$V3121_DLL_SHA" ] && [ "$meta" = "$V3121_META_SHA" ]; then echo "$V3121_NAME"
+  elif [ "$dll" = "$V3122_DLL_SHA" ] && [ "$meta" = "$V3122_META_SHA" ]; then echo "$V3122_NAME"
   else die "$from is not a known, tested build (DLL or meta.json checksum differs)"; fi
 }
 # DLL checksum of a known build, by plugin directory name.
-known_dll_sha() { case "$1" in "$V1_NAME") echo "$V1_DLL_SHA" ;; "$V3_NAME") echo "$V3_DLL_SHA" ;; "$V31_NAME") echo "$V31_DLL_SHA" ;; "$V311_NAME") echo "$V311_DLL_SHA" ;; "$V312_NAME") echo "$V312_DLL_SHA" ;; "$V3121_NAME") echo "$V3121_DLL_SHA" ;; *) die "unknown plugin directory $1" ;; esac; }
+known_dll_sha() { case "$1" in "$V1_NAME") echo "$V1_DLL_SHA" ;; "$V3_NAME") echo "$V3_DLL_SHA" ;; "$V31_NAME") echo "$V31_DLL_SHA" ;; "$V311_NAME") echo "$V311_DLL_SHA" ;; "$V312_NAME") echo "$V312_DLL_SHA" ;; "$V3121_NAME") echo "$V3121_DLL_SHA" ;; "$V3122_NAME") echo "$V3122_DLL_SHA" ;; *) die "unknown plugin directory $1" ;; esac; }
 # The installed plugin directories of this plugin (any version).
 installed() { find "$DATA/plugins" -mindepth 1 -maxdepth 1 -type d -name 'FranchiseOrganizer_*' -printf '%f\n' | sort; }
 
@@ -200,8 +204,8 @@ upgrade() {
   require_version
   local to cur; to="$(identify "$from")"; cur="$(installed)"
   case "$cur>$to" in
-    "$V1_NAME>$V3_NAME"|"$V3_NAME>$V31_NAME"|"$V31_NAME>$V311_NAME"|"$V311_NAME>$V312_NAME"|"$V312_NAME>$V3121_NAME") ;;
-    *) die "unsupported upgrade: installed '$(echo "$cur" | paste -sd' ')' -> artifact $to (allowed: $V1_NAME -> $V3_NAME, $V3_NAME -> $V31_NAME, $V31_NAME -> $V311_NAME, $V311_NAME -> $V312_NAME, $V312_NAME -> $V3121_NAME)" ;;
+    "$V1_NAME>$V3_NAME"|"$V3_NAME>$V31_NAME"|"$V31_NAME>$V311_NAME"|"$V311_NAME>$V312_NAME"|"$V312_NAME>$V3121_NAME"|"$V3121_NAME>$V3122_NAME") ;;
+    *) die "unsupported upgrade: installed '$(echo "$cur" | paste -sd' ')' -> artifact $to (allowed: $V1_NAME -> $V3_NAME, $V3_NAME -> $V31_NAME, $V31_NAME -> $V311_NAME, $V311_NAME -> $V312_NAME, $V312_NAME -> $V3121_NAME, $V3121_NAME -> $V3122_NAME)" ;;
   esac
   echo "$(known_dll_sha "$cur")  $DATA/plugins/$cur/$DLL" | sha256sum -c - >/dev/null || die "the installed plugin is not the known $cur build"
   [ -d "$FO_DATA" ] || die "$FO_DATA not found: nothing to upgrade"
@@ -242,7 +246,7 @@ rollback_upgrade() {
   local prev to
   prev="$(cat "$snap/PREVIOUS" 2>/dev/null || echo "$V1_NAME")"; to="$(cat "$snap/UPGRADED_TO" 2>/dev/null || echo "$V3_NAME")"
   [ "$(installed)" = "$to" ] || die "expected exactly $to to be installed, found: $(installed | paste -sd' ')"
-  local compat=0; [ "$prev>$to" = "$V3_NAME>$V31_NAME" ] || [ "$prev>$to" = "$V31_NAME>$V311_NAME" ] || [ "$prev>$to" = "$V311_NAME>$V312_NAME" ] || [ "$prev>$to" = "$V312_NAME>$V3121_NAME" ] && compat=1
+  local compat=0; [ "$prev>$to" = "$V3_NAME>$V31_NAME" ] || [ "$prev>$to" = "$V31_NAME>$V311_NAME" ] || [ "$prev>$to" = "$V311_NAME>$V312_NAME" ] || [ "$prev>$to" = "$V312_NAME>$V3121_NAME" ] || [ "$prev>$to" = "$V3121_NAME>$V3122_NAME" ] && compat=1
   echo "This returns to ${prev#FranchiseOrganizer_}."
   if [ "$compat" = 1 ]; then
     echo "Franchise files, presentation settings and edits made since the upgrade are kept (same schema); only the plugin is replaced."

@@ -146,8 +146,8 @@ class MultiFranchise(unittest.TestCase):
             def __init__(self, url): self.url = url
             def read(self):
                 if self.url.endswith("library.js"):
-                    return b"LibraryEntries" + (b" NavigateNextIcon" if outer.version >= "0.3.2.1" else b"")
-                if self.url.endswith("order.js"): return b"export function placement" if outer.version >= "0.3.2.1" else b"x"
+                    return b"LibraryEntries" + (b" NavigateNextIcon" if outer.version >= "0.3.2.1" else b"") + (b" requestSortNames" if outer.version >= "0.3.2.2" else b"")
+                if self.url.endswith("order.js"): return (b"export function placement" if outer.version >= "0.3.2.1" else b"x") + (b" sortKeyOf" if outer.version >= "0.3.2.2" else b"")
                 if self.url.endswith("editor.js"): return b"search_" if outer.version >= "0.3.2.1" else b"x"
                 return b"FranchiseOrganizer/Client/main.js"
         api.urllib.request.urlopen = lambda url, *a, **k: Page(url)
@@ -257,6 +257,20 @@ class MultiFranchise(unittest.TestCase):
         self.version = "0.3.2.0"     # the plugin reports 0.3.2.1 but the served scripts are old: simulate through the fake page
         api.plugins = lambda: [("Franchise Organizer", "0.3.2.1", "Active")]
         self.assertEqual(self.run_command(api.config_verify, ["0.3.2.1", "--focused"])[0], 1)
+
+    def test_upgrade_to_0322_and_rollback_to_0321_are_told_apart_by_their_scripts(self):
+        self.run_command(api.config_baseline, ["--focused"])
+        for p in self.pres.values(): p["DisplayLibraryIds"] = []
+        self.version = "0.3.2.2"
+        api.plugins = lambda: [("Franchise Organizer", "0.3.2.2", "Active")]
+        code, out = self.run_command(api.config_verify, ["0.3.2.2", "--focused"])
+        self.assertEqual(code, 0, out); self.assertIn("served library.js is the 0.3.2.2 script (requestSortNames)", out)
+        self.version = "0.3.2.1"     # rolled back: 0.3.2.1 scripts served, plugin reports 0.3.2.1
+        api.plugins = lambda: [("Franchise Organizer", "0.3.2.1", "Active")]
+        code, out = self.run_command(api.config_verify, ["0.3.2.1", "--focused"])
+        self.assertEqual(code, 0, out); self.assertIn("not the 0.3.2.2 script", out)
+        api.plugins = lambda: [("Franchise Organizer", "0.3.2.2", "Active")]   # plugin 0.3.2.2 but old scripts served
+        self.assertEqual(self.run_command(api.config_verify, ["0.3.2.2", "--focused"])[0], 1)
 
     def test_no_franchise_is_refused(self):
         self.docs.clear()
