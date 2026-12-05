@@ -2,8 +2,8 @@
 
 This is a personal-use Jellyfin 12.4 plugin that presents existing media as unified franchises. It is non-destructive. Read `HANDOFF.md` first, and `FEASIBILITY.md` (with its evidence IDs) only for the sections you need.
 
-## Status (2026-12-04)
-Production runs **0.4.1.0 (deployed and accepted 2026-12-04)**. Phases 9.1 and 9.1.1 are complete; Phase 8 is complete. **Phase 9.3 (franchise page and inline episode browser, target 0.5.0.0) is implemented on branch `phase-9.3-franchise-page` and waits at the user's visual and functional acceptance gate** (no push, no merge, no artifact; see the top of `HANDOFF.md` and D-039). Phase 9.2, 9.4 and later are not begun. BUG-005 remains an open investigation. Development proceeds only as the user authorizes each checkpoint. See `ROADMAP.md`.
+## Status (2026-12-05)
+Production runs **0.4.1.0 (accepted 2026-12-04)**. **0.5.0.0 (Phase 9.3 franchise page and inline episode browser, review remediated and accepted) is merged into master locally and prepared as a release candidate; it waits at the production deployment gate** (artifact `~/jellyfin-unified-prod/artifact-0.5.0.0-500a89d`, see `RELEASE_0.5.0.md`; no push, no deployment). Phases 9.1, 9.1.1 and 8 are complete. Phase 9.2, 9.4 and later are not begun (9.4 inherits the artwork blob cache, L3). BUG-005 remains an open investigation. Development proceeds only as the user authorizes each checkpoint. See `ROADMAP.md`.
 
 ## Testing policy (risk-based)
 Run targeted tests for what changed (xUnit via `./build.sh`, `node --test tests/web`, the relevant isolated-instance scripts). Full regression suites (`run_all.sh`), upgrade rehearsals and release packaging only for release candidates or when the change touches data integrity, migration or playback state, and only when the user asks. Never test against production.

@@ -1,3 +1,9 @@
+## 0.5.0.0 RELEASE CANDIDATE READY; waiting at the PRODUCTION DEPLOYMENT GATE (2026-12-05)
+- User accepted the remediation (`4e2d3cf`). Merged into master locally (`f48496e`), version 0.5.0.0 in csproj/meta.json/build.yaml (`500a89d` = artifact source). Artifact `~/jellyfin-unified-prod/artifact-0.5.0.0-500a89d/` (DLL `4eb47279...cec`, built twice identical, `sha256sum -c` OK), pinned in `jfu-server.sh` (V500) and `jfu-api.py` (0.5.0.0 markers incl. seasons.js, episodes.js). Everything in `RELEASE_0.5.0.md` (findings verification, perf cold 1,421 ms / warm 539 ms median, rehearsal `rehearse_0500.sh` 282/0, Fish procedure and rollback).
+- Tests this round: xUnit 328, web 28, phase93c 58 on the release DLL, rehearsal 282/0. Not repeated: artwork/admin/full suites.
+- NOT done: push, publish, production deployment (user runs sudo), Phase 9.2. Deferred to 9.4: L3 artwork blob cache, flat Sections count caching.
+- Next: user deploys per `RELEASE_0.5.0.md`, then accepts or rolls back; afterwards decide Phase 9.2/9.4.
+
 ## Phase 9.3 REMEDIATION done; waiting at the REMEDIATION ACCEPTANCE GATE (2026-12-05)
 - Opus review accepted; every finding (H1, M1-M4, L1, L2, L4-L8, visual items) fixed, L3 deferred to 9.4. Details, evidence and limits: `PHASE_9_3_REMEDIATION.md`. Screenshots: `docs/phase9/screenshots-9.3-remediation/`.
 - Extra defects found and fixed: groups missing from the flat page (N1); hero empty when everything is watched (204 parsed as JSON).
