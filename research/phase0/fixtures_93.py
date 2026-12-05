@@ -1,0 +1,48 @@
+"""Phase 9.3 synthetic fixtures (isolated instance only): small series and films that exercise the franchise page: two series with overlapping season numbers
+(Alpha/Beta Saga, with specials), a series with YEAR-numbered seasons, a series whose episodes have no season at all, films for a mixed and a movie-only franchise.
+Tiny synthetic clips and generated NFOs; nothing from real media. Usage: fixtures_93.py <media root>  (after fixtures_pokemon.py, which makes .clip.mkv)"""
+import os, sys
+from xml.sax.saxutils import escape
+
+root = os.path.realpath(sys.argv[1])
+if root.startswith("/mnt/"): sys.exit("refusing to write under /mnt")
+clip = os.path.join(root, ".clip.mkv")
+assert os.path.exists(clip), "run fixtures_pokemon.py first (it creates the clip)"
+
+def w(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    open(path, "w", encoding="utf-8").write(text)
+
+def series(name, tvdb, year):
+    w(f"{root}/tv/{name}/tvshow.nfo", f'<?xml version="1.0"?>\n<tvshow><title>{escape(name)}</title><year>{year}</year><uniqueid type="tvdb" default="true">{tvdb}</uniqueid><tvdbid>{tvdb}</tvdbid><premiered>{year}-01-01</premiered><plot>{escape(name)} is a synthetic series for the franchise page.</plot></tvshow>\n')
+
+def episode(name, season, ep, title, aired, folder=None, fname=None):
+    d = f"{root}/tv/{name}" + ("" if folder == "" else "/" + (folder or "Season %02d" % season))
+    os.makedirs(d, exist_ok=True)
+    base = f"{d}/{fname or '%s - S%02dE%02d' % (name, season, ep)}"
+    if os.path.exists(base + ".mkv"): os.remove(base + ".mkv")
+    os.link(clip, base + ".mkv")
+    se = f"<season>{season}</season><episode>{ep}</episode>" if season is not None else ""
+    w(base + ".nfo", f'<?xml version="1.0"?>\n<episodedetails><title>{escape(title)}</title>{se}<aired>{aired}</aired></episodedetails>\n')
+
+def movie(title, year, tmdb):
+    d = f"{root}/movies/{title} ({year})"
+    os.makedirs(d, exist_ok=True)
+    f = f"{d}/{title} ({year})"
+    if os.path.exists(f + ".mkv"): os.remove(f + ".mkv")
+    os.link(clip, f + ".mkv")
+    w(f + ".nfo", f'<?xml version="1.0"?>\n<movie><title>{escape(title)}</title><year>{year}</year><premiered>{year}-06-01</premiered><uniqueid type="tmdb" default="true">{tmdb}</uniqueid></movie>\n')
+
+series("Alpha Saga", 910001, 2001); series("Beta Saga", 910002, 2005); series("Year Show", 910003, 2003); series("Loose Show", 910004, 2010)
+for s in (1, 2):
+    for e in range(1, 5):
+        episode("Alpha Saga", s, e, f"Alpha {s}x{e}", f"2001-{s * 3:02d}-{e + 1:02d}")
+        if e <= (4 if s == 1 else 3): episode("Beta Saga", s, e, f"Beta {s}x{e}", f"2005-{s * 3:02d}-{e + 1:02d}")
+for e in (1, 2): episode("Alpha Saga", 0, e, f"Alpha Special {e}", f"2001-12-{e:02d}")
+for y in (2003, 2004, 2005):
+    for e in range(1, 7): episode("Year Show", y, e, f"Year {y} show {e}", f"{y}-{e:02d}-10")
+for n, t in enumerate(("Opening Night", "Second Wind", "Final Hour"), start=1):
+    episode("Loose Show", None, n, t, f"2010-0{n}-05", folder="", fname=f"Loose Show {t}")
+for title, year, tmdb in (("Alpha Movie", 2004, 910101), ("Beta Movie", 2006, 910102), ("Solo One", 2010, 910103), ("Solo Two", 2012, 910104), ("Solo Three", 2014, 910105)):
+    movie(title, year, tmdb)
+print("fixtures_93 written")

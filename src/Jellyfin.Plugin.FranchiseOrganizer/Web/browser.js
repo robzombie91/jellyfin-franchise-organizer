@@ -1,7 +1,10 @@
 // The unified franchise browser: a page of our own (#/franchise?id=...) drawn over Jellyfin Web's content area, using
 // Jellyfin's own item data, images and watched state. All ordering comes from the plugin's API; nothing is computed here.
 const PAGE = 50;
-const state = { params: null, franchise: null, views: null, source: null, next: null, token: 0 };
+const state = { params: null, franchise: null, views: null, source: null, next: null, nextFor: null, browser: null, token: 0 };
+// Coming back from the player or with Back/Forward fires popstate; a fresh visit (a card, a link) does not. Only a return restores the remembered season and scroll.
+let popAt = 0;
+window.addEventListener('popstate', () => { popAt = Date.now(); });
 let root;
 let onResize = null;
 let placeTimer = 0;
@@ -9,7 +12,9 @@ let placeTimer = 0;
 const api = (path, params) => ApiClient.ajax({ type: 'GET', url: ApiClient.getUrl('FranchiseOrganizer/' + path, params), dataType: 'json' });
 const TICKS = 10000000;
 
-import { h, toast, artworkImage, loads } from './dom.js';
+import { h, toast, icon, plural, artworkImage, loads } from './dom.js';
+import { createEpisodeBrowser } from './episodes.js';
+import { readState, writeState, isStandalone, episodeNumber } from './seasons.js';
 export { h, toast };
 
 // ---- hash state: the hash is the single source of truth, so Back and reload work
@@ -23,6 +28,10 @@ function go(changes, replace) {
 // Everything the franchise page started is stopped here: in-flight loads (their token is stale, so their results are dropped),
 // the lazy-loading observer, the resize listener and the layout timer. Safe to call at any time, also twice.
 export function hide() {
+  remember();
+  state.browser?.destroy();
+  state.browser = null;
+  state.next = null; state.nextFor = null;
   state.token++;
   state.franchise = null; // data is fetched again on the next visit: views may have changed meanwhile
   state.sentinel?.disconnect();
@@ -33,6 +42,12 @@ export function hide() {
   if (root) { root.remove(); root = null; }
   document.getElementById('foApp')?.remove();
   document.body.classList.remove('foShown');
+}
+
+// What is kept for coming back (from the player, or Back): the selected season, the row's and the page's scroll position. Session only; never sent anywhere.
+function remember() {
+  if (!state.franchise || !state.view || !root || !state.browser) { return; }
+  writeState(sessionStorage, state.franchise.Id, state.view.Id, { key: state.browser.key(), left: state.browser.left(), top: root.scrollTop });
 }
 
 function mount() {
@@ -56,6 +71,7 @@ function mount() {
 
 export async function show(params) {
   state.params = params;
+  state.returning = Date.now() - popAt < 3000;
   const token = ++state.token;
   const app = mount();
   const id = params.get('id');
@@ -100,7 +116,7 @@ async function sourceItem(franchise) {
     info.CustomPoster ? artworkImage(franchise.Id, 'poster', info.CustomPoster).then(loads) : null,
     info.CustomBackdrop ? artworkImage(franchise.Id, 'backdrop', info.CustomBackdrop).then(loads) : null]);
   // The first accessible member's own description, never a join of several. A custom description wins.
-  const members = info.MemberIds?.length ? (await ApiClient.getItems(user, { Ids: info.MemberIds.join(','), Fields: 'Overview' }).catch(() => ({ Items: [] }))).Items : [];
+  const members = info.MemberIds?.length ? (await ApiClient.getItems(user, { Ids: info.MemberIds.join(','), Fields: 'Overview,Genres' }).catch(() => ({ Items: [] }))).Items : [];
   const ordered = info.MemberIds.map((id) => members.find((m) => m.Id.replace(/-/g, '') === id.replace(/-/g, ''))).filter(Boolean);
   return {
     customPoster,
@@ -108,7 +124,8 @@ async function sourceItem(franchise) {
     poster: poster?.ImageTags?.Primary ? poster : null,
     backdrop: backdrop?.BackdropImageTags?.length ? backdrop : null,
     overview: info.Description || ordered.find((m) => m.Overview)?.Overview || null,
-    rating: ordered.find((m) => m.OfficialRating)?.OfficialRating || null };
+    rating: ordered.find((m) => m.OfficialRating)?.OfficialRating || null,
+    genres: [...new Set(ordered.flatMap((m) => m.Genres || []))].slice(0, 4) };
 }
 
 const MODES = [['flat', 'Seasons'], ['grouped', 'By series'], ['manual', 'Timeline'], ['chronological', 'Chronological']];
@@ -129,25 +146,28 @@ function header(view, mode) {
   const poster = src.customPoster || (src.poster ? ApiClient.getImageUrl(src.poster.Id, { type: 'Primary', maxHeight: 600, tag: src.poster.ImageTags.Primary, quality: 90 }) : null);
   const backdrop = src.customBackdrop || (src.backdrop ? ApiClient.getImageUrl(src.backdrop.Id, { type: 'Backdrop', maxWidth: 1600, tag: src.backdrop.BackdropImageTags[0], quality: 80 }) : null);
   const choose = (changes) => go({ ...changes, node: null, season: null, from: null });
+  const overview = src.overview ? h('p', { class: 'overview foOverview foClamp', id: 'foOverview' }, src.overview) : null;
+  const more = overview && src.overview.length > 260 ? h('button', { type: 'button', class: 'foLink emby-button', 'aria-expanded': 'false', 'aria-controls': 'foOverview',
+    onclick: (e) => { const open = overview.classList.toggle('foClamp') === false; e.target.textContent = open ? 'Show less' : 'Show more'; e.target.setAttribute('aria-expanded', String(open)); } }, 'Show more') : null;
   return h('div', { class: 'foHero' },
     backdrop ? h('div', { class: 'foBackdrop', style: `background-image:url("${backdrop}")` }) : null,
     h('div', { class: 'foHeroInner' },
       h('div', { class: 'foPoster' + (poster ? '' : ' foNoPoster ' + placeholderClass(state.franchise.Name)), style: poster ? `background-image:url("${poster}")` : null }, poster ? null : placeholderIcon('tv')),
       h('div', { class: 'foInfo foHeroText' },
         h('h1', { class: 'itemName foItemName' }, h('bdi', {}, state.franchise.Name)),
-        h('div', { class: 'itemMiscInfo foMeta', id: 'foMeta' }, src.rating ? h('span', { class: 'mediaInfoItem mediaInfoOfficialRating' }, src.rating) : null),
-        h('div', { class: 'foActions' },
-          h('div', { id: 'foNext', class: 'foNext' }),
-          h('label', { class: 'foSelect' }, h('span', {}, 'Show as'),
-            h('select', { class: 'emby-select-withcolor foSelectBox', 'aria-label': 'Show as', onchange: (e) => choose({ mode: e.target.value }) },
-              MODES.map(([m, label]) => h('option', { value: m, selected: m === mode }, label)))),
+        h('div', { class: 'itemMiscInfo foMeta', id: 'foMeta' }, src.rating ? h('span', { class: 'mediaInfoItem mediaInfoOfficialRating' }, src.rating) : null,
+          src.genres?.length ? h('span', { class: 'mediaInfoItem foGenres' }, src.genres.join(', ')) : null),
+        h('div', { class: 'foActions' }, h('div', { id: 'foNext', class: 'foNext' })),
+        h('div', { class: 'foModes', role: 'group', 'aria-label': 'Show as' },
+          MODES.map(([m, label]) => h('button', { type: 'button', class: 'foMode emby-button' + (m === mode ? ' foOn' : ''), 'aria-pressed': String(m === mode), onclick: () => m !== mode && choose({ mode: m }) }, label)),
           state.views.length > 1 ? h('label', { class: 'foSelect' }, h('span', {}, 'View'),
             h('select', { class: 'emby-select-withcolor foSelectBox', 'aria-label': 'View', onchange: (e) => choose({ view: e.target.value }) },
               state.views.map((v) => h('option', { value: v.Id, selected: v.Id === view.Id }, v.Name)))) : null),
-        src.overview ? h('p', { class: 'overview foOverview' }, src.overview) : null)));
+        overview, more)));
 }
 
 async function render(token, view) {
+  remember(); // before the old content goes: the season and scroll positions of the page being left
   const p = state.params;
   const mode = MODES.some(([m]) => m === p.get('mode')) ? p.get('mode') : 'flat';
   const app = root;
@@ -155,10 +175,13 @@ async function render(token, view) {
   const head = header(view, mode);
   if (p.get('node') && mode !== 'manual' && mode !== 'chronological') { head.classList.add('foCompact'); }
   app.replaceChildren(head, body);
-  app.scrollTop = 0;
+  const back = !state.browser && state.returning && mode === 'flat' && !p.get('node') ? readState(sessionStorage, state.franchise.Id, view.Id) : null;
+  app.scrollTop = back ? back.top : 0;
+  state.browser?.destroy(); state.browser = null;
   refreshNext();
 
   if (mode === 'manual' || mode === 'chronological') { await renderTimeline(token, body, view, mode); }
+  else if (!p.get('node') && mode === 'flat') { await renderFlat(token, body, view, back); }
   else if (p.get('node')) { await renderItems(token, body, view); }
   else { await renderSections(token, body, view, mode === 'flat'); }
 }
@@ -194,7 +217,7 @@ function progress(item) {
 function badges(item) {
   const ud = item?.UserData;
   const out = [];
-  if (ud?.Played && item.Type !== 'Series' && item.Type !== 'Season') { out.push(h('span', { class: 'foBadge foPlayed', title: 'Watched' }, '✓')); }
+  if (ud?.Played && item.Type !== 'Series' && item.Type !== 'Season') { out.push(h('span', { class: 'foBadge foPlayed', title: 'Watched' }, icon('check'), h('span', { class: 'foSr' }, 'Watched'))); }
   else if (ud?.UnplayedItemCount > 0) { out.push(h('span', { class: 'foBadge foCount', title: ud.UnplayedItemCount + ' unwatched' }, ud.UnplayedItemCount)); }
   return out;
 }
@@ -212,7 +235,7 @@ function card({ item, title, subtitle, href, onclick, wide, tag, play }) {
 }
 
 function playButton(play) {
-  return h('button', { class: 'foPlay emby-button', title: play.resume ? 'Resume' : 'Play', 'aria-label': play.resume ? 'Resume' : 'Play', onclick: (e) => { e.stopPropagation(); play.run(); } }, '▶');
+  return h('button', { class: 'foPlay emby-button', title: play.resume ? 'Resume' : 'Play', 'aria-label': play.resume ? 'Resume' : 'Play', onclick: (e) => { e.stopPropagation(); play.run(); } }, icon('play_arrow'));
 }
 
 // ---- playback: through this browser's own Jellyfin session, so the native player, watched state and resume are used
@@ -274,6 +297,36 @@ async function renderSections(token, body, view, flat) {
   body.replaceChildren(all.length ? h('div', { class: 'foSection' }, h('h2', { class: 'sectionTitle foSectionTitle' }, all.every((s) => s.Kind === 'Item') ? (all.every((s) => s.Category === 'Movie') ? 'Movies' : 'Entries') : flat ? 'Seasons' : 'Series'), grid) : status('empty', 'Nothing in this view is available to you.'));
 }
 
+// The default page of a franchise: the inline episode browser (season selector + one row of episode cards), then the movies and specials, then the
+// seasons as posters (the way to the full episode list of a season). One Sections request feeds all three; Timeline/Next is shared with the Play button.
+async function renderFlat(token, body, view, back) {
+  body.replaceChildren(status('loading', 'Loading…'));
+  const all = [];
+  const nextEntry = nextFor(view, 'manual');
+  await paged(`Franchises/${state.franchise.Id}/Views/${view.Id}/Sections`, { presentation: 'flat' }, token, (items) => all.push(...items));
+  const next = await nextEntry.catch(() => null);
+  if (token !== state.token) { return; }
+  const seasons = all.filter((s) => s.Kind === 'Season');
+  const standalone = all.filter(isStandalone);
+  const total = seasons.reduce((n, s) => n + (s.Item?.ChildCount || 0), 0);
+  meta([years(all.map((s) => s.Item)), seasons.length ? plural(seasons.length, 'season') : null, total ? plural(total, 'episode') : null, standalone.length ? plural(standalone.length, standalone.every((s) => s.Category === 'Movie') ? 'movie' : 'movie or special', standalone.every((s) => s.Category === 'Movie') ? 'movies' : 'movies and specials') : null]);
+  if (!all.length) { body.replaceChildren(status('empty', 'Nothing in this view is available to you.')); return; }
+  const parts = [];
+  const browser = createEpisodeBrowser({
+    franchiseId: state.franchise.Id, viewId: view.Id, sections: all, next, saved: back,
+    load: (path, params) => api(path, params), play: (ids, ticks) => playItems(ids, ticks),
+    isLive: () => token === state.token, onSelect: () => {}, onScroll: () => {} });
+  if (browser) { state.browser = browser; parts.push(h('div', { class: 'foSection' }, h('h2', { class: 'sectionTitle foSectionTitle' }, 'Episodes'), browser.el)); }
+  if (standalone.length) {
+    parts.push(h('div', { class: 'foSection' }, h('h2', { class: 'sectionTitle foSectionTitle' }, standalone.every((s) => s.Category === 'Movie') ? 'Movies' : 'Movies and specials'),
+      h('div', { class: 'foGrid' }, standalone.map((s) => sectionCard(s, view)))));
+  }
+  if (seasons.length) { parts.push(h('div', { class: 'foSection' }, h('h2', { class: 'sectionTitle foSectionTitle' }, 'Seasons'), h('div', { class: 'foGrid' }, seasons.map((s) => sectionCard(s, view))))); }
+  body.replaceChildren(...parts);
+  state.sections = all;
+  refreshNext();
+}
+
 const KIND = { Movie: 'Movie', Special: 'Special', Ova: 'OVA', Short: 'Short', Featurette: 'Featurette', Other: 'Other' };
 
 function sectionCard(s, view) {
@@ -296,7 +349,7 @@ async function renderItems(token, body, view) {
   await paged(`Franchises/${state.franchise.Id}/Views/${view.Id}/Sections/${node}/Items`, season !== null ? { season } : {}, token, (items) => list.push(...items));
   if (token !== state.token) { return; }
   if (!list.length) { body.replaceChildren(status('empty', 'Nothing here is available to you.')); return; }
-  const up = h('button', { class: 'foCrumb emby-button', onclick: () => history.back() }, '‹ Back');
+  const up = h('button', { class: 'foCrumb emby-button', onclick: () => history.back() }, icon('arrow_back'), ' Back');
   const seasons = list.every((i) => i.Type === 'Season' || i.Type === 'Series');
   if (seasons) {
     body.replaceChildren(up, h('div', { class: 'foGrid' }, list.map((i) => card({
@@ -316,7 +369,7 @@ function episodeRow(i, ids, n) {
     h('a', { class: 'foThumb', href: '#/details?id=' + i.Id, 'aria-label': i.Name }, thumb),
     h('div', { class: 'listItemBody foInfo' },
       h('a', { class: 'foName listItemBodyText', href: '#/details?id=' + i.Id }, label(i)),
-      h('div', { class: 'foSub' }, [i.Type === 'Episode' ? null : i.Type, minutes, i.UserData?.Played ? '✓ watched' : null].filter(Boolean).join(' · ')),
+      h('div', { class: 'foSub' }, [i.Type === 'Episode' ? null : i.Type, minutes, i.UserData?.Played ? 'Watched' : null].filter(Boolean).join(' · ')),
       i.Overview ? h('div', { class: 'foOverviewLine' }, i.Overview) : null),
     playButton({ resume: progress(i) !== null, run: () => playItems(ids.slice(n), resumeTicks(i)) }));
 }
@@ -408,26 +461,44 @@ function timelineRow(e) {
 }
 
 // Plays an entry and queues the next ones in the same timeline.
-async function playFrom(entry) {
+async function playFrom(entry, again) {
   const order = state.params.get('mode') === 'chronological' ? 'chronological' : 'manual';
   try {
     const page = await api(`Franchises/${state.franchise.Id}/Views/${state.view.Id}/Timeline`, { order, startIndex: entry.Index, limit: 50 });
-    await playItems(page.Items.map((x) => x.Item.Id), resumeTicks(page.Items[0].Item));
+    await playItems(page.Items.map((x) => x.Item.Id), again ? 0 : resumeTicks(page.Items[0].Item));
   } catch (e) { playItems([entry.Item.Id], resumeTicks(entry.Item)); }
 }
 
-// ---- "next up" in the franchise, from the existing API: the Play / Resume button of the page
-export async function refreshNext() {
+// ---- "next up" in the franchise, from the existing API: the Play / Resume button of the page. One request per view and order, shared with the episode browser.
+function nextFor(view, order) {
+  const key = `${view.Id}:${order}`;
+  if (state.nextFor?.key !== key) {
+    state.nextFor = { key, promise: ApiClient.ajax({ type: 'GET', url: ApiClient.getUrl(`FranchiseOrganizer/Franchises/${state.franchise.Id}/Views/${view.Id}/Timeline/Next`, { order }), dataType: 'json' }) };
+  }
+  return state.nextFor.promise;
+}
+
+export async function refreshNext(fresh) {
   const slot = document.getElementById('foNext');
   if (!slot || !state.franchise || !state.view) { return; }
   const order = state.params.get('mode') === 'chronological' ? 'chronological' : 'manual';
+  if (fresh) { state.nextFor = null; }
+  const token = state.token;
   try {
-    const next = await ApiClient.ajax({ type: 'GET', url: ApiClient.getUrl(`FranchiseOrganizer/Franchises/${state.franchise.Id}/Views/${state.view.Id}/Timeline/Next`, { order }), dataType: 'json' });
-    if (!next || !next.Item) { slot.replaceChildren(h('span', { class: 'foSub' }, 'All watched')); return; }
+    const next = await nextFor(state.view, order);
+    if (token !== state.token) { return; }
+    if (!next || !next.Item) {
+      state.next = null;
+      slot.replaceChildren(h('button', { type: 'button', class: 'raised emby-button foPlayButton', onclick: () => playFrom({ Index: 0, Item: {} }, true) }, icon('replay'), ' Watch again'), h('span', { class: 'foSub' }, 'Everything is watched'));
+      return;
+    }
     state.next = next;
     const resume = progress(next.Item) !== null;
+    const where = [episodeNumber(next.Item), next.Item.Name].filter(Boolean).join(' · ');
+    const inline = !!state.browser;
     slot.replaceChildren(
-      h('button', { class: 'raised button-submit emby-button foPlayButton', title: resume ? 'Resume' : 'Play the next unwatched entry', onclick: () => playFrom(next) }, '▶ ', resume ? 'Resume' : 'Play'),
-      h('span', { class: 'foSub foNextInfo' }, label(next.Item)));
-  } catch (e) { slot.replaceChildren(); }
+      h('button', { type: 'button', class: 'raised button-submit emby-button foPlayButton', title: resume ? 'Resume' : 'Play the next unwatched entry', onclick: () => playFrom(next) }, icon('play_arrow'), h('span', {}, resume ? ' Resume' : ' Play')),
+      h(inline ? 'button' : 'a', { class: 'foNextChip emby-button', ...(inline ? { type: 'button', onclick: () => state.browser?.jumpToNext() } : { href: '#/details?id=' + next.Item.Id }), 'aria-label': 'Next up: ' + where },
+        h('span', { class: 'foNextLabel' }, 'Next up'), h('span', { class: 'foNextInfo' }, where || label(next.Item))));
+  } catch (e) { if (token === state.token) { slot.replaceChildren(); } }
 }
