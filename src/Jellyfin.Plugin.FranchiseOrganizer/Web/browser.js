@@ -9,7 +9,7 @@ let placeTimer = 0;
 const api = (path, params) => ApiClient.ajax({ type: 'GET', url: ApiClient.getUrl('FranchiseOrganizer/' + path, params), dataType: 'json' });
 const TICKS = 10000000;
 
-import { h, toast, artworkUrl, loads, plural } from './dom.js';
+import { h, toast, artworkImage, loads } from './dom.js';
 export { h, toast };
 
 // ---- hash state: the hash is the single source of truth, so Back and reload work
@@ -97,8 +97,8 @@ async function sourceItem(franchise) {
   const [poster, backdrop] = await Promise.all([one(info.PosterItemId), one(info.BackdropItemId)]);
   // The administrator's uploaded images win when they load; otherwise the item images above are used.
   const [customPoster, customBackdrop] = await Promise.all([
-    loads(info.CustomPoster ? artworkUrl(franchise.Id, 'poster', info.CustomPoster) : null),
-    loads(info.CustomBackdrop ? artworkUrl(franchise.Id, 'backdrop', info.CustomBackdrop) : null)]);
+    info.CustomPoster ? artworkImage(franchise.Id, 'poster', info.CustomPoster).then(loads) : null,
+    info.CustomBackdrop ? artworkImage(franchise.Id, 'backdrop', info.CustomBackdrop).then(loads) : null]);
   // The first accessible member's own description, never a join of several. A custom description wins.
   const members = info.MemberIds?.length ? (await ApiClient.getItems(user, { Ids: info.MemberIds.join(','), Fields: 'Overview' }).catch(() => ({ Items: [] }))).Items : [];
   const ordered = info.MemberIds.map((id) => members.find((m) => m.Id.replace(/-/g, '') === id.replace(/-/g, ''))).filter(Boolean);

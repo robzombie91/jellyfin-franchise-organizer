@@ -2,7 +2,7 @@
 // open({ container, message, onChange }). Left: every franchise (one Summaries request). Right: Overview, Members (read),
 // Viewing orders (the existing editor, until 9.2), Appearance (draft with Save / Cancel) and Advanced (danger zone).
 // Every write is one call to the existing Admin API; nothing about ordering or membership is decided here.
-import { h, toast, plural, artworkUrl } from './dom.js';
+import { h, toast, plural, artworkImage } from './dom.js';
 
 const ADMIN = 'FranchiseOrganizer/Admin/';
 const FR = ADMIN + 'Franchises';
@@ -26,10 +26,19 @@ async function explain(e) {
   return `Request failed${e && e.status ? ` (${e.status})` : ''}${detail ? `: ${detail}` : '.'}`;
 }
 const image = (id, kind, width) => ApiClient.getUrl(`Items/${id}/Images/${kind}`, { maxWidth: width });
-// A thumbnail: the administrator's uploaded image first when there is one (custom = its url), then the item's image, then the first letter.
-const thumb = (id, name, w, hgt, kind = 'Primary', custom = null) => h('div', { class: 'foWsThumb', style: `width:${w}px;height:${hgt}px` },
-  (id || custom) ? h('img', { src: custom || image(id, kind, w * 2), alt: '', loading: 'lazy', width: w, height: hgt,
-    onerror: (e) => { if (custom && id && e.target.dataset.fell !== '1') { e.target.dataset.fell = '1'; e.target.src = image(id, kind, w * 2); } else { e.target.replaceWith(h('span', { 'aria-hidden': 'true' }, (name || '?')[0])); } } }) : h('span', { 'aria-hidden': 'true' }, (name || '?')[0]));
+// A thumbnail: the administrator's uploaded image first when there is one (custom = [franchise id, slot, version], fetched with the user's token in a header),
+// then the item's image, then the first letter.
+const thumb = (id, name, w, hgt, kind = 'Primary', custom = null) => {
+  const box = h('div', { class: 'foWsThumb', style: `width:${w}px;height:${hgt}px` });
+  const letter = () => h('span', { 'aria-hidden': 'true' }, (name || '?')[0]);
+  const fallback = id ? image(id, kind, w * 2) : null;
+  if (!fallback && !custom) { box.append(letter()); return box; }
+  const img = h('img', { alt: '', loading: 'lazy', width: w, height: hgt,
+    onerror: (e) => { if (fallback && e.target.dataset.fell !== '1') { e.target.dataset.fell = '1'; e.target.src = fallback; } else { e.target.replaceWith(letter()); } } });
+  box.append(img);
+  if (custom) { artworkImage(...custom).then((url) => { if (url) { img.src = url; } else if (fallback) { img.dataset.fell = '1'; img.src = fallback; } else { img.replaceWith(letter()); } }); } else { img.src = fallback; }
+  return box;
+};
 
 function confirmDialog({ title, text, ok, typed }) {
   return new Promise((resolve) => {
@@ -168,7 +177,7 @@ export async function open(ctx) {
     // Source counts only: an "episode" here is a standalone episode added on its own, not the episodes inside a series (those would cost a request per series).
     const counts = [[s.Series, 'series', 'series'], [s.Movies, 'movie', 'movies'], [s.Episodes, 'standalone episode', 'standalone episodes'], [s.Views, 'viewing order', 'viewing orders']].filter(([n, one]) => n > 0 || one === 'viewing order');
     return h('div', { class: 'foWsOverviewGrid' },
-      h('div', { class: 'foWsCard foWsOverview' }, thumb(s.ImageItemId, s.Name, 150, 225, 'Primary', s.CustomPoster ? artworkUrl(s.Id, 'poster', s.CustomPoster) : null), h('div', {},
+      h('div', { class: 'foWsCard foWsOverview' }, thumb(s.ImageItemId, s.Name, 150, 225, 'Primary', s.CustomPoster ? [s.Id, 'poster', s.CustomPoster] : null), h('div', {},
         h('p', {}, presentation.Description || 'No custom description: the first member’s own description is shown.'),
         h('div', { class: 'foWsStats' }, counts.map(([n, one, many]) => stat(n, n === 1 ? one : many))),
         h('div', { class: 'foRowActions' },
@@ -250,16 +259,21 @@ export async function open(ctx) {
         container.querySelector(`input[name="${slot}Mode"][value="${v}"]`)?.focus();
       };
       const input = h('input', { type: 'file', accept: TYPES.join(','), class: 'foWsSr', tabindex: '-1', 'aria-hidden': 'true', 'data-slot': slot, onchange: (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) { upload(slot, f); } } });
-      const url = pending ? pending.url : (stored?.Available ? artworkUrl(detail.Id, slot, stored.Version) : null);
+      const url = pending ? pending.url : null; // a stored image is fetched below (token in a header, never in a URL)
       const has = !!(pending || stored);
       const meta = pending ? `${pending.name} · ${pending.w} × ${pending.h} · ${megabytes(pending.bytes)} · not saved yet`
         : stored ? `${stored.Width} × ${stored.Height} · ${megabytes(stored.Bytes)}${stored.Available ? '' : ' · the file is missing or unreadable (automatic artwork is shown)'}` : 'No image chosen yet.';
+      const previewImg = (src) => h('img', { class: `foWsPreview ${wide ? 'wide' : 'tall'}`, src, alt: `${kind} preview`, onerror: (e) => e.target.replaceWith(h('div', { class: `foWsPreview empty ${wide ? 'wide' : 'tall'}` }, 'The image could not be loaded')) });
+      const storedImg = () => {
+        const slotBox = h('div', { class: `foWsPreview empty ${wide ? 'wide' : 'tall'}` }, 'Loading…');
+        artworkImage(detail.Id, slot, stored.Version).then((u) => slotBox.replaceWith(u ? previewImg(u) : h('div', { class: `foWsPreview empty ${wide ? 'wide' : 'tall'}` }, 'The image could not be loaded')));
+        return slotBox;
+      };
       const stop = (e) => { e.preventDefault(); e.stopPropagation(); };
       const zone = h('div', { class: 'foWsDrop', 'data-slot': slot,
         ondragenter: (e) => { stop(e); zone.classList.add('over'); }, ondragover: (e) => { stop(e); zone.classList.add('over'); }, ondragleave: (e) => { stop(e); zone.classList.remove('over'); },
         ondrop: (e) => { stop(e); zone.classList.remove('over'); const f = e.dataTransfer?.files?.[0]; if (f) { upload(slot, f); } } },
-        url ? h('img', { class: `foWsPreview ${wide ? 'wide' : 'tall'}`, src: url, alt: `${kind} preview`, onerror: (e) => e.target.replaceWith(h('div', { class: `foWsPreview empty ${wide ? 'wide' : 'tall'}` }, 'The image could not be loaded')) })
-          : h('div', { class: `foWsPreview empty ${wide ? 'wide' : 'tall'}` }, 'No image'),
+        url ? previewImg(url) : (stored?.Available ? storedImg() : h('div', { class: `foWsPreview empty ${wide ? 'wide' : 'tall'}` }, 'No image')),
         h('div', { class: 'foWsDropText' },
           h('p', {}, uploading === slot ? 'Uploading…' : 'Drag an image here, or'),
           h('div', { class: 'foRowActions' },
@@ -336,7 +350,7 @@ export async function open(ctx) {
       h('small', { class: 'foHint' }, `${list.length} franchise${list.length === 1 ? '' : 's'} · A–Z`),
       h('ul', { class: 'foWsList', role: 'listbox', 'aria-label': 'Franchises' }, shown.map((f) => h('li', { role: 'option', tabindex: 0, class: 'foWsItem', 'aria-selected': String(f.Id === selected),
         onclick: () => choose(f.Id), onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(f.Id); } } },
-      thumb(f.ImageItemId, f.Name, 44, 62, 'Primary', f.CustomPoster ? artworkUrl(f.Id, 'poster', f.CustomPoster) : null), h('div', {}, h('div', { class: 'foWsName' }, f.Name), h('small', {}, `${f.Sources} source${f.Sources === 1 ? '' : 's'}${f.Movies ? ` · ${f.Movies} film${f.Movies === 1 ? '' : 's'}` : ''}`)),
+      thumb(f.ImageItemId, f.Name, 44, 62, 'Primary', f.CustomPoster ? [f.Id, 'poster', f.CustomPoster] : null), h('div', {}, h('div', { class: 'foWsName' }, f.Name), h('small', {}, `${f.Sources} source${f.Sources === 1 ? '' : 's'}${f.Movies ? ` · ${f.Movies} film${f.Movies === 1 ? '' : 's'}` : ''}`)),
       h('span', { class: `foWsDot ${f.Status}`, role: 'img', 'aria-label': STATUS[f.Status], title: STATUS[f.Status] })))));
     let work;
     if (!detail) {

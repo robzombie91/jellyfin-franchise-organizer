@@ -98,6 +98,7 @@ public sealed class Phase911Tests : IDisposable
             { "png too small", Png(50, 50) },
             { "png too wide", Png(9000, 300) },
             { "png too many pixels", Png(8000, 8000) },
+            { "png over 16 megapixels", Png(5000, 4000) },
             { "jpeg truncated", jpeg[..(jpeg.Length - 2)] },
             { "jpeg with a payload appended", jpeg.Concat(new byte[] { 0x4D, 0x5A, 0x90 }).ToArray() },
             { "jpeg without a frame", new byte[] { 0xFF, 0xD8, 0xFF, 0xD9 } },
@@ -423,6 +424,8 @@ public sealed class Phase911Tests : IDisposable
         var served = Assert.IsType<FileStreamResult>(await web.Artwork(id, "poster"));
         Assert.Equal("image/png", served.ContentType);
         Assert.Equal("nosniff", web.Response.Headers["X-Content-Type-Options"]);
+        Assert.Equal("no-referrer", web.Response.Headers["Referrer-Policy"]);
+        Assert.Contains("sandbox", web.Response.Headers["Content-Security-Policy"].ToString());
         Assert.Contains("private", web.Response.Headers.CacheControl.ToString());
         served.FileStream.Dispose();
 
@@ -520,5 +523,38 @@ public sealed class Phase911Tests : IDisposable
         s.SetDescription(id, "x");
         Assert.Equal(source, new FranchiseSettings(_w.Root, NullLogger<FranchiseSettings>.Instance).ArtworkOf(id).PosterSourceId);
         await Task.CompletedTask;
+    }
+    [Fact]
+    public void ImagesUpToSixteenMegapixelsAreAccepted()
+        => Assert.Equal(4000, ImageInspector.Inspect(Png(4000, 4000)).Width);
+
+    [Fact]
+    public async Task AFileThatAlreadyHasTheGeneratedNameButOtherBytesIsReplacedNotReused()
+    {
+        var (f, _, _, _) = await Franchise();
+        var id = f.Document.Id;
+        var read = (await Admin().Presentation(id)).Value!;
+        var image = Png(220, 330, 7);
+        var name = $"poster-{Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(image))[..12]}.png";
+        Directory.CreateDirectory(Folder(id));
+        var planted = Enumerable.Repeat((byte)1, image.Length).ToArray(); // same length, different content
+        File.WriteAllBytes(Path.Combine(Folder(id), name), planted);
+        await Admin().SetPresentation(id, Save(read, "custom", (await Stage(id, image)).Token), read.Version);
+        Assert.Equal(image, File.ReadAllBytes(Path.Combine(Folder(id), name)));
+    }
+
+    [Fact]
+    public async Task ASymbolicLinkInPlaceOfAStoredImageIsNeverServed()
+    {
+        var (f, _, _, _) = await Franchise();
+        var id = f.Document.Id;
+        var read = (await Admin().Presentation(id)).Value!;
+        await Admin().SetPresentation(id, Save(read, "custom", (await Stage(id, Png())).Token), read.Version);
+        var file = Directory.GetFiles(Folder(id)).Single();
+        var outside = Path.Combine(_w.Root, "outside.png");
+        File.Move(file, outside);
+        File.CreateSymbolicLink(file, outside);
+        Assert.IsType<NotFoundResult>(await Web().Artwork(id, "poster"));
+        Assert.False((await Admin().Presentation(id)).Value!.PosterCustom!.Available);
     }
 }

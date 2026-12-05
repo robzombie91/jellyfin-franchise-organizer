@@ -116,6 +116,8 @@ await session(base, resolve(out), async ({ js, waitFor, shot, navigate, sleep, e
   ok((await text('.foWsBanner.fail')).includes('file name is not safe'), `an unsafe file name is refused: ${await text('.foWsBanner.fail')}`);
   await js(`window.__file('poster', 60, 60, 200, 'x', 'image/png', 'tiny.png', 'picker')`); await sleep(1200);
   ok((await text('.foWsBanner.fail')).includes('at least 100'), `an image that is too small is refused: ${await text('.foWsBanner.fail')}`);
+  await js(`window.__file('poster', 5000, 4000, 200, 'x', 'image/png', 'huge.png', 'picker')`); await sleep(2500);
+  ok((await text('.foWsBanner.fail')).includes('megapixels') || (await text('.foWsBanner.fail')).includes('Request failed'), `an image over 16 megapixels is refused: ${await text('.foWsBanner.fail')}`);
   ok(files().length === 0 && (await visible('.foWsSavebar')) === true && (await saveDisabled()) === true, 'nothing was stored; the draft still waits for a valid image');
   await shot('911-03-refused-files');
 
@@ -148,15 +150,15 @@ await session(base, resolve(out), async ({ js, waitFor, shot, navigate, sleep, e
   ok(stored.length === 2 && stored.some((f) => /^poster-[0-9a-f]{12}\.png$/.test(f)) && stored.some((f) => /^backdrop-[0-9a-f]{12}\.webp$/.test(f)), `stored under generated names, never the client's: ${stored}`);
   ok((await text('.foWsBanner.ok')).startsWith('Saved') && !(await visible('.foWsSavebar')), 'one "Saved." and the bar is hidden');
   await sleep(500);
-  ok(await js(`(() => { const i = document.querySelector('.foWsDrop[data-slot=poster] img'); return !!i && i.complete && i.naturalWidth === 600 && i.src.includes('FranchiseOrganizer/Artwork/'); })()`), 'the saved poster is served back by the plugin (authenticated route) and loads');
-  ok(await js(`(() => { const i = document.querySelector('.foWsItem img'); return !!i && i.src.includes('FranchiseOrganizer/Artwork/') && i.complete && i.naturalWidth > 0; })()`), 'the franchise list thumbnail now shows the custom poster');
+  ok(await js(`(() => { const i = document.querySelector('.foWsDrop[data-slot=poster] img'); return !!i && i.complete && i.naturalWidth === 600 && i.src.startsWith('blob:'); })()`), 'the saved poster is fetched from the authenticated route and loads (shown as a local blob)');
+  ok(await js(`(() => { const i = document.querySelector('.foWsItem img'); return !!i && i.src.startsWith('blob:') && i.complete && i.naturalWidth > 0; })()`), 'the franchise list thumbnail now shows the custom poster');
   await shot('911-06-saved');
 
   // ---- 7. the route: authenticated, visibility-checked, fixed type, nosniff
-  const raw = await js(`(async () => { const u = ApiClient.getUrl('FranchiseOrganizer/Artwork/${id}/poster', { v: 'x', ApiKey: ApiClient.accessToken() }); const r = await fetch(u); const b = await r.arrayBuffer();
-    const bare = await fetch(ApiClient.getUrl('FranchiseOrganizer/Artwork/${id}/poster')); const bad = await fetch(ApiClient.getUrl('FranchiseOrganizer/Artwork/${id}/..%2Fsettings', { ApiKey: ApiClient.accessToken() }));
-    return { status: r.status, type: r.headers.get('content-type'), sniff: r.headers.get('x-content-type-options'), cache: r.headers.get('cache-control'), png: new Uint8Array(b)[1] === 0x50, bare: bare.status, bad: bad.status }; })()`);
-  ok(raw.status === 200 && raw.type === 'image/png' && raw.sniff === 'nosniff' && raw.png, `the route serves the PNG with a fixed type and nosniff: ${JSON.stringify(raw)}`);
+  const raw = await js(`(async () => { const H = { Authorization: 'MediaBrowser Token="' + ApiClient.accessToken() + '"' }; const u = ApiClient.getUrl('FranchiseOrganizer/Artwork/${id}/poster', { v: 'x' }); const r = await fetch(u, { headers: H }); const b = await r.arrayBuffer();
+    const bare = await fetch(ApiClient.getUrl('FranchiseOrganizer/Artwork/${id}/poster')); const bad = await fetch(ApiClient.getUrl('FranchiseOrganizer/Artwork/${id}/..%2Fsettings'), { headers: H });
+    return { status: r.status, type: r.headers.get('content-type'), sniff: r.headers.get('x-content-type-options'), ref: r.headers.get('referrer-policy'), csp: r.headers.get('content-security-policy'), cache: r.headers.get('cache-control'), png: new Uint8Array(b)[1] === 0x50, bare: bare.status, bad: bad.status }; })()`);
+  ok(raw.status === 200 && raw.type === 'image/png' && raw.sniff === 'nosniff' && raw.ref === 'no-referrer' && /sandbox/.test(raw.csp) && raw.png, `the route serves the PNG with a fixed type and nosniff: ${JSON.stringify(raw)}`);
   ok(raw.bare === 401 && raw.bad === 404, `no token: ${raw.bare}; path trick: ${raw.bad}`);
   const users = await js(`(async () => {
     const admin = ApiClient.accessToken(); const h = (t) => ({ Authorization: 'MediaBrowser Client="t", Device="t", DeviceId="art", Version="1", Token="' + t + '"', 'Content-Type': 'application/json' });
@@ -166,9 +168,9 @@ await session(base, resolve(out), async ({ js, waitFor, shot, navigate, sleep, e
     const policy = async (everything) => { await fetch(ApiClient.getUrl('Users/' + u.Id + '/Policy'), { method: 'POST', headers: h(admin), body: JSON.stringify({ ...u.Policy, EnableAllFolders: everything, EnabledFolders: [], IsAdministrator: false }) }); };
     const out = {};
     await policy(false); let t = await login();
-    out.noAccess = (await fetch(ApiClient.getUrl('FranchiseOrganizer/Artwork/${id}/poster', { ApiKey: t }))).status;
+    out.noAccess = (await fetch(ApiClient.getUrl('FranchiseOrganizer/Artwork/${id}/poster'), { headers: h(t) })).status;
     await policy(true); t = await login();
-    out.access = (await fetch(ApiClient.getUrl('FranchiseOrganizer/Artwork/${id}/poster', { ApiKey: t }))).status;
+    out.access = (await fetch(ApiClient.getUrl('FranchiseOrganizer/Artwork/${id}/poster'), { headers: h(t) })).status;
     out.upload = (await fetch(ApiClient.getUrl('FranchiseOrganizer/Admin/Franchises/${id}/Artwork/Staging'), { method: 'POST', headers: { ...h(t), 'Content-Type': 'image/png' }, body: new Uint8Array(10) })).status;
     out.save = (await fetch(ApiClient.getUrl('FranchiseOrganizer/Admin/Franchises/${id}/Presentation'), { method: 'PUT', headers: h(t), body: JSON.stringify({ ShowInLibrary: true, HideOriginals: false, PosterMode: 'auto' }) })).status;
     return out; })()`);
@@ -187,15 +189,18 @@ await session(base, resolve(out), async ({ js, waitFor, shot, navigate, sleep, e
   await waitFor(`!!document.querySelector('a[href*="#/franchise?id=${id}"]')`, 'the franchise card in the library listing', 40000).catch(() => {});
   await sleep(1500);
   const card = await js(`(() => { const a = document.querySelector('a[href*="#/franchise?id=${id}"]'); const c = a?.closest('.card'); const img = c?.querySelector('.cardImageContainer'); return { found: !!a, bg: img ? getComputedStyle(img).backgroundImage : '' }; })()`);
-  ok(card.found && card.bg.includes('FranchiseOrganizer/Artwork/') && card.bg.includes('poster'), `the franchise card in the library shows the custom poster: ${card.bg.slice(0, 120)}`);
+  ok(card.found && card.bg.includes('blob:'), `the franchise card in the library shows the custom poster: ${card.bg.slice(0, 120)}`);
   await shot('911-07-library-card');
   await navigate(`${base}/web/#/franchise?id=${id}`);
   await waitFor(`!!document.querySelector('.foPoster')`, 'the franchise page', 30000);
   await sleep(2000);
   const page = await js(`({ poster: document.querySelector('.foPoster')?.style.backgroundImage || '', back: document.querySelector('.foBackdrop')?.style.backgroundImage || '' })`);
-  ok(page.poster.includes('Artwork/' + id) || page.poster.includes('FranchiseOrganizer/Artwork/'), `the franchise page poster is the custom image: ${page.poster.slice(0, 100)}`);
-  ok(page.back.includes('FranchiseOrganizer/Artwork/'), `the franchise page backdrop is the custom image: ${page.back.slice(0, 100)}`);
+  ok(page.poster.includes('blob:'), `the franchise page poster is the custom image: ${page.poster.slice(0, 100)}`);
+  ok(page.back.includes('blob:'), `the franchise page backdrop is the custom image: ${page.back.slice(0, 100)}`);
   await shot('911-08-franchise-page');
+
+  const leaked = await js(`performance.getEntriesByType('resource').map((e) => e.name).filter((n) => /ApiKey|api_key|Token=/i.test(n) && /FranchiseOrganizer/.test(n)).length`);
+  ok(leaked === 0, `no plugin request carried the access token in its URL (${leaked})`);
 
   // ---- 9. replace (old file goes), keep, and remove
   await open(); await select(); await tab('appearance');
@@ -251,7 +256,7 @@ await session(base, resolve(out), async ({ js, waitFor, shot, navigate, sleep, e
   const missing = await pres();
   ok(missing.PosterCustom?.Available === false && (missing.Warning || '').includes('poster'), `the settings report the missing file: ${missing.Warning}`);
   ok(!(await call('GET', 'LibraryEntries')).Franchises.find((f) => f.FranchiseId.replace(/-/g, '') === dashId).CustomPoster, 'the card uses automatic artwork');
-  const gone = await js(`fetch(ApiClient.getUrl('FranchiseOrganizer/Artwork/${id}/poster', { ApiKey: ApiClient.accessToken() })).then((r) => r.status)`);
+  const gone = await js(`fetch(ApiClient.getUrl('FranchiseOrganizer/Artwork/${id}/poster'), { cache: 'no-store', headers: { Authorization: 'MediaBrowser Token="' + ApiClient.accessToken() + '"' } }).then((r) => r.status)`);
   ok(gone === 404, `the route answers 404 (${gone})`);
   await js(`(location.reload(), 1)`); await sleep(5000); await inject(); await open(); await select(); await tab('appearance');
   console.log('DEBUG', await js(`JSON.stringify({m: document.querySelector('input[name=posterMode]:checked')?.value, d: document.querySelector('.foWsDrop')?.textContent})`));

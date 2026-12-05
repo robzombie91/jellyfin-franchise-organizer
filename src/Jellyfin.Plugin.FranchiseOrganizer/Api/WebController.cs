@@ -58,6 +58,8 @@ public class WebController : ControllerBase
         if ((which == Storage.ArtworkSlot.Poster ? art.PosterCustom : art.BackdropCustom) is not { } image || _settings.Images.Open(id, image) is not { } stream) { return NotFound(); }
         Response.Headers.CacheControl = "private, max-age=31536000, immutable"; // the URL carries the content version
         Response.Headers["X-Content-Type-Options"] = "nosniff";
+        Response.Headers["Referrer-Policy"] = "no-referrer";
+        Response.Headers["Content-Security-Policy"] = "default-src 'none'; sandbox"; // if the image is ever opened as a page, nothing in it can run
         return File(stream, image.ContentType);
     }
 

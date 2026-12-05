@@ -374,7 +374,10 @@ public class AdminController : ControllerBase
             // The deletion succeeded; leftover settings are harmless and an unreadable settings file must not be touched.
         }
 
-        _settings.Images.Forget(id); // uploaded artwork moves to deleted/ with the franchise (best effort)
+        // Uploaded artwork moves to deleted/ with the franchise (best effort), never in the middle of another artwork save.
+        await _settings.Images.Gate.WaitAsync().ConfigureAwait(false);
+        try { _settings.Images.Forget(id); }
+        finally { _settings.Images.Gate.Release(); }
 
         return NoContent();
     }

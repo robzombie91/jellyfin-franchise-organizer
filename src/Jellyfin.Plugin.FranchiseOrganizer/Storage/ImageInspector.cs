@@ -28,7 +28,7 @@ public static class ImageInspector
     public const int MaxSide = 8192;
 
     /// <summary>Largest accepted pixel count (a decoder's memory is proportional to it).</summary>
-    public const long MaxPixels = 40_000_000;
+    public const long MaxPixels = 16_000_000; // a viewer's browser decodes the whole image: 16 MP is about 64 MB, plenty for a 4K backdrop
 
     private static readonly uint[] CrcTable = BuildCrcTable();
 

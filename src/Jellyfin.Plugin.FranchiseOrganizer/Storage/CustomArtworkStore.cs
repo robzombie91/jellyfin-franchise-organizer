@@ -112,7 +112,16 @@ public sealed partial class CustomArtworkStore
         var name = $"{(slot == ArtworkSlot.Poster ? "poster" : "backdrop")}-{hash[..12]}.{info.Extension}";
         var image = new CustomImage(name, hash, data.Length, info.Width, info.Height, info.ContentType);
         var path = PathOf(franchiseId, image);
-        if (!(File.Exists(path) && new FileInfo(path).Length == data.Length)) { FranchiseStore.WriteAtomic(path, data); }
+        // An existing file of that name is reused only if it really holds these bytes (the name carries 48 bits of the hash, not all of it) and is a plain file.
+        var reuse = false;
+        try { reuse = IsPlainFile(path) && new FileInfo(path).Length == data.Length && File.ReadAllBytes(path).AsSpan().SequenceEqual(data); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { reuse = false; }
+        if (!reuse)
+        {
+            if (File.Exists(path)) { TryDelete(path); }
+            FranchiseStore.WriteAtomic(path, data);
+        }
+
         return image;
     }
 
@@ -142,8 +151,8 @@ public sealed partial class CustomArtworkStore
         if (image is null || !NamePattern().IsMatch(image.File)) { return false; }
         try
         {
-            var info = new FileInfo(Path.Combine(FolderOf(franchiseId), image.File));
-            return info.Exists && info.Length == image.Bytes;
+            var path = Path.Combine(FolderOf(franchiseId), image.File);
+            return IsPlainFile(path) && new FileInfo(path).Length == image.Bytes;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
     }
@@ -208,6 +217,15 @@ public sealed partial class CustomArtworkStore
             _logger?.LogWarning(ex, "Could not move the artwork of deleted franchise {Id} aside; deleting it", franchiseId);
             TryDeleteFolder(folder);
         }
+    }
+
+    // A regular file in a regular folder: never a symbolic link or other reparse point (nothing here creates one; this refuses one that someone else did).
+    private bool IsPlainFile(string path)
+    {
+        var file = new FileInfo(path);
+        if (!file.Exists || file.LinkTarget is not null) { return false; }
+        var folder = file.Directory;
+        return folder is not null && folder.LinkTarget is null;
     }
 
     private string FolderOf(Guid franchiseId) => Path.Combine(_root, franchiseId.ToString("N"));
