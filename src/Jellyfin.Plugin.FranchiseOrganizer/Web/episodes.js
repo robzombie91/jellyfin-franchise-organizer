@@ -69,16 +69,21 @@ export function createEpisodeBrowser(ctx) {
     const page = await ctx.load(`Franchises/${ctx.franchiseId}/Views/${ctx.viewId}/Sections/${section.NodeId}/Items`, params);
     return { items: page.Items || [], total: page.TotalRecordCount ?? (page.Items || []).length };
   }
-  async function more(key) {
+  // One request per entry at a time: asking again while a page is in flight (rapid A -> B -> A, or the sentinel firing twice) joins that request instead of
+  // being told "nothing more", which would have painted a half-loaded season as empty.
+  function more(key) {
     const c = cache.get(key); const section = byKey.get(key);
-    if (!c || c.loading || c.items.length >= c.total) { return false; }
-    c.loading = true;
-    try {
-      const page = await fetchPage(section, c.items.length);
-      if (destroyed || !ctx.isLive()) { return false; }
-      c.items.push(...page.items); c.total = page.items.length ? page.total : c.items.length; // a short page ends the list
-      return page.items.length > 0;
-    } finally { c.loading = false; }
+    if (!c || c.items.length >= c.total) { return Promise.resolve(false); }
+    if (c.pending) { return c.pending; }
+    c.pending = (async () => {
+      try {
+        const page = await fetchPage(section, c.items.length);
+        if (destroyed || !ctx.isLive()) { return false; }
+        c.items.push(...page.items); c.total = page.items.length ? page.total : c.items.length; // a short page ends the list
+        return page.items.length > 0;
+      } finally { c.pending = null; }
+    })();
+    return c.pending;
   }
 
   // ---- rendering
@@ -144,7 +149,7 @@ export function createEpisodeBrowser(ctx) {
     chips?.querySelector('.foChip.foOn')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
     row.replaceChildren(h('div', { class: 'foEpSkeleton foHint' }, 'Loading…'));
     row.scrollLeft = 0;
-    if (!cache.has(key)) { cache.set(key, { items: [], total: Infinity, loading: false }); }
+    if (!cache.has(key)) { cache.set(key, { items: [], total: Infinity, pending: null }); }
     try {
       const c = cache.get(key);
       if (!c.items.length) { await more(key); if (!(c.total >= 0) || c.total === Infinity) { c.total = c.items.length; } }
@@ -153,7 +158,10 @@ export function createEpisodeBrowser(ctx) {
       // Next Up in this season may be past the first page: load pages (bounded) until it is on screen.
       const wantsNext = nextId && holdsNext(byKey.get(key));
       let target = wantsNext ? row.querySelector(`.foEp[data-id="${ctx.next.Item.Id}"]`) : null;
-      for (let guard = 0; wantsNext && !target && c.items.length < c.total && guard < 6 && !restoreLeft; guard++) { if (!(await more(key)) || g !== generation) { break; } row.replaceChildren(); paint(key); target = row.querySelector(`.foEp[data-id="${ctx.next.Item.Id}"]`); }
+      for (let guard = 0; wantsNext && !target && c.items.length < c.total && guard < 12 && !restoreLeft; guard++) { if (!(await more(key)) || g !== generation) { break; } paint(key); target = row.querySelector(`.foEp[data-id="${ctx.next.Item.Id}"]`); }
+      // Returning to a position beyond the first page: load the pages that make it reachable (bounded), then scroll.
+      for (let guard = 0; restoreLeft && row.scrollWidth < restoreLeft + row.clientWidth && c.items.length < c.total && guard < 12; guard++) { if (!(await more(key)) || g !== generation) { break; } paint(key); }
+      if (g !== generation || destroyed) { return; }
       if (restoreLeft) { row.scrollLeft = restoreLeft; } else if (target) { row.scrollLeft = Math.max(0, target.offsetLeft - row.clientWidth / 2 + target.clientWidth / 2 - row.offsetLeft); }
       updateArrows();
     } catch (e) {

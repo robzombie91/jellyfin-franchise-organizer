@@ -43,6 +43,10 @@ for y in (2003, 2004, 2005):
     for e in range(1, 7): episode("Year Show", y, e, f"Year {y} show {e}", f"{y}-{e:02d}-10")
 for n, t in enumerate(("Opening Night", "Second Wind", "Final Hour"), start=1):
     episode("Loose Show", None, n, t, f"2010-0{n}-05", folder="", fname=f"Loose Show {t}")
-for title, year, tmdb in (("Alpha Movie", 2004, 910101), ("Beta Movie", 2006, 910102), ("Solo One", 2010, 910103), ("Solo Two", 2012, 910104), ("Solo Three", 2014, 910105)):
+series("Long Show", 910005, 2015)
+for e in range(1, 76): episode("Long Show", 1, e, f"Long 1x{e}", f"2015-{(e - 1) // 28 + 1:02d}-{(e - 1) % 28 + 1:02d}")
+for s_, n in ((2, 3), (3, 2)):
+    for e in range(1, n + 1): episode("Long Show", s_, e, f"Long {s_}x{e}", f"2016-{s_:02d}-{e:02d}")
+for title, year, tmdb in (("Long Movie", 2015, 910106), ("Alpha Movie", 2004, 910101), ("Beta Movie", 2006, 910102), ("Solo One", 2010, 910103), ("Solo Two", 2012, 910104), ("Solo Three", 2014, 910105)):
     movie(title, year, tmdb)
 print("fixtures_93 written")

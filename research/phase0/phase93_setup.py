@@ -18,6 +18,16 @@ ab = make("Alpha Beta", [sid["Alpha Saga"], mid["Alpha Movie"], sid["Beta Saga"]
 yr = make("Year Franchise", [sid["Year Show"], sid["Loose Show"]])
 solo = make("Solo Films", [mid["Solo One"], mid["Solo Two"], mid["Solo Three"]])
 
+# Long Franchise: a 75-episode season 1 with a film anchored after episode 10, season 2 (3 episodes) and season 3 (2 episodes, hidden by a season override).
+lg = make("Long Franchise", [sid["Long Show"]])
+def edit(fid, method, path, body=None):
+    dd, etag = detail(fid); code, res, raw, _ = req(method, f"{ADMIN}/{fid}{path}", body=body, headers={"If-Match": etag}); assert code in (200, 201, 204), (path, raw[:300]); return res
+dl, _ = detail(lg); lview = dl["Views"][0]["Id"]
+if not any(n.get("Type") == "item" for n in dl["Views"][0]["Nodes"]):
+    edit(lg, "POST", f"/Views/{lview}/Nodes", {"Type": "item", "ItemId": mid["Long Movie"], "Category": "Movie", "Index": 1, "AnchorSeriesItemId": sid["Long Show"], "AnchorSeason": 1, "AnchorEpisode": 10, "AnchorPlacement": "After"})
+    dl, _ = detail(lg); node = next(n["Id"] for n in dl["Views"][0]["Nodes"] if n.get("Type") != "item")
+    edit(lg, "PUT", f"/Views/{lview}/Overrides", {"NodeId": node, "SeasonNumber": 3, "Hidden": True})
+
 def png(w, h, base):
     import io
     from PIL import Image, ImageDraw
