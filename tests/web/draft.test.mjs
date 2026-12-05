@@ -124,3 +124,49 @@ test('hide keeps the other fields of the override; move keeps document order and
   assert.equal(flatten(view).length, 5);
   assert.match(uuid(), /^[0-9a-f]{32}$/);   // the server's own spelling, so ids compare equal
 });
+
+// ---- L1: changes, undo, redo, discard and Save are one queue, so a slow validation can never put back a state that was undone or saved
+const gate = () => { let open; const p = new Promise((r) => { open = r; }); return { p, open }; };
+
+test('L1: an undo asked for while a change is still being checked applies after it, and the late answer cannot bring the change back', async () => {
+  const slow = gate();
+  const d = createDraft(fakeApi({ delay: (b) => (b.Operations.some((o) => o.Tag === 2) ? slow.p : null) }), base());
+  await d.push('one', [{ Op: 'x', Tag: 1 }]);
+  const pushing = d.push('two', [{ Op: 'x', Tag: 2 }]);   // its check is held
+  const undoing = d.undo();                                // asked for while it is pending
+  slow.open();
+  assert.equal((await pushing).ok, true);
+  await undoing;
+  assert.deepEqual(d.doc.tags, [1]);                       // the undo took effect, after the change it undoes
+  assert.equal(d.canRedo(), true);
+});
+
+test('L1: Save asked for while a change is being checked waits for it and saves it; a change made while saving starts from the saved version', async () => {
+  const slow = gate(); const api = fakeApi({ delay: (b) => (b.Operations.some((o) => o.Tag === 2) ? slow.p : null) });
+  const d = createDraft(api, base());
+  await d.push('one', [{ Op: 'x', Tag: 1 }]);
+  const pushing = d.push('two', [{ Op: 'x', Tag: 2 }]);
+  const saving = d.save();
+  slow.open();
+  await pushing; const r = await saving;
+  assert.equal(r.ok, true);
+  const sent = api.calls.find((c) => c.save);
+  assert.deepEqual(sent.save.Operations.map((o) => o.Tag), [1, 2]);   // both changes were in what was saved
+  assert.equal(d.isDirty(), false);
+  await d.push('after', [{ Op: 'x', Tag: 3 }]);
+  assert.deepEqual(d.steps.map((s) => s.label), ['after']);
+  assert.equal(api.calls.filter((c) => c.Operations).at(-1).BaseETag, '"r2"');   // validated on top of the saved version
+});
+
+test('L1: redo, discard and a second Save in a row are ordered, and a repeated Save finds nothing left', async () => {
+  const d = createDraft(fakeApi(), base());
+  await d.push('one', [{ Op: 'x', Tag: 1 }]);
+  const [a, b] = await Promise.all([d.save(), d.save()]);   // Ctrl+S twice
+  assert.equal(a.ok, true); assert.equal(a.empty, undefined);
+  assert.deepEqual([b.ok, b.empty], [true, true]);
+  await d.push('two', [{ Op: 'x', Tag: 2 }]);
+  const undo = d.undo(); const redo = d.redo(); const discard = d.discard();
+  await Promise.all([undo, redo, discard]);
+  assert.equal(d.isDirty(), false);
+  assert.equal(d.canRedo(), false);
+});

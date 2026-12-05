@@ -11,13 +11,14 @@ namespace Jellyfin.Plugin.FranchiseOrganizer.Api;
 /// <param name="Mode">Saved mode, if any.</param>
 /// <param name="Updated">When it was saved.</param>
 /// <param name="Stale">True if a viewing order was saved but no longer exists (deleted); it is ignored until the user chooses again or resets.</param>
-public record PreferenceDto(Guid? ViewId, string? Mode, DateTime? Updated, bool Stale);
+/// <param name="Rev">Revision of the saved choice, counted by the server. A write or a reset must name the revision it is based on (ifRev).</param>
+public record PreferenceDto(Guid? ViewId, string? Mode, DateTime? Updated, bool Stale, long Rev = 0);
 
 /// <summary>Request to save a choice. A field left out keeps its saved value.</summary>
 /// <param name="ViewId">Viewing order.</param>
 /// <param name="Mode">flat, grouped, manual or chronological.</param>
-/// <param name="Seq">Client sequence number (milliseconds since 1970 at the moment of the choice); lets the server drop an older choice that arrives late.</param>
-public record PreferenceRequest(Guid? ViewId, string? Mode, long? Seq = null);
+/// <param name="IfRev">The revision the client last saw (from a read or from its own last write). Required. When it is not the current one, nothing is written and the answer is 409 with the current state.</param>
+public record PreferenceRequest(Guid? ViewId, string? Mode, long? IfRev = null);
 
 /// <summary>
 /// The signed-in user's own viewing preferences. The user is taken from the authentication context only, never from the request, so nobody can
@@ -50,38 +51,48 @@ public class PreferencesController : ControllerBase
     {
         var user = User_();
         var views = await _browser.ViewsAsync(user, franchiseId).ConfigureAwait(false);
-        return Describe(_store.Get(user, franchiseId), views);
+        return Describe(_store.State(user, franchiseId), views);
     }
 
-    /// <summary>Saves the user's choice (only what is sent).</summary>
+    /// <summary>Saves the user's choice (only what is sent), if it is based on the current revision.</summary>
     /// <param name="franchiseId">Franchise.</param>
-    /// <param name="request">Choice.</param>
-    /// <returns>The choice after the change.</returns>
+    /// <param name="request">Choice and the revision it is based on.</param>
+    /// <returns>The choice after the change; 409 with the current choice when the revision is not the current one (nothing was written).</returns>
     [HttpPut]
     public async Task<ActionResult<PreferenceDto>> Put(Guid franchiseId, [FromBody] PreferenceRequest request)
     {
         var user = User_();
         var views = await _browser.ViewsAsync(user, franchiseId).ConfigureAwait(false);
+        var ifRev = request.IfRev ?? throw new FranchiseException(FranchiseError.PreconditionRequired, "Send ifRev: the revision this choice is based on (from the last read).");
         if (request.ViewId is { } view && views.All(v => v.Id != view)) { throw new FranchiseException(FranchiseError.Invalid, "That viewing order does not exist."); }
         if (request.ViewId is null && request.Mode is null) { throw new FranchiseException(FranchiseError.Invalid, "Send a viewId, a mode or both."); }
-        return Describe(_store.Set(user, franchiseId, request.ViewId, request.Mode, DateTime.UtcNow, Math.Max(0, request.Seq ?? 0)), views);
+        return Answer(_store.Set(user, franchiseId, request.ViewId, request.Mode, ifRev, DateTime.UtcNow), views);
     }
 
-    /// <summary>Forgets the user's choice ("Reset saved view").</summary>
+    /// <summary>Forgets the user's choice ("Reset saved view"), if it is based on the current revision.</summary>
     /// <param name="franchiseId">Franchise.</param>
-    /// <returns>No content.</returns>
+    /// <param name="ifRev">The revision the client last saw. Required.</param>
+    /// <returns>The state after the reset; 409 with the current state when the revision is not the current one (nothing was changed).</returns>
     [HttpDelete]
-    public ActionResult Delete(Guid franchiseId)
+    public async Task<ActionResult<PreferenceDto>> Delete(Guid franchiseId, [FromQuery] long? ifRev = null)
     {
-        _store.Clear(User_(), franchiseId);
-        return NoContent();
+        var user = User_();
+        var views = await _browser.ViewsAsync(user, franchiseId).ConfigureAwait(false);
+        var rev = ifRev ?? throw new FranchiseException(FranchiseError.PreconditionRequired, "Send ifRev: the revision this reset is based on (from the last read).");
+        return Answer(_store.Clear(user, franchiseId, rev, DateTime.UtcNow), views);
+    }
+
+    private ActionResult<PreferenceDto> Answer(PreferenceWrite write, IReadOnlyList<ViewSummary> views)
+    {
+        var dto = Describe(write.Current, views);
+        return write.Applied ? dto : Conflict(dto);
     }
 
     private static PreferenceDto Describe(ViewingPreference? saved, IReadOnlyList<ViewSummary> views)
     {
-        if (saved is null) { return new PreferenceDto(null, null, null, false); }
+        if (saved is null || !saved.HasChoice) { return new PreferenceDto(null, null, null, false, saved?.Rev ?? 0); }
         var exists = saved.ViewId is { } id && views.Any(v => v.Id == id);
-        return new PreferenceDto(exists ? saved.ViewId : null, saved.Mode, saved.Updated, saved.ViewId is not null && !exists);
+        return new PreferenceDto(exists ? saved.ViewId : null, saved.Mode, saved.Updated, saved.ViewId is not null && !exists, saved.Rev);
     }
 
     private Guid User_() => ApiRequest.UserId(User) ?? throw new FranchiseException(FranchiseError.Invalid, "Preferences belong to a signed-in user; an API key has none.");

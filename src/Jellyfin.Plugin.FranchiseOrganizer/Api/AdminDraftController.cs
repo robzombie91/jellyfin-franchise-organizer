@@ -34,11 +34,12 @@ public record DraftRequest(IReadOnlyList<DraftOperation>? Operations, Guid? View
 public record DraftPreview(string ETag, long Revision, bool Stale, bool Valid, IReadOnlyList<DraftProblem> Problems, IReadOnlyList<DraftFailure> Failures, AdminFranchise Draft, Page<TimelineEntryDto>? Timeline);
 
 /// <summary>
-/// Answers 413 for a request whose declared size is over the limit BEFORE the body is read (a body cut off while it is being bound would surface as a 500 in Jellyfin),
-/// and sets the same limit as the hard stop for a body that declares no size.
+/// Keeps a draft request within the size limit and answers 413 when it is over, whether or not the client declared the size: a declared size is checked before anything is read;
+/// a body with no declared size (chunked) is read here, up to the limit, and handed on from memory. Nothing is left to be cut off in the middle of model binding, where Jellyfin
+/// would turn it into a 500 (or, depending on timing, an empty 200).
 /// </summary>
 [AttributeUsage(AttributeTargets.Method)]
-public sealed class BodySizeGuardAttribute : Attribute, IResourceFilter
+public sealed class BodySizeGuardAttribute : Attribute, IAsyncResourceFilter
 {
     private readonly long _max;
 
@@ -50,23 +51,52 @@ public sealed class BodySizeGuardAttribute : Attribute, IResourceFilter
     }
 
     /// <inheritdoc />
-    public void OnResourceExecuting(ResourceExecutingContext context)
+    public async Task OnResourceExecutionAsync(ResourceExecutingContext context, ResourceExecutionDelegate next)
     {
         var request = context.HttpContext.Request;
-        if (request.ContentLength is { } declared && declared > _max)
+        if (request.ContentLength is { } declared)
         {
-            context.Result = new ObjectResult(new ProblemDetails { Status = StatusCodes.Status413PayloadTooLarge, Detail = $"A draft request is at most {_max / 1024 / 1024} MiB; save, then continue." }) { StatusCode = StatusCodes.Status413PayloadTooLarge };
+            if (declared > _max)
+            {
+                context.Result = TooLarge(_max);
+                return;
+            }
+
+            var feature = context.HttpContext.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>();
+            if (feature is { IsReadOnly: false }) { feature.MaxRequestBodySize = _max; }
+            await next().ConfigureAwait(false);
             return;
         }
 
-        var feature = context.HttpContext.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>();
-        if (feature is { IsReadOnly: false }) { feature.MaxRequestBodySize = _max; }
+        var buffer = new MemoryStream();
+        var chunk = new byte[16 * 1024];
+        try
+        {
+            int read;
+            while ((read = await request.Body.ReadAsync(chunk, context.HttpContext.RequestAborted).ConfigureAwait(false)) > 0)
+            {
+                if (buffer.Length + read > _max)
+                {
+                    context.Result = TooLarge(_max);
+                    return;
+                }
+
+                buffer.Write(chunk, 0, read);
+            }
+        }
+        catch (Microsoft.AspNetCore.Http.BadHttpRequestException ex) when (ex.StatusCode == StatusCodes.Status413PayloadTooLarge)
+        {
+            context.Result = TooLarge(_max);
+            return;
+        }
+
+        buffer.Position = 0;
+        request.Body = buffer;
+        await next().ConfigureAwait(false);
     }
 
-    /// <inheritdoc />
-    public void OnResourceExecuted(ResourceExecutedContext context)
-    {
-    }
+    private static ObjectResult TooLarge(long max)
+        => new(new ProblemDetails { Status = StatusCodes.Status413PayloadTooLarge, Detail = $"A draft request is at most {max / 1024 / 1024} MiB; save, then continue." }) { StatusCode = StatusCodes.Status413PayloadTooLarge };
 }
 
 /// <summary>

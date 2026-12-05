@@ -3,7 +3,7 @@
 // sends the same list in one atomic request with the franchise's ETag. This module draws what the server returns and asks the server before anything is accepted; it
 // holds no ordering rules of its own. Drag and drop (dnd.js), buttons and keys all produce the same operations.
 import { h, plural } from './dom.js';
-import { createDraft, uuid, flatten, findNode, parentOf, indexOf, sectionOverride, entryOverrides, sourceOf, overrideOp, moveOps } from './draft.js';
+import { createDraft, uuid, flatten, findNode, parentOf, indexOf, sectionOverride, entryOverrides, sourceOf, overrideOp, moveOps, removalEffects, dissolveOps } from './draft.js';
 import { createPicker, fetchSeasons, same } from './picker.js';
 import { openAnchorDialog } from './anchors.js';
 import { enableDrag } from './dnd.js';
@@ -53,6 +53,21 @@ export function describeNode(doc, view, node, names) {
   return { title, sub, chips, hidden, itemId: src?.ItemId || null, kind: node.type };
 }
 
+// The operation a details dialog sends for a date correction or an episode's visibility, or null when the user changed neither. An existing override of the same
+// episode keeps what was not touched: typing a date never un-hides an episode, clicking "hide episode" never erases a date correction (L5). Pure.
+export function entryOverrideOp(view, node, form) {
+  const item = node.type === 'item';
+  const season = item ? null : form.season; const episode = item ? null : form.episode;
+  if (!item && (season === null || season === undefined || episode === null || episode === undefined)) { return null; }
+  const existing = entryOverrides(view, node.Id).find((o) => (o.Key.Season ?? null) === season && (o.Key.Episode ?? null) === episode) || null;
+  const dateGiven = !!form.date;
+  const hideGiven = !item && !!form.hideTouched;
+  if (!dateGiven && !hideGiven) { return null; }
+  return { Op: 'setEntryOverride', ViewId: view.Id, NodeId: node.Id, Season: season, Episode: episode,
+    Date: dateGiven ? `${form.date}T00:00:00.000Z` : existing?.Date ?? null,   // a date-only value is a calendar day: it is never converted through the local time zone
+    Hidden: hideGiven ? !!form.hidden : !!existing?.Hidden };
+}
+
 // Whether a drop is allowed, and if not, why. Pure.
 export function dropVerdict(view, ids, parentId, index) {
   const nodes = ids.map((id) => findNode(view, id)).filter(Boolean);
@@ -80,7 +95,8 @@ export function createOrdersEditor({ franchiseId, detail, names: seedNames, conf
   let shown = SHOWN;
   let problem = null;          // a message from the last refused change or failed check
   let banner = null;           // conflict and stale notices: { kind, text, actions, list }
-  let busy = false;
+  let inflight = 0; // changes, saves and undo or redo that have been asked for and are not finished
+  const isBusy = () => inflight > 0;
   let timeline = { open: false, order: null, items: [], total: 0, loading: false, error: null };
   const rows = new Map();      // entry ID -> { sig, el }: rows that did not change are reused, not rebuilt
   let destroyed = false;
@@ -147,9 +163,8 @@ export function createOrdersEditor({ franchiseId, detail, names: seedNames, conf
   // One change = one step. The server decides; a refusal changes nothing and is explained next to the work.
   const act = async (label, ops, doneText) => {
     if (!ops.length) { return false; }
-    busy = true; root.setAttribute('aria-busy', 'true');
-    const r = await draft.push(label, ops);
-    busy = false; root.removeAttribute('aria-busy');
+    inflight++; root.setAttribute('aria-busy', 'true');
+    const r = await draft.push(label, ops).finally(() => { inflight--; if (!inflight) { root.removeAttribute('aria-busy'); } });
     problem = r.ok ? null : r.message;
     if (!r.ok) { announce(r.message); } else if (doneText) { announce(doneText); }
     paintBar();
@@ -261,15 +276,37 @@ export function createOrdersEditor({ franchiseId, detail, names: seedNames, conf
 
   // ---- hide, remove, labels, reset
   const hideOps = (ids, hide) => ids.flatMap((id) => { const n = findNode(view(), id); return n ? [overrideOp(view(), id, null, { Hidden: hide })] : []; });
+  const sourceTitle = (sid) => { const src = sourceOf(doc(), sid); return (src?.ItemId && names[dash(src.ItemId)]?.Name) || src?.Reference?.Title || 'an item'; };
+  // Dissolving a group keeps its entries, in their order, where the group stood. Nothing leaves the order or the franchise.
+  const dissolve = (ids) => {
+    const v = view(); const gids = ids.filter((id) => findNode(v, id)?.type === 'group');
+    if (!gids.length) { return Promise.resolve(false); }
+    selected = new Set([...selected].filter((id) => !gids.includes(id)));
+    const name = gids.length === 1 ? `“${findNode(v, gids[0]).Name}”` : `${gids.length} groups`;
+    return act(`Dissolve ${name}`, dissolveOps(v, gids), `${gids.length === 1 ? 'Group' : 'Groups'} dissolved; the entries stay in the order.`);
+  };
+  // Removing from an order is not removing from the franchise: the dialog says which of the two happens, using the server's own retention rule (removalEffects).
   const removeEntries = async (ids) => {
-    const v = view(); const nodes = ids.map((id) => findNode(v, id)).filter(Boolean);
-    const lone = nodes.filter((n) => n.SourceId && flatten(v).filter((x) => x.SourceId === n.SourceId && !ids.includes(x.Id)).length === 0 && !doc().Views.some((o) => o.Id !== v.Id && flatten(o).some((x) => x.SourceId === n.SourceId)));
-    const text = `${plural(nodes.length, 'entry', 'entries')} will be removed from “${v.Name}”. This only changes this viewing order; no media, metadata or watched state is touched.${lone.length ? ` ${plural(lone.length, 'member')} would no longer be used by any viewing order and would leave the franchise (the library items stay exactly as they are).` : ''} You can undo this before saving.`;
-    if (!(await confirm({ title: 'Remove from this order?', text, ok: 'Remove from order' }))) { return; }
-    // groups first would orphan their children's IDs: remove children before their group
-    const ordered = [...nodes].sort((a, b) => (a.type === 'group') - (b.type === 'group'));
-    selected = new Set([...selected].filter((id) => !ids.includes(id)));
-    await act(nodes.length > 1 ? `Remove ${nodes.length} entries` : `Remove ${describeNode(doc(), v, nodes[0], names).title}`, ordered.map((n) => ({ Op: 'removeNode', ViewId: v.Id, NodeId: n.Id })), `${plural(nodes.length, 'entry', 'entries')} removed from this order.`);
+    const v = view(); const fx = removalEffects(doc(), v.Id, ids);
+    if (!fx.removed.length) { return; }
+    const gids = fx.groups.map((g) => g.Id);
+    const leaving = fx.leaving.map(sourceTitle);
+    const body = [
+      h('p', {}, h('b', {}, 'In this viewing order: '), `${plural(fx.entries.length, 'entry', 'entries')}${fx.groups.length ? ` (${plural(fx.groups.length, 'group')} and everything in ${fx.groups.length === 1 ? 'it' : 'them'})` : ''} will be removed from “${v.Name}”. Other viewing orders are not changed.`),
+      fx.customisations ? h('p', {}, `${plural(fx.customisations, 'customisation')} of these entries (hidden, renamed or date-corrected) go with them.`) : null,
+      leaving.length
+        ? h('p', { class: 'foWarn' }, h('b', {}, 'In the franchise: '), `${plural(leaving.length, 'member')} would no longer be used by any viewing order or placement and would leave the franchise: ${leaving.slice(0, 5).join(', ')}${leaving.length > 5 ? ` and ${leaving.length - 5} more` : ''}. They can be added again later.`)
+        : h('p', {}, h('b', {}, 'In the franchise: '), 'nothing changes. Every member is still used by another entry, viewing order or placement.'),
+      h('p', { class: 'foHint' }, `Library items, media files, metadata, artwork and watched state are never touched. ${gids.length ? 'To keep a group’s entries, dissolve the group instead. ' : ''}You can undo this before saving.`)
+    ];
+    const go = async () => {
+      d.close();
+      // entries before their group: a group's children are removed with it
+      const ordered = fx.removed.filter((n) => ids.includes(n.Id)).sort((a, b) => (a.type === 'group') - (b.type === 'group'));
+      selected = new Set([...selected].filter((id) => !ids.includes(id)));
+      await act(ordered.length > 1 ? `Remove ${ordered.length} entries` : `Remove ${describeNode(doc(), v, ordered[0], names).title}`, ordered.map((n) => ({ Op: 'removeNode', ViewId: v.Id, NodeId: n.Id })), `${plural(fx.entries.length, 'entry', 'entries')} removed from this order.`);
+    };
+    const d = dialog('Remove from this viewing order?', body, [['Remove from order', go, true, 'foDanger'], ...(gids.length ? [[gids.length === 1 ? 'Dissolve group, keep entries' : 'Dissolve groups, keep entries', () => { d.close(); dissolve(gids); }]] : [])]);
   };
   const labelDialog = (ids) => {
     const sel = h('select', { class: 'foInput', 'aria-label': 'Label' }, CATEGORIES.map((c) => h('option', { value: c }, c)));
@@ -303,6 +340,7 @@ export function createOrdersEditor({ franchiseId, detail, names: seedNames, conf
     const pos = field('Position (the entry\'s index, with a fraction to sit between two)', { type: 'number', value: o?.Position ?? '', size: 6 });
     const hid = h('input', { type: 'checkbox', checked: o?.Hidden ? true : null });
     const ops = []; // collected on Apply
+    let hideTouched = false; // only an explicit click on "hide episode" changes an episode's visibility
     body.push(h('p', { class: 'foHint' }, 'Nothing here changes the library. These settings only change how this viewing order shows the entry. Leave a field empty to use the library\'s own value.'),
       h('div', { class: 'foFormRow' }, h('label', { class: 'foField' }, h('span', {}, 'Name shown'), dn), h('label', { class: 'foField' }, h('span', {}, 'Number shown'), dnum), h('label', { class: 'foField' }, h('span', {}, 'Position'), pos), h('label', { class: 'foWsMode' }, hid, ' Hidden')));
     let label = null;
@@ -322,7 +360,7 @@ export function createOrdersEditor({ franchiseId, detail, names: seedNames, conf
     }
     // date corrections and hidden episodes
     const eo = entryOverrides(v, node.Id);
-    const eSeason = field('Season', { type: 'number', value: node.type === 'season' ? node.SeasonNumber : '', size: 5 }); const eEp = field('Episode', { type: 'number', size: 5 }); const eDate = field('Sort date', { type: 'date', size: 12 }); const eHide = h('input', { type: 'checkbox', 'aria-label': 'Hide this episode' });
+    const eSeason = field('Season', { type: 'number', value: node.type === 'season' ? node.SeasonNumber : '', size: 5 }); const eEp = field('Episode', { type: 'number', size: 5 }); const eDate = field('Sort date', { type: 'date', size: 12 }); const eHide = h('input', { type: 'checkbox', onchange: () => { hideTouched = true; }, 'aria-label': 'Hide this episode' });
     body.push(h('h4', {}, node.type === 'item' ? 'Sort date' : 'Date correction or hidden episode'),
       h('div', { class: 'foFormRow' }, node.type === 'item' ? null : [eSeason, eEp], eDate, node.type === 'item' ? null : h('label', { class: 'foWsMode' }, eHide, ' hide episode')),
       ...eo.map((x) => h('div', { class: 'foFormRow' }, h('span', {}, `${x.Key.Season != null ? `S${x.Key.Season}E${x.Key.Episode} ` : ''}${x.Date ? x.Date.slice(0, 10) : ''}${x.Hidden ? ' hidden' : ''}`),
@@ -332,9 +370,8 @@ export function createOrdersEditor({ franchiseId, detail, names: seedNames, conf
       if (o || dn.value || dnum.value !== '' || pos.value !== '' || hid.checked) { all.push(overrideOp(v, node.Id, null, { DisplayName: dn.value || null, DisplayNumber: num(dnum.value), Position: num(pos.value), Hidden: hid.checked })); }
       if (label && label.value !== node.Category) { all.push({ Op: 'updateNode', ViewId: v.Id, NodeId: node.Id, Category: label.value }); }
       for (const r of seasonRows) { if (r.nm.value !== (r.so?.DisplayName ?? '') || r.hd.checked !== !!r.so?.Hidden) { all.push(overrideOp(v, node.Id, r.n, { DisplayName: r.nm.value || null, Hidden: r.hd.checked })); } }
-      if (node.type === 'item' ? eDate.value : (eSeason.value !== '' && eEp.value !== '' && (eDate.value || eHide.checked))) {
-        all.push({ Op: 'setEntryOverride', ViewId: v.Id, NodeId: node.Id, Season: node.type === 'item' ? null : num(eSeason.value), Episode: node.type === 'item' ? null : num(eEp.value), Date: eDate.value ? new Date(eDate.value + 'T00:00:00Z').toISOString() : null, Hidden: node.type === 'item' ? false : eHide.checked });
-      }
+      const entryOp = entryOverrideOp(v, node, { season: num(eSeason.value), episode: num(eEp.value), date: eDate.value, hidden: eHide.checked, hideTouched });
+      if (entryOp) { all.push(entryOp); }
       all.push(...ops);
       x.close();
       if (all.length) { act(`Edit ${d.title}`, all, `${d.title} updated.`); }
@@ -361,6 +398,7 @@ export function createOrdersEditor({ franchiseId, detail, names: seedNames, conf
       node.type === 'item' && !parent ? btn('place', node.Anchor ? `Change where ${d.title} sits between episodes` : `Place ${d.title} between episodes`, () => editAnchor(node)) : null,
       btn('tune', `Edit settings of ${d.title}`, () => details(node)),
       node.type !== 'group' ? btn(d.hidden ? 'visibility' : 'visibility_off', d.hidden ? `Show ${d.title}` : `Hide ${d.title}`, () => act(`${d.hidden ? 'Show' : 'Hide'} ${d.title}`, hideOps([node.Id], !d.hidden), `${d.title} ${d.hidden ? 'shown' : 'hidden'}.`)) : null,
+      node.type === 'group' ? btn('folder_off', `Dissolve group ${d.title}, keeping its entries`, () => dissolve([node.Id])) : null,
       btn('delete', `Remove ${d.title} from this order`, () => removeEntries([node.Id]), 'foDanger'));
     const handle = h('button', { type: 'button', class: 'emby-button foHandle', 'data-handle': '', 'aria-label': `Drag ${d.title}. Or use the move buttons, or Alt and the arrow keys.`, title: 'Drag to reorder' }, icon('drag_indicator'));
     const head = h('div', { class: 'foSeqMain' }, check, handle, node.type === 'group' ? h('span', { class: 'foSeqGroupIcon', 'aria-hidden': 'true' }, icon('folder')) : thumb(d.itemId, d.title), text, actions);
@@ -403,7 +441,7 @@ export function createOrdersEditor({ franchiseId, detail, names: seedNames, conf
     const ids = [...selected];
     bulk.replaceChildren(h('b', { class: 'foBulkCount' }, `${plural(n, 'entry', 'entries')} selected`),
       ...[['Move up', () => stepMany(-1)], ['Move down', () => stepMany(1)], ['Move to…', () => moveDialog(ids)], ['Hide', () => act(`Hide ${n} entries`, hideOps(ids.filter((id) => findNode(view(), id)?.type !== 'group'), true), `${n} entries hidden.`)],
-        ['Show', () => act(`Show ${n} entries`, hideOps(ids, false), `${n} entries shown.`)], ['Label…', () => labelDialog(ids)], ['Reset customisations', () => resetOverrides(ids)], ['Remove from order', () => removeEntries(ids), 'foDanger']]
+        ['Show', () => act(`Show ${n} entries`, hideOps(ids, false), `${n} entries shown.`)], ['Label…', () => labelDialog(ids)], ['Reset customisations', () => resetOverrides(ids)], ...(ids.some((id) => findNode(view(), id)?.type === 'group') ? [['Dissolve group', () => dissolve(ids)]] : []), ['Remove from order', () => removeEntries(ids), 'foDanger']]
         .map(([t, fn, cls]) => h('button', { type: 'button', class: `emby-button raised foBtn ${cls || ''}`, onclick: fn }, t)),
       h('button', { type: 'button', class: 'emby-button raised foBtn', onclick: () => { selected = new Set(); rows.clear(); paintList(); } }, 'Clear selection'));
   }
@@ -454,9 +492,9 @@ export function createOrdersEditor({ franchiseId, detail, names: seedNames, conf
     const steps = draft.steps.length;
     bar.hidden = !dirty;
     bar.replaceChildren(h('span', { class: 'foWsChip warn' }, icon('edit'), ` Unsaved: ${plural(steps, 'change')}`),
-      h('span', { class: 'foHint foWsNeeds', role: 'status' }, errors.length ? `Fix ${plural(errors.length, 'problem')} to save.` : busy ? 'Checking…' : ''), h('span', { style: 'flex:1' }),
+      h('span', { class: 'foHint foWsNeeds', role: 'status' }, errors.length ? `Fix ${plural(errors.length, 'problem')} to save.` : isBusy() ? 'Checking…' : ''), h('span', { style: 'flex:1' }),
       h('button', { type: 'button', class: 'emby-button raised', onclick: cancel }, 'Cancel'),
-      h('button', { type: 'button', class: 'emby-button raised button-submit', disabled: blocked || busy, onclick: save }, 'Save viewing orders'));
+      h('button', { type: 'button', class: 'emby-button raised button-submit', disabled: blocked || isBusy(), onclick: save }, 'Save viewing orders'));
     notify?.();
   }
   const jump = (p) => { if (p.ViewId && p.ViewId !== view().Id) { viewId = p.ViewId; rows.clear(); paintToolbar(); paintList(); } focusRow(p.NodeId); };
@@ -466,10 +504,10 @@ export function createOrdersEditor({ franchiseId, detail, names: seedNames, conf
     await draft.discard(); banner = null; problem = null; selected = new Set(); rows.clear(); viewId = doc().Views.some((o) => o.Id === viewId) ? viewId : doc().Views[0].Id; paintAll(); announce('Changes discarded.');
   };
   const save = async () => {
-    busy = true; paintBar();
-    const r = await draft.save();
-    busy = false;
-    if (r.ok) { banner = { kind: 'ok', text: 'Viewing orders saved.' }; problem = null; rows.clear(); viewId = doc().Views.some((o) => o.Id === viewId) ? viewId : doc().Views[0].Id; onSaved?.(r.saved); announce('Saved.'); }
+    inflight++; paintBar();
+    const r = await draft.save().finally(() => { inflight--; });
+    if (r.ok && r.empty) { paintAll(); return; }   // a second Save (a repeated Ctrl+S) after the first finished has nothing left to save
+    if (r.ok) { banner = { kind: 'ok', done: true, text: 'Viewing orders saved.' }; problem = null; rows.clear(); viewId = doc().Views.some((o) => o.Id === viewId) ? viewId : doc().Views[0].Id; onSaved?.(r.saved); announce('Saved.'); }
     else if (r.conflict) { banner = conflictBanner(); announce('The franchise was changed by someone else. Your changes are kept.'); }
     else { problem = r.error ? await explain(r.error) : 'Saving failed. Your changes are kept.'; announce(problem); }
     paintAll();
@@ -488,7 +526,7 @@ export function createOrdersEditor({ franchiseId, detail, names: seedNames, conf
     paintAll();
   };
   const reload = async () => {
-    try { const latest = await call('GET', ADMIN + franchiseId); await draft.discard(); await draft.rebase(latest); banner = { kind: 'ok', text: 'Loaded the latest version.' }; } catch (e) { problem = await explain(e); }
+    try { const latest = await call('GET', ADMIN + franchiseId); await draft.discard(); await draft.rebase(latest); banner = { kind: 'ok', done: true, text: 'Loaded the latest version.' }; } catch (e) { problem = await explain(e); }
     rows.clear(); viewId = doc().Views.some((o) => o.Id === viewId) ? viewId : doc().Views[0].Id; paintAll();
   };
   const paintBanner = () => {
@@ -540,6 +578,7 @@ export function createOrdersEditor({ franchiseId, detail, names: seedNames, conf
     ensureNames();
     const v = view(); if (!v) { return; }
     const r = draft.result;
+    if (banner?.done && draft.isDirty()) { banner = null; }   // "saved" is no longer true of what is on screen once there are new changes (L3)
     if (r?.Stale && !banner && draft.isDirty()) { banner = conflictBanner(); banner.text = 'Someone else saved this franchise while you were editing. You can keep editing; before saving, reapply your changes on the latest version.'; banner.actions = [['Reapply my changes on the latest version', reapply]]; paintBanner(); }
     paintToolbar(); paintList(); paintBar(); paintBanner(); loadTimeline(true);
   }

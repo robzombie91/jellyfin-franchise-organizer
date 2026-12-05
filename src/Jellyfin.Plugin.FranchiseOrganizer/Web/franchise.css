@@ -448,4 +448,4 @@ a.foOpen { text-decoration: none; }
 .foOrdersHost { min-width: 0; }
 .foReset { margin-left: .8em; color: color-mix(in srgb, var(--fo-accent) 40%, var(--fo-fg)); }
 
-.foOrders [hidden], .foPicker [hidden], .foSeqMore[hidden] { display: none !important; }
+.foOrders [hidden], .foPicker [hidden], .foSeqMore[hidden], .foWsModal [hidden] { display: none !important; }

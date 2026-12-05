@@ -45,3 +45,34 @@ test('only single items go into a group, groups never nest, and an anchored item
   assert.equal(dropVerdict(view, ['nope'], null, 0).ok, false);
   assert.equal(dropVerdict(view, ['m2'], 'missing', 0).ok, false);
 });
+
+// ---- L5: editing a date never un-hides an episode, hiding never erases a date correction
+import { entryOverrideOp } from '../../src/Jellyfin.Plugin.FranchiseOrganizer/Web/orders.js';
+const ov = (extra) => ({ Id: 'v', EntryOverrides: [{ Key: { NodeId: 'n', Season: 1, Episode: 2 }, Date: '2001-05-05T00:00:00Z', Hidden: true, ...extra }], SectionOverrides: [] });
+const series = { type: 'series', Id: 'n' };
+
+test('L5: a new date on an episode that was hidden keeps it hidden', () => {
+  const op = entryOverrideOp(ov(), series, { season: 1, episode: 2, date: '2002-02-02', hidden: false, hideTouched: false });
+  assert.equal(op.Hidden, true);
+  assert.equal(op.Date, '2002-02-02T00:00:00.000Z');
+});
+
+test('L5: hiding an episode with a date correction keeps the date; restoring needs an explicit uncheck', () => {
+  const view = ov({ Hidden: false });
+  assert.deepEqual([entryOverrideOp(view, series, { season: 1, episode: 2, date: '', hidden: true, hideTouched: true })].map((o) => [o.Hidden, o.Date]), [[true, '2001-05-05T00:00:00Z']]);
+  const un = entryOverrideOp(ov(), series, { season: 1, episode: 2, date: '', hidden: false, hideTouched: true });
+  assert.deepEqual([un.Hidden, un.Date], [false, '2001-05-05T00:00:00Z']);
+});
+
+test('L5: nothing touched sends nothing; an incomplete episode key sends nothing; another episode is not affected by this one\'s override', () => {
+  assert.equal(entryOverrideOp(ov(), series, { season: 1, episode: 2, date: '', hidden: true, hideTouched: false }), null);
+  assert.equal(entryOverrideOp(ov(), series, { season: 1, episode: null, date: '2002-02-02', hidden: false, hideTouched: false }), null);
+  const other = entryOverrideOp(ov(), series, { season: 1, episode: 3, date: '2002-02-02', hidden: false, hideTouched: false });
+  assert.deepEqual([other.Hidden, other.Episode], [false, 3]);
+});
+
+test('L5: an item entry takes a sort date and has no visibility override', () => {
+  const item = { type: 'item', Id: 'i' };
+  const op = entryOverrideOp({ Id: 'v', EntryOverrides: [], SectionOverrides: [] }, item, { season: null, episode: null, date: '2003-03-03', hidden: true, hideTouched: true });
+  assert.deepEqual([op.Season, op.Episode, op.Hidden, op.Date], [null, null, false, '2003-03-03T00:00:00.000Z']);
+});

@@ -2,7 +2,20 @@
 // Jellyfin's own item data, images and watched state. All ordering comes from the plugin's API; nothing is computed here.
 const PAGE = 50;
 // The user's saved choice of viewing order and mode (server side, per user and franchise). Written only when the user chooses; see prefs.js.
-const prefsClient = createPrefs((method, path, body) => ApiClient.ajax({ type: method, url: ApiClient.getUrl(path), dataType: method === 'DELETE' ? 'text' : 'json', contentType: 'application/json', data: body === undefined ? undefined : JSON.stringify(body) }));
+// The server refuses a write or a reset that is based on an old revision with 409 and the current state in the body; prefs.js adopts that state and does not retry.
+const prefsRequest = (method, path, body) => ApiClient.ajax({ type: method, url: ApiClient.getUrl(path), dataType: 'json', contentType: 'application/json', data: body === undefined ? undefined : JSON.stringify(body) })
+  .catch(async (e) => {
+    if (e?.status !== 409) { throw e; }
+    let current = null;
+    try { current = await e.json(); } catch { /* prefs.js asks the server instead */ }
+    throw Object.assign(new Error('The saved view was changed elsewhere.'), { status: 409, state: current });
+  });
+// Another window or device saved a choice first: what is saved is now what the server says. What is on screen is left as the user chose it; the next visit shows the saved choice.
+const prefsClient = createPrefs(prefsRequest, { onConflict: (id, current) => {
+  if (state.franchise?.Id !== id) { return; }
+  state.saved = current && (current.viewId || current.mode) ? { viewId: current.viewId, mode: current.mode, stale: current.stale } : null;
+  toast('Your saved view was changed in another window or on another device, and that choice was kept. Choose again to replace it.');
+} });
 const state = { saved: null, mode: 'flat', params: null, franchise: null, views: null, source: null, next: null, nextFor: null, browser: null, token: 0 };
 // Only a return (Back/Forward, which is how the player and an item page give the page back) restores the remembered season and scroll; any new navigation, also to a
 // link or a hash written by script, opens the Next Up season. popstate cannot tell them apart (a link click and a hash write fire it too), so the Navigation API's
@@ -17,7 +30,7 @@ let placeTimer = 0;
 const api = (path, params) => ApiClient.ajax({ type: 'GET', url: ApiClient.getUrl('FranchiseOrganizer/' + path, params), dataType: 'json' });
 const TICKS = 10000000;
 
-import { h, toast, icon, plural, artworkImage, loads } from './dom.js';
+import { h, toast, icon, plural, artworkImage, loads, formatDay } from './dom.js';
 import { createEpisodeBrowser } from './episodes.js';
 import { readState, writeState, isStandalone, episodeNumber } from './seasons.js';
 import { createPrefs, effective } from './prefs.js';
@@ -92,7 +105,7 @@ export async function show(params) {
       if (saved?.stale) { // the saved order was deleted: clear what is left of it, keep the saved mode
         const mode = saved.mode;
         state.saved = mode ? { viewId: null, mode, stale: false } : null;
-        prefsClient.reset(id).then(() => mode && prefsClient.save(id, { mode }));
+        prefsClient.reset(id).then((r) => r.ok && mode && prefsClient.save(id, { mode }));
       }
       state.source = await sourceItem(franchise);
       if (token !== state.token) { return; }
@@ -115,7 +128,14 @@ export async function show(params) {
 async function resetSaved() {
   const id = state.franchise?.Id;
   if (!id) { return; }
-  if (!(await prefsClient.reset(id))) { toast('Your saved view could not be reset.'); return; }
+  const result = await prefsClient.reset(id);
+  if (result.conflict) { // someone else chose after this page last read it: nothing was reset; show what is saved now
+    state.saved = result.state && (result.state.viewId || result.state.mode) ? { viewId: result.state.viewId, mode: result.state.mode, stale: result.state.stale } : null;
+    toast('Your saved view was changed in another window or on another device, so it was not reset. Reset again to forget the current choice.');
+    show(state.params);
+    return;
+  }
+  if (!result.ok) { toast('Your saved view could not be reset.'); return; }
   state.saved = null;
   const before = location.hash;
   go({ view: null, mode: null, node: null, season: null, from: null });
@@ -495,7 +515,7 @@ async function renderTimeline(token, body, view, order) {
 
 function timelineRow(e) {
   const item = e.Item;
-  const when = e.Date ? new Date(e.Date).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : null;
+  const when = formatDay(e.Date);
   const source = { Inherited: 'date taken from neighbouring episodes', Override: 'date set by an administrator', None: '' }[e.DateSource];
   const row = h('div', { class: 'foRow', 'data-index': e.Index },
     h('div', { class: 'foIndex' }, e.Index + 1),

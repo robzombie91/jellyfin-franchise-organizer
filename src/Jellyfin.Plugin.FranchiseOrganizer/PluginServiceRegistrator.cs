@@ -48,11 +48,11 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
             var store = new UserPreferenceStore(Root(provider), provider.GetRequiredService<ILogger<UserPreferenceStore>>());
             try
             {
-                // Preferences of users that no longer exist go with them (Jellyfin 12.4 offers no deletion hook to plugins that is relied on here).
+                // Preferences of users that no longer exist are set aside (not deleted). If the user list cannot be read, or is empty, nothing is touched.
                 var users = provider.GetRequiredService<MediaBrowser.Controller.Library.IUserManager>();
-                store.PruneUsers(id => users.GetUserById(id) is not null);
+                store.QuarantineUnknownUsers(users.GetUsers().Select(u => u.Id).ToList(), DateTime.UtcNow);
             }
-            catch (Exception ex) when (ex is IOException or InvalidOperationException)
+            catch (Exception ex) when (ex is IOException or InvalidOperationException or NullReferenceException or ObjectDisposedException)
             {
                 // Leftover files are harmless.
             }
