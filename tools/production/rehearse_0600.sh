@@ -155,12 +155,12 @@ h native-backup
 h native-listing
 
 echo "--- quarantine: a preference file of a user that does not exist is moved aside, never deleted"
-stray="ffffffff-ffff-4fff-8fff-ffffffffffff.json"
+stray="ffffffffffff4fff8fffffffffffffff.json"
 first="$(ls "$PREFS"/*.json | head -1)"
 cp -p "$first" "$PREFS/$stray"; strayhash="$(sha256sum "$PREFS/$stray" | cut -d' ' -f1)"
 restart
 check "the stray file left the preferences folder" test ! -e "$PREFS/$stray"
-check "and is in quarantine, byte-identical" bash -c 'for f in "$0"/quarantine/ffffffff-ffff-4fff-8fff-ffffffffffff.*.json; do [ "$(sha256sum "$f" | cut -d" " -f1)" = "$1" ] && exit 0; done; exit 1' "$PREFS" "$strayhash"
+check "and is in quarantine, byte-identical" bash -c 'for f in "$0"/quarantine/ffffffffffff4fff8fffffffffffffff.*.json; do [ "$(sha256sum "$f" | cut -d" " -f1)" = "$1" ] && exit 0; done; exit 1' "$PREFS" "$strayhash"
 check "the real users' preference files are byte-identical" test "$(pfiles)" = "$prefs_before"
 h prefs-check "after quarantine"
 
