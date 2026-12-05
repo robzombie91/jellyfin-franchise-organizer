@@ -40,10 +40,10 @@ await session(base, resolve(out), async (env) => {
     await shot('21-light-anchor'); await t.btnText('Cancel', '.foAnchorBox'); await t.discard();
     // saved-view controls on the franchise page
     const id = (await t.api('GET', 'Admin/Franchises')).Items.find((f) => f.Name === 'Alpha Beta').Id;
-    await t.api('PUT', `Preferences/${id}`, { Mode: 'manual' });
+    await t.api('PUT', `Preferences/${id}`, { Mode: 'manual', IfRev: (await t.api('GET', `Preferences/${id}`)).Rev });
     await js(`(location.hash = '#/home', 1)`); await sleep(1000); await navigate(`${base}/web/#/franchise?id=${id}`); await waitFor(`!!document.querySelector('.foReset')`, 'reset control', 40000); await sleep(1500);
     const rc = await colours('.foReset'); ok(ratio(rc.fg, rc.bg) >= 3, `"Reset saved view": contrast ${ratio(rc.fg, rc.bg).toFixed(1)}:1 (${rc.fg} on ${rc.bg})`);
-    await shot('22-light-saved-view'); await t.api('DELETE', `Preferences/${id}`);
+    await shot('22-light-saved-view'); await t.api('DELETE', `Preferences/${id}?ifRev=${(await t.api('GET', `Preferences/${id}`)).Rev}`);
   } finally {
     const back = await useTheme('dark'); ok(back.includes('themes/dark/'), `dark theme restored (${back})`);
   }

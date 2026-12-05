@@ -14,6 +14,11 @@ Captured on the isolated test instance (synthetic fixtures, Jellyfin 12.4, Firef
 | 08 | Franchise page with a saved view and mode and the "Reset saved view" control |
 | 09, 11, 12, 13 | Phone (390 px): editor, unsaved draft, picker, anchor dialog |
 | 10 | Tablet (820 px) editor |
-| 14, 15, 16 | Real Jellyfin light theme: editor, anchor dialog, saved-view control (on the franchise page; the administration dashboard stays dark under Jellyfin's light theme, see the report) |
+| 14, 15 | The administration dashboard with Jellyfin's **light theme selected**: the dashboard (sidebar and page) stays dark under that theme in Jellyfin 12.4, so these show the editor and the anchor dialog in the dashboard's own appearance, not a light rendering of them |
+| 16 | The franchise page (not the dashboard) under the light theme: saved view and the "Reset saved view" control |
+| 17 | Removing a group: the confirmation counts the group's entries, names the members that would leave the franchise, and offers "Dissolve group, keep entries" (review finding M1) |
+| 18 | After dissolving: the group is gone and both films keep their order where the group stood |
+
+Screenshots 03, 05 and 13 were recaptured after the review: 03 and 13 show the real episode counts per season; 05 shows an active selection with the bulk-action bar visible.
 
 Performance figures: `../perf-9.2.json`.

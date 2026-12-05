@@ -16,20 +16,21 @@ Branch `phase-9.2-visual-editor`. Not merged, not versioned, not packaged, not d
 ## API and storage changes (all additive)
 - New: `Admin/Franchises/{id}/Draft/Preview`, `Admin/Franchises/{id}/Draft`, `Preferences/{franchiseId}` (GET, PUT, DELETE).
 - Operations reuse `ViewEditor`; new `updateNode`, `setDefaultView`; client-chosen entry and order IDs.
-- Storage: `preferences/<userId>.json` (schemaVersion 1, atomic writes, skipped when unchanged, unreadable files kept as `.unreadable`, 500 franchises per user, removed with the franchise or user). Franchise documents are unchanged (no schema bump).
+- Storage: `preferences/<userId>.json` (schemaVersion 1, atomic writes, skipped when unchanged, unreadable files kept as `.unreadable`, 500 franchises per user, removed with the franchise; files of users that no longer exist are moved to `preferences/quarantine/`, never deleted). Each (user, franchise) entry carries a server-counted revision `Rev`; PUT needs `IfRev` and DELETE needs `?ifRev=` (428 without, 409 with the authoritative state when stale). Files from the first 9.2 build (with `seq`, no `rev`) load as revision 0. Franchise documents are unchanged (no schema bump).
 
 ## Security and integrity
 - Draft endpoints are administrator-only; limits: 1 MiB body (clean 413 before binding), 1000 operations, page size 200, two concurrent previews (429).
 - Preferences use the authenticated user only; API keys are refused; a `userId` in the request is ignored; users cannot read or write a franchise they cannot see (404). `PreferencesController` is the single documented exemption from the elevation rule (it writes only the caller's own data).
-- A late write with a lower sequence number never replaces a newer one. Preference writes never touch franchise documents or administrative ETags [RUN].
-- Export excludes preferences (xUnit). Older versions read only `franchises/` and backup folders [SRC FranchiseStore]; the 0.5.0.0 plugin was started on the data folder with preferences present: it lists and reads all franchises and leaves the files untouched [RUN]. Jellyfin's own server backup is expected to include the plugin data folder, hence the preferences [HYP, not verified].
+- Concurrency is decided by the server's revision, never by a device clock (review M2): a write based on an old revision (a delayed request, another tab or device) is refused with 409 and the current state, nothing is written and the client does not retry; a reset also raises the revision and leaves a tombstone, so a delayed older write cannot bring a choice back. Preference writes never touch franchise documents or administrative ETags [RUN].
+- **Backups (corrected after review, M3).** Jellyfin 12.4's own backup (`BackupService.cs:407-456` [SRC]) archives only top-level config `*.xml/*.json`, `config/users`, `config/ScheduledTasks`, the root folder and `data/{collections,playlists,ScheduledTasks,subtitles,trickplay,metadata}`. It does **not** include `plugins/configurations/`, so neither franchise documents nor viewing preferences are in it: Jellyfin's native backup alone is **insufficient** for this plugin. Three different things: (1) the project's full production backup (`tools/production/jfu-server.sh backup`, and the pre-upgrade snapshot) copies the whole data folder including `plugins/configurations/FranchiseOrganizer/` and therefore the preferences [SRC jfu-server.sh:159, 230]; (2) the franchise export deliberately excludes personal preferences (xUnit); (3) Jellyfin's native backup includes neither. Whether restore from (1) brings preferences back is to be verified in the release rehearsal [HYP until then].
+- Older versions read only `franchises/` and backup folders [SRC FranchiseStore]; the 0.5.0.0 plugin was started on the data folder with preferences present: it lists and reads all franchises and leaves the files untouched [RUN].
 
 ## Tests
 | Layer | Result |
 |---|---|
-| xUnit (`./build.sh`) | 353 passed |
-| `node --test tests/web` | 53 passed |
-| `phase92_api.py` (isolated instance: authorization, limits, preview writes nothing, preview == saved in manual and chronological order, atomic save, 412/428, two-user isolation, restart persistence, 0.5.0.0 rollback) | 43/43 |
+| xUnit (`./build.sh`) | 362 passed (after the review remediation) |
+| `node --test tests/web` | 85 passed (after the review remediation) |
+| `phase92_api.py` (isolated instance: authorization, limits, preview writes nothing, preview == saved in manual and chronological order, atomic save, 412/428, two-user isolation, restart persistence, 0.5.0.0 rollback) | 58/58 after remediation (revision protocol, stale/delayed/reset, chunked 413) |
 | `phase92.mjs` editor, orders, picker, prefs (real browser: mouse drag, keyboard, undo/redo, anchors, bulk, 412 conflict reapply, 720-episode picker paging, saved views, rapid switching, deleted order, ETag unchanged) | all passed |
 | `phase92b.mjs` phone 390 and tablet 820 (no horizontal overflow, targets at least 38 px, touch drag, picker and anchor dialog fit) | all passed |
 | `light92.mjs` real Jellyfin light theme (contrast checks) | all passed |
@@ -46,6 +47,9 @@ Not repeated: the full regression suites and upgrade rehearsal (no change to doc
 | Solo Films | 3 | 170 | 1 | 325 (1 req) | 24 (1 req) | 445 (3 rows) |
 
 Open is the time to build the editor when the tab is selected (editors are cached per franchise; the first open costs one request). Search includes the 300 ms debounce. Rows are capped at 100 with "Show more"; the Pokémon franchise (about 1,300 entries) shows 38 top-level rows. A draft step on Pokémon costs about 0.4 s because the server re-applies the whole draft to a document of that size. The 720-episode Marathon season is one entry and loads no episodes until previewed or picked. The franchise page itself is unchanged except for one preference read.
+
+## Review remediation
+The independent review (`PHASE_9_2_REVIEW.md`) found one High and four Medium issues and seven Low; all are resolved there, finding by finding.
 
 ## Findings along the way
 - Jellyfin's light theme does not change the administration dashboard (surfaces stay dark, text stays white); the franchise page does go light. Fixed: "Reset saved view" had 2.6:1 contrast on the light page; now readable.

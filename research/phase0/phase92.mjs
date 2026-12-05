@@ -168,7 +168,7 @@ await session(resolve(base) === base ? base : base, resolve(out), async (env) =>
     await btnText('Move up', '.foSeqBulk'); await idle(); await sleep(400);
     ok(JSON.stringify(await titles()) === JSON.stringify(['Alpha Saga', 'Beta Saga', 'Beta Movie', 'Alpha Movie']), `Move up moves the block together: ${await titles()}`);
     await btnText('Remove from order', '.foSeqBulk'); await waitFor(`!!document.querySelector('.foWsModal')`, 'confirm');
-    ok((await text('.foWsModal')).includes('no media, metadata or watched state is touched'), 'removing says it only changes the order');
+    ok((await text('.foWsModal')).includes('never touched'), 'removing says media and metadata are never touched');
     await btnText('Remove from order', '.foWsModal'); await idle(); await sleep(300);
     ok((await titles()).length === 2, 'the two entries are removed from the order'); await shot('05-bulk');
     await btnText('Cancel', '.foOrdersBar'); await confirmYes('Discard changes'); await sleep(500);
@@ -267,7 +267,9 @@ await session(resolve(base) === base ? base : base, resolve(out), async (env) =>
   if (part === 'all' || part === 'prefs') {
     // ---------------------------------------------------------------- saved viewing preferences
     const id = fr[AB]; const pref = () => api('GET', `Preferences/${id}`);
-    await api('DELETE', `Preferences/${id}`);
+    const forget = async () => api('DELETE', `Preferences/${id}?ifRev=${(await pref()).Rev}`);
+    const other = async (body) => api('PUT', `Preferences/${id}`, { ...body, IfRev: (await pref()).Rev });   // another device or window of the same user
+    await forget();
     await restoreView(AB);
     // a second order so that a choice of order exists
     const d0 = await api('GET', `Admin/Franchises/${id}`);
@@ -290,7 +292,24 @@ await session(resolve(base) === base ? base : base, resolve(out), async (env) =>
     for (const m of ['Seasons', 'By series', 'Chronological', 'Timeline', 'Seasons']) { await js(`(([...document.querySelectorAll('.foMode')].find((b) => b.textContent === ${q(m)}).click()), 1)`); await sleep(30); }
     await sleep(2500);
     ok((await pref()).Mode === 'flat' && (await mode()) === 'Seasons', `rapid switching ends on the last choice (server: ${(await pref()).Mode})`);
-    // another client (a fresh browser profile is a new session in the next part); here: another user is unaffected
+    // ---- another window or device chooses first (M2): the stale page is refused, adopts the server's state, tells the user, does not retry, and can choose again
+    const pageRev = (await pref()).Rev;
+    await other({ Mode: 'chronological' });                       // accepted first; this page still holds the old revision
+    await js(`(([...document.querySelectorAll('.foMode')].find((b) => b.textContent === 'By series').click()), 1)`); await sleep(2000);
+    ok((await pref()).Mode === 'chronological' && (await pref()).Rev === pageRev + 1, `a choice made on a page holding an old revision is refused; the choice accepted first stays (server: ${(await pref()).Mode})`);
+    ok(/changed in another window/.test(await js(`[...document.querySelectorAll('.foToast')].map((t) => t.textContent).join('|')`)), 'the user is told that another window or device changed the saved view, and that the choice was kept');
+    ok((await mode()) === 'By series', 'what is on screen stays as the user chose it');
+    await click('.foReset'); await sleep(1500);                    // the page adopted the current revision, so a deliberate reset now works
+    ok((await pref()).Mode == null, 'after the conflict a deliberate Reset works (the page adopted the current revision)');
+    await js(`(([...document.querySelectorAll('.foMode')].find((b) => b.textContent === 'Timeline').click()), 1)`); await sleep(1500);
+    ok((await pref()).Mode === 'manual', 'and a deliberate choice is saved again');
+    await other({ Mode: 'grouped' });
+    await click('.foReset'); await sleep(2000);
+    ok((await pref()).Mode === 'grouped', 'a Reset made on a page holding an old revision is refused and changes nothing');
+    ok(/was not reset/.test(await js(`[...document.querySelectorAll('.foToast')].map((t) => t.textContent).join('|')`)), 'and the user is told it was not reset');
+    await click('.foReset'); await sleep(1500);
+    ok((await pref()).Mode == null, 'Reset again then forgets the current choice');
+    await js(`(([...document.querySelectorAll('.foMode')].find((b) => b.textContent === 'Timeline').click()), 1)`); await sleep(1500);   // a saved choice for the reset check below
     // reset
     await click('.foReset'); await sleep(1500);
     const p = await pref(); ok(p === null || (!p.ViewId && !p.Mode), 'Reset saved view clears the server copy');
@@ -301,7 +320,92 @@ await session(resolve(base) === base ? base : base, resolve(out), async (env) =>
     await coldLoad(id);
     await sleep(1500);
     { const p1 = await pref(); ok((await js(`document.querySelector('.foSelectBox')?.value || 'single'`)) !== second && p1.ViewId == null && !p1.Stale, `a deleted saved order falls back to the default and the stale choice is cleared (${JSON.stringify(p1)}; page shows ${await js(`document.querySelector('.foSelectBox')?.value || 'single'`)})`); }
-    await api('DELETE', `Preferences/${id}`);
+    await forget();
+  }
+  if (part === 'all' || part === 'remediation') {
+    // ---------------------------------------------------------------- review remediation: H1, M1, L1, L3, L4, L5, L7
+    await openEditor(AB);
+    const [a, b, c, d] = await titles();   // Alpha Saga, Alpha Movie, Beta Saga, Beta Movie in the fixture
+    const modal = (sel) => js(`!!document.querySelector('.foWsModal ${sel}')`);
+    const discardAll = async () => { if (await barShown()) { await btnText('Cancel', '.foOrdersBar'); await confirmYes('Discard changes'); } };
+    // H1: several entries move together to exactly the intended place
+    await byLabel(`Select ${a}`); await byLabel(`Select ${b}`);
+    ok(await visible('.foSeqBulk'), 'selecting entries shows the bulk bar'); await shot('05-bulk');
+    await btnText('Move down', '.foSeqBulk'); await waitTitles([c, a, b, d]); ok(true, `H1: two selected entries moved down together: ${[c, a, b, d]}`);
+    await btnText('Move down', '.foSeqBulk'); await waitTitles([c, d, a, b]); ok(true, `H1: and again: ${[c, d, a, b]}`);
+    await btnText('Move up', '.foSeqBulk'); await waitTitles([c, a, b, d]); await idle(); await btnText('Move up', '.foSeqBulk'); await waitTitles([a, b, c, d]); ok(true, 'H1: and back up to where they were');
+    await btnText('Clear selection', '.foSeqBulk'); await discardAll(); await waitTitles([a, b, c, d]);
+    await byLabel(`Select ${a}`); await byLabel(`Select ${c}`);
+    const last = await rowRect(d);
+    await dragPoint(await handleOf(a), { x: last.x, y: last.bottom - 4 }); await waitTitles([b, d, a, c]); ok(true, `H1: two non-adjacent selected entries dragged to the end land as a block, in their own order: ${[b, d, a, c]}`);
+    await discardAll(); await waitTitles([a, b, c, d]);
+
+    // M1: group removal says what it does, and a group can be dissolved without losing entries
+    await btnText('Add group', '.foSeqBar'); await waitFor(`!!document.querySelector('.foWsModal input')`, 'ask');
+    await js(`(document.querySelector('.foWsModal input').value = 'Films', 1)`); await btnText('Add group', '.foWsModal');
+    await waitFor(`!!document.querySelector('.foSeq-group')`, 'group row'); await idle();
+    await byLabel(`Select ${b}`); await byLabel(`Select ${d}`); await btnText('Move to…', '.foSeqBulk'); await waitFor(`!!document.querySelector('.foWsModal select')`, 'move dialog');
+    await js(`(() => { const s = document.querySelector('.foWsModal select'); s.value = [...s.options].find((o) => o.textContent.includes('Films')).value; s.dispatchEvent(new Event('change')); return 1; })()`); await btnText('Move', '.foWsModal');
+    await waitFor(`document.querySelectorAll('.foSeqChildren .foSeqRow').length === 2`, 'both films in the group', 8000); await idle();
+    await byLabel('Remove Films from this order'); await waitFor(`!!document.querySelector('.foWsModal')`, 'removal dialog');
+    const dlg = await text('.foWsModal');
+    ok(/2 entries \(1 group and everything in it\)/.test(dlg), 'M1: the confirmation counts the group\'s entries too (2 entries, 1 group)');
+    ok(/would leave the franchise/.test(dlg) && dlg.includes(b) && dlg.includes(d), 'M1: it names the members that would leave the franchise');
+    ok(/never touched/.test(dlg) && /dissolve the group instead/.test(dlg), 'M1: it says media and metadata are never touched and offers dissolving the group');
+    ok(await modal('.foWarn'), 'M1: the franchise consequence is set apart from the order consequence'); await shot('17-group-removal-confirmation');
+    await btnText('Dissolve group, keep entries', '.foWsModal');
+    await waitFor(`!document.querySelector('.foSeq-group')`, 'group gone', 8000); await idle();
+    const dissolved = await titles(); ok(JSON.stringify(dissolved) === JSON.stringify([a, c, b, d]), `M1: dissolving keeps both films, in order, where the group stood: ${dissolved}`);
+    await shot('18-group-dissolved');
+    await discardAll(); await waitTitles([a, b, c, d]);
+    // an entry that another order or an anchor still needs does not leave the franchise: the dialog says nothing changes
+    await rowBtn(a, `Remove ${a}`); await waitFor(`!!document.querySelector('.foWsModal')`, 'removal dialog 2');
+    ok(/would leave the franchise/.test(await text('.foWsModal')) && (await text('.foWsModal')).includes(a), 'M1: removing a series that nothing else uses is announced as leaving the franchise');
+    await btnText('Cancel', '.foWsModal'); await sleep(200); ok(!(await barShown()), 'M1: and Cancel changes nothing');
+
+    // L4: the anchor dialog does not offer "Show more" when every episode is listed
+    await rowBtn(b, `Place ${b}`); await waitFor(`!!document.querySelector('.foAnchorBox .foAnchorSeason')`, 'anchor dialog', 10000);
+    await js(`(([...document.querySelectorAll('.foAnchorBox .foAnchorSeason')].find((x) => x.textContent.startsWith('Season 1'))).click(), 1)`);
+    await waitFor(`!!document.querySelector('.foAnchorEpisodes .foAnchorPick')`, 'episodes'); await sleep(600);
+    ok(await js(`[...document.querySelectorAll('.foAnchorBox button')].filter((x) => x.textContent.includes('Show more') && x.offsetParent !== null).length === 0`), 'L4: no "Show more episodes" when all 4 episodes are shown');
+    ok(!(await text('.foAnchorBox')).includes('? episodes'), 'the season buttons show their episode counts, not "?"');
+    await shot('03-anchor-dialog'); await btnText('Cancel', '.foAnchorBox');
+
+    // L5: a date correction on a hidden episode keeps it hidden; hiding keeps the date
+    const entryDialog = async (season, ep, date, hideClick) => {
+      await rowBtn(a, `Edit settings of ${a}`); await waitFor(`!!document.querySelector('.foWsModal')`, 'settings', 6000);
+      await js(`(() => { const set = (l, v) => { const i = document.querySelector('.foWsModal [aria-label="' + l + '"]'); i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); }; set('Season', ${q(String(season))}); set('Episode', ${q(String(ep))}); ${date ? `set('Sort date', ${q(date)});` : ''} ${hideClick ? `[...document.querySelectorAll('.foWsModal label')].find((l) => l.textContent.includes('hide episode')).querySelector('input').click();` : ''} return 1; })()`);
+      await btnText('Apply', '.foWsModal'); await idle(); await sleep(400);
+    };
+    const chips = () => js(`[...document.querySelectorAll('.foSeqRow')].find((x) => x.dataset.title === ${q(a)}).querySelector('.foSeqChips').textContent`);
+    await entryDialog(1, 1, '', true);
+    ok(/1 episode hidden/.test(await chips()), 'L5: episode S1E1 is hidden');
+    await entryDialog(1, 1, '2002-02-02', false);
+    const c2 = await chips(); ok(/1 episode hidden/.test(c2) && /1 date correction/.test(c2), `L5: giving it a date later does not un-hide it (${c2})`);
+    await entryDialog(1, 1, '', true);
+    ok(!/episode hidden/.test(await chips()) && /1 date correction/.test(await chips()), 'L5: clicking "hide episode" again restores it, and the date correction stays (only an explicit action changes visibility)');
+    await discardAll(); await waitTitles([a, b, c, d]);
+
+    // L1 and L3: Ctrl+S twice in a row saves once; the "saved" message goes away when a new change starts
+    const franchiseRev = async () => Number(/r(\d+)/.exec((await api('GET', `Admin/Franchises/${fr[AB]}`)).ETag)[1]);
+    const revBefore = await franchiseRev();
+    await byLabel(`Move ${a} down`); await waitTitles([b, a, c, d]);
+    await key('.foSeqRow .foSeqText', 's', { ctrlKey: true }); await key('.foSeqRow .foSeqText', 's', { ctrlKey: true });
+    await waitFor(`!!document.querySelector('.foWsBanner.ok')`, 'saved banner', 10000); await idle(); await sleep(600);
+    ok((await franchiseRev()) === revBefore + 1, 'L1: a repeated Ctrl+S saved exactly once (one revision)');
+    ok(!(await barShown()) && /saved/.test(await text('.foWsBanner.ok')), 'L3: the page says it was saved');
+    await byLabel(`Move ${a} up`); await waitTitles([a, b, c, d]);
+    ok(await js(`!document.querySelector('.foWsBanner.ok')`) && await barShown(), 'L3: the "saved" message is gone as soon as a new change makes the draft unsaved');
+    await key('.foSeqRow .foSeqText', 's', { ctrlKey: true }); await waitFor(`!document.querySelector('.foOrdersBar') || getComputedStyle(document.querySelector('.foOrdersBar')).display === 'none'`, 'saved back', 10000); await idle();
+    ok(JSON.stringify(await savedNodes(AB)) === JSON.stringify(startOrder), 'the test left the franchise as it found it');
+
+    // L7: a premiere date is the calendar day the library says, in every time zone
+    const idAB = fr[AB];
+    await js(`(location.hash = '#/home', 1)`); await sleep(1000);
+    await navigate(`${base}/web/#/franchise?id=${idAB}&mode=manual`); await waitFor(`document.querySelectorAll('.foRow').length > 3 && !document.querySelector('.foStatus-loading')`, 'timeline rows', 40000); await sleep(1000);
+    const row = await js(`[...document.querySelectorAll('.foRow')].find((r) => r.textContent.includes('Alpha 1x1'))?.textContent || ''`);
+    const tz = await js(`Intl.DateTimeFormat().resolvedOptions().timeZone + ' ' + new Date().getTimezoneOffset()`);
+    ok(/Mar 2, 2001/.test(row) && !/Mar 1, 2001/.test(row), `L7: Alpha 1x1 (aired 2001-03-02) shows Mar 2, 2001 in this browser's time zone (${tz}): ${row.slice(-40)}`);
   }
   console.log(`errors: ${JSON.stringify(errors.filter((e) => !/favicon|manifest|ResizeObserver/i.test(JSON.stringify(e))).slice(0, 5))}`);
 });

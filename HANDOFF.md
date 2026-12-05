@@ -1,6 +1,13 @@
 # HANDOFF
 
-## Phase 9.2 COMPLETE; waiting at the ACCEPTANCE GATE (2026-12-05, branch `phase-9.2-visual-editor`)
+## Phase 9.2 review remediation DONE; waiting at the REMEDIATION ACCEPTANCE GATE (2026-12-05, branch `phase-9.2-visual-editor`)
+- All findings H1, M1-M4, L1-L7 resolved; see `PHASE_9_2_REVIEW.md` (resolutions, evidence, limitations), D-041, `RELEASE_0.6.0_CHECKLIST.md` (M4: requirements only).
+- Tests: xUnit 362, web 85, `phase92_api.py` 58/58, `phase92.mjs` (all parts incl. new `remediation`), `phase92b.mjs`, `light92.mjs`, `phase93c.mjs`: all passed. Not run: full suites, upgrade rehearsal.
+- Preferences API changed (0.6.0.0 build only): PUT needs `IfRev`, DELETE needs `?ifRev=`; scripts in `research/phase0` updated.
+- NOT done (needs the user): merge, version bump, packaging, push, deployment, `jfu-server.sh` 0.6.0.0 entries, rehearsal, backup/restore verification of `preferences/`.
+- Scratch, uncommitted: `research/phase0/dbg92.mjs`, `clean92.mjs`, `screens92/`.
+
+## (superseded by the remediation above) Phase 9.2 COMPLETE; waiting at the ACCEPTANCE GATE (2026-12-05, branch `phase-9.2-visual-editor`)
 - Implemented per `PHASE_9_2_REPORT.md` (design, API/storage, security, tests, performance, limitations). Screenshots `docs/phase9/screenshots-9.2/`, figures `docs/phase9/perf-9.2.json`. Decision D-040.
 - Tests: xUnit 353, web 53, `phase92_api.py` 43/43 (incl. 0.5.0.0 rollback with a preferences folder), `phase92.mjs` (editor, orders, picker, prefs), `phase92b.mjs` (phone/tablet/touch), `light92.mjs`. Full regression suites and rehearsal not run (no data-integrity change).
 - NOT done: merge to master, version bump to 0.6.0.0, packaging, push, deployment. Jellyfin server backup including `preferences/` is [HYP].

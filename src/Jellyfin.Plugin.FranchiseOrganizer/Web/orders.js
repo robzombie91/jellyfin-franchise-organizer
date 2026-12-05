@@ -361,6 +361,9 @@ export function createOrdersEditor({ franchiseId, detail, names: seedNames, conf
     // date corrections and hidden episodes
     const eo = entryOverrides(v, node.Id);
     const eSeason = field('Season', { type: 'number', value: node.type === 'season' ? node.SeasonNumber : '', size: 5 }); const eEp = field('Episode', { type: 'number', size: 5 }); const eDate = field('Sort date', { type: 'date', size: 12 }); const eHide = h('input', { type: 'checkbox', onchange: () => { hideTouched = true; }, 'aria-label': 'Hide this episode' });
+    // the checkbox shows whether the episode being edited is hidden now; only a click on it changes visibility
+    const syncHide = () => { const se = num(eSeason.value); const ep = num(eEp.value); const ex = se === null || ep === null ? null : entryOverrides(v, node.Id).find((o) => (o.Key.Season ?? null) === se && (o.Key.Episode ?? null) === ep); eHide.checked = !!ex?.Hidden; hideTouched = false; };
+    eSeason.addEventListener('input', syncHide); eEp.addEventListener('input', syncHide);
     body.push(h('h4', {}, node.type === 'item' ? 'Sort date' : 'Date correction or hidden episode'),
       h('div', { class: 'foFormRow' }, node.type === 'item' ? null : [eSeason, eEp], eDate, node.type === 'item' ? null : h('label', { class: 'foWsMode' }, eHide, ' hide episode')),
       ...eo.map((x) => h('div', { class: 'foFormRow' }, h('span', {}, `${x.Key.Season != null ? `S${x.Key.Season}E${x.Key.Episode} ` : ''}${x.Date ? x.Date.slice(0, 10) : ''}${x.Hidden ? ' hidden' : ''}`),
