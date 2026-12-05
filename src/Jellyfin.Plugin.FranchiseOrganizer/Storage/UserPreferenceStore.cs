@@ -10,7 +10,8 @@ namespace Jellyfin.Plugin.FranchiseOrganizer.Storage;
 /// <param name="ViewId">Viewing order.</param>
 /// <param name="Mode">flat, grouped, manual or chronological.</param>
 /// <param name="Updated">When the user last chose.</param>
-public sealed record ViewingPreference(Guid? ViewId, string? Mode, DateTime Updated);
+/// <param name="Seq">The client's sequence number of the choice (milliseconds since 1970 on the choosing device); a write with a lower one is an older choice arriving late and is ignored.</param>
+public sealed record ViewingPreference(Guid? ViewId, string? Mode, DateTime Updated, long Seq = 0);
 
 /// <summary>
 /// Per-user viewing preferences, one small file per user under <c>preferences/</c> in the plugin's data folder (D-040). They are kept apart from
@@ -67,8 +68,9 @@ public sealed class UserPreferenceStore
     /// <param name="viewId">New viewing order, or null to keep.</param>
     /// <param name="mode">New mode, or null to keep.</param>
     /// <param name="now">Current time.</param>
-    /// <returns>The choice after the change.</returns>
-    public ViewingPreference Set(Guid user, Guid franchise, Guid? viewId, string? mode, DateTime now)
+    /// <param name="seq">The client's sequence number; 0 if none.</param>
+    /// <returns>The choice after the change (the stored one, unchanged, if this write is older than it).</returns>
+    public ViewingPreference Set(Guid user, Guid franchise, Guid? viewId, string? mode, DateTime now, long seq = 0)
     {
         if (mode is not null && !ValidMode(mode)) { throw new FranchiseException(FranchiseError.Invalid, "mode must be flat, grouped, manual or chronological."); }
         if (viewId == Guid.Empty) { throw new FranchiseException(FranchiseError.Invalid, "viewId is not valid."); }
@@ -78,7 +80,8 @@ public sealed class UserPreferenceStore
             if (problem is not null) { throw new FranchiseException(FranchiseError.Conflict, problem); }
             var key = franchise.ToString("N");
             var old = file.Franchises.GetValueOrDefault(key);
-            var next = new ViewingPreference(viewId ?? old?.ViewId, mode ?? old?.Mode, now);
+            if (old is not null && seq > 0 && seq < old.Seq) { return old; }   // an older choice that arrived after a newer one
+            var next = new ViewingPreference(viewId ?? old?.ViewId, mode ?? old?.Mode, now, Math.Max(seq, old?.Seq ?? 0));
             if (old is not null && old.ViewId == next.ViewId && old.Mode == next.Mode) { return old; }
             file.Franchises[key] = next;
             if (file.Franchises.Count > MaxPerUser)

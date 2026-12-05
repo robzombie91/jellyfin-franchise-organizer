@@ -413,6 +413,30 @@ public sealed class Phase92Tests : IDisposable
         Assert.Equal("manual", got.Mode);   // the mode survives; only the missing order is dropped
     }
 
+    [Fact]
+    public void AnOlderChoiceArrivingAfterANewerOneDoesNotReplaceIt()
+    {
+        var (u, f, v1, v2) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        _prefs.Set(u, f, v2, "manual", DateTime.UtcNow, 2000);
+        var late = _prefs.Set(u, f, v1, "flat", DateTime.UtcNow, 1000);
+        Assert.Equal((v2, "manual"), (late.ViewId, late.Mode));
+        Assert.Equal((v2, "manual"), (_prefs.Get(u, f)!.ViewId, _prefs.Get(u, f)!.Mode));
+        Assert.Equal(v1, _prefs.Set(u, f, v1, null, DateTime.UtcNow, 3000).ViewId);   // a newer one does
+    }
+
+    [Fact]
+    public async Task PreferencesAreNotInTheExportAndTheStoreScanIgnoresTheirFolder()
+    {
+        var f = await _w.Create("F", MakeSeries("Show", "1", (1, 1)));
+        _prefs.Set(Guid.NewGuid(), f.Document.Id, f.Document.Views[0].Id, "manual", DateTime.UtcNow);
+        var export = await new BackupService(_w.Store, _w.Settings).ExportAsync();
+        Assert.DoesNotContain("preferences", export, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("\"mode\"", export);
+        var (all, unreadable) = await _w.Store.ScanAsync();   // what an older version reads: franchises/ only
+        Assert.Single(all);
+        Assert.Empty(unreadable);
+    }
+
     // ---- access
 
     [Fact]

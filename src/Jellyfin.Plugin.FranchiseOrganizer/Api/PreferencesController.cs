@@ -16,7 +16,8 @@ public record PreferenceDto(Guid? ViewId, string? Mode, DateTime? Updated, bool 
 /// <summary>Request to save a choice. A field left out keeps its saved value.</summary>
 /// <param name="ViewId">Viewing order.</param>
 /// <param name="Mode">flat, grouped, manual or chronological.</param>
-public record PreferenceRequest(Guid? ViewId, string? Mode);
+/// <param name="Seq">Client sequence number (milliseconds since 1970 at the moment of the choice); lets the server drop an older choice that arrives late.</param>
+public record PreferenceRequest(Guid? ViewId, string? Mode, long? Seq = null);
 
 /// <summary>
 /// The signed-in user's own viewing preferences. The user is taken from the authentication context only, never from the request, so nobody can
@@ -63,7 +64,7 @@ public class PreferencesController : ControllerBase
         var views = await _browser.ViewsAsync(user, franchiseId).ConfigureAwait(false);
         if (request.ViewId is { } view && views.All(v => v.Id != view)) { throw new FranchiseException(FranchiseError.Invalid, "That viewing order does not exist."); }
         if (request.ViewId is null && request.Mode is null) { throw new FranchiseException(FranchiseError.Invalid, "Send a viewId, a mode or both."); }
-        return Describe(_store.Set(user, franchiseId, request.ViewId, request.Mode, DateTime.UtcNow), views);
+        return Describe(_store.Set(user, franchiseId, request.ViewId, request.Mode, DateTime.UtcNow, Math.Max(0, request.Seq ?? 0)), views);
     }
 
     /// <summary>Forgets the user's choice ("Reset saved view").</summary>
