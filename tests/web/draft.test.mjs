@@ -122,5 +122,5 @@ test('hide keeps the other fields of the override; move keeps document order and
   assert.deepEqual(moves.map((m) => [m.NodeId, m.Index, m.ParentGroupId]), [['m1', 0, null], ['m3', 1, null]]);
   assert.equal(indexOf(view, 'm2'), 1);
   assert.equal(flatten(view).length, 5);
-  assert.match(uuid(), /^[0-9a-f-]{36}$/);
+  assert.match(uuid(), /^[0-9a-f]{32}$/);   // the server's own spelling, so ids compare equal
 });

@@ -14,6 +14,8 @@ const CATEGORIES = ['Movie', 'Special', 'Ova', 'Short', 'Featurette', 'Other'];
 const KINDS = ['Category', 'Arc', 'Era', 'VirtualSeason'];
 const SHOWN = 100;
 const dash = (id) => (id || '').replace(/-/g, '').toLowerCase();
+// replaceChildren writes the text "null" for a null child: conditional children are dropped here.
+const fill = (el, ...kids) => el.replaceChildren(...kids.flat().filter((k) => k !== null && k !== undefined && k !== false));
 const icon = (name) => h('span', { class: 'material-icons foWsIcon', 'aria-hidden': 'true' }, name);
 
 // What a row says about its entry. Pure: tested in tests/web/orders.test.mjs.
@@ -445,7 +447,7 @@ export function createOrdersEditor({ franchiseId, detail, names: seedNames, conf
     const errors = list_.filter((p) => p.Severity === 'error'); const warnings = list_.filter((p) => p.Severity !== 'error');
     const dirty = draft.isDirty();
     const blocked = errors.length > 0 || (r && r.Valid === false && dirty);
-    problems.replaceChildren(
+    fill(problems, 
       problem ? h('div', { class: 'foWsBanner fail', role: 'alert' }, h('b', {}, 'That change was not made. '), problem, ' ', h('button', { type: 'button', class: 'emby-button raised', onclick: () => { problem = null; paintBar(); } }, 'Dismiss')) : null,
       errors.length ? h('div', { class: 'foWsBanner fail', role: 'alert' }, h('b', {}, `${plural(errors.length, 'problem')} to fix before saving`), h('ul', {}, errors.map((p) => h('li', {}, p.Message)))) : null,
       warnings.length ? h('details', { class: 'foSeqWarnings' }, h('summary', {}, `${plural(warnings.length, 'warning')} (saving is still possible)`), h('ul', {}, warnings.slice(0, 50).map((p) => h('li', {}, p.NodeId ? h('button', { type: 'button', class: 'foLink emby-button', onclick: () => jump(p) }, p.Message) : p.Message)), warnings.length > 50 ? h('li', {}, `…and ${warnings.length - 50} more`) : null)) : null);
@@ -491,7 +493,7 @@ export function createOrdersEditor({ franchiseId, detail, names: seedNames, conf
   };
   const paintBanner = () => {
     const b = banner;
-    bannerBox.replaceChildren(b ? h('div', { class: `foWsBanner ${b.kind}`, role: b.kind === 'conflict' ? 'alert' : 'status' }, b.text, b.list ? h('ul', {}, b.list.map((t) => h('li', {}, t))) : null, ...(b.actions || []).flatMap(([t, fn]) => [' ', h('button', { type: 'button', class: 'emby-button raised', onclick: fn }, t)])) : null);
+    fill(bannerBox, b ? h('div', { class: `foWsBanner ${b.kind}`, role: b.kind === 'conflict' ? 'alert' : 'status' }, b.text, b.list ? h('ul', {}, b.list.map((t) => h('li', {}, t))) : null, ...(b.actions || []).flatMap(([t, fn]) => [' ', h('button', { type: 'button', class: 'emby-button raised', onclick: fn }, t)])) : null);
   };
 
   // ---- the preview of the draft's timeline: the server's own engine, as users will see it
@@ -513,7 +515,7 @@ export function createOrdersEditor({ franchiseId, detail, names: seedNames, conf
     const t = timeline;
     const order = t.order || (view().Ordering === 'Chronological' ? 'chronological' : 'manual');
     const entry = (e) => { const it = e.Item; const anchored = e.SectionNodeId && e.SectionNodeId !== e.NodeId; return h('li', { class: `foTl${anchored ? ' foTlPlaced' : ''}${e.Kind !== 'Episode' ? ' foTlOther' : ''}` }, h('span', { class: 'foTlNum' }, e.Index + 1), h('span', { class: 'foTlName' }, h('b', {}, it?.Name || '(unavailable)'), h('small', {}, [e.Kind, e.SeasonNumber !== null && e.SeasonNumber !== undefined ? `S${e.SeasonNumber}${e.Episode ? 'E' + e.Episode : ''}` : '', e.Date ? e.Date.slice(0, 10) : '', anchored ? 'placed between episodes' : ''].filter(Boolean).join(' · ')))); };
-    previewHost.replaceChildren(h('summary', {}, `Preview of this order as users see it${t.open && t.total ? ` · ${plural(t.total, 'entry', 'entries')}` : ''}`),
+    fill(previewHost, h('summary', {}, `Preview of this order as users see it${t.open && t.total ? ` · ${plural(t.total, 'entry', 'entries')}` : ''}`),
       h('div', { class: 'foWsModes' }, ['manual', 'chronological'].map((o) => h('label', { class: 'foWsMode' }, h('input', { type: 'radio', name: 'foTlOrder', value: o, checked: order === o, onchange: () => { t.order = o; loadTimeline(true); } }), o === 'manual' ? ' In the order of this list' : ' By date'))),
       h('p', { class: 'foHint' }, 'Built by the server from your unsaved changes, with the same rules as the saved order. Nothing is saved.'),
       t.error ? h('p', { class: 'foWarn', role: 'alert' }, t.error) : null, h('ol', { class: 'foTlList', tabindex: 0, 'aria-label': 'Preview entries' }, t.items.map(entry)),

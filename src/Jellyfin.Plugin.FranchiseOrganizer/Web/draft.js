@@ -2,8 +2,9 @@
 // server stored it. Nothing about ordering or validity is decided here: every change is checked, applied and rendered by the server's own engine through the
 // draft Preview endpoint, and Save sends the same operations in one atomic request. This module holds no DOM and is tested on its own (tests/web/draft.test.mjs).
 
+// IDs are written the way the server writes them (32 hex digits, no dashes), so an ID chosen here is the same string when the server sends it back.
 export const uuid = () => (globalThis.crypto?.randomUUID ? globalThis.crypto.randomUUID()
-  : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => { const r = (Math.random() * 16) | 0; return (c === 'x' ? r : (r & 3) | 8).toString(16); }));
+  : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => { const r = (Math.random() * 16) | 0; return (c === 'x' ? r : (r & 3) | 8).toString(16); })).replace(/-/g, '');
 
 // ---- reading the document model (the shape the Admin API returns)
 export const flatten = (view) => (view?.Nodes || []).flatMap((n) => (n.type === 'group' ? [n, ...n.Children] : [n]));
