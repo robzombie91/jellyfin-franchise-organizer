@@ -47,6 +47,8 @@ PREFS="$R/config/plugins/configurations/FranchiseOrganizer/preferences"
 pfiles() { (cd "$PREFS" && sha256sum -- *.json | sort); }
 latest_backup() { ls -d "$R"/backups/[0-9]* | sort | tail -1; }   # a failing helper check is reported and fails the run; it does not stop it
 
+artifacts_intact() { (cd "$old" && sha256sum -c SHA256SUMS >/dev/null 2>&1) && (cd "$new" && sha256sum -c SHA256SUMS >/dev/null 2>&1); }
+artifacts_intact || { echo "ERROR: an artifact folder differs from its SHA256SUMS before the rehearsal starts" >&2; exit 1; }
 python3 -B "$helper" setup
 manifest="$R/out/media-before.json"
 python3 -I "$media" record "$manifest" "$R/media"
@@ -182,4 +184,5 @@ h after-restore
 h compare-up2
 check "FOCUSED config-verify after the restore" python3 -I "$api" config-verify 0.6.0.0 --focused
 compose down >/dev/null 2>&1
+check "both artifact folders are byte-identical to their SHA256SUMS after the rehearsal (nothing wrote into them)" artifacts_intact
 echo "=== 0.5.0.0 -> 0.6.0.0 rehearsal exit $fail"; exit $fail

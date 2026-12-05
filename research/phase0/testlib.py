@@ -1,5 +1,5 @@
 """Helpers shared by the acceptance scripts. Isolated test instance only."""
-import hashlib, json, os, subprocess, time, urllib.request, urllib.error
+import hashlib, json, os, shutil, subprocess, time, urllib.request, urllib.error
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 os.environ.setdefault("JF", "http://" + subprocess.run([HERE + "/harness.sh", "ip"], check=True, capture_output=True, text=True).stdout.strip() + ":8096")
@@ -78,10 +78,28 @@ def restart():
     time.sleep(5)
 
 
+def artifact_unchanged(folder):
+    """True if every file listed in the folder's SHA256SUMS still has its recorded checksum (an archived release artifact)."""
+    listed = [line.split(None, 1) for line in open(os.path.join(folder, "SHA256SUMS")).read().splitlines() if line.strip()]
+    return bool(listed) and all(hashlib.sha256(open(os.path.join(folder, name.strip().lstrip("*")), "rb").read()).hexdigest() == digest for digest, name in listed)
+
+
 def compose_up(plugin_dir=None):
+    """Starts the test instance. The plugin directory that is given is never mounted itself: Jellyfin rewrites meta.json (and more) in a plugin directory it loads, which
+    changed the archived 0.5.0.0 release artifact once. A copy under .data is mounted instead, so release artifacts stay byte-identical."""
     env = {**os.environ, "JF_UID": str(os.getuid()), "JF_GID": str(os.getgid())}
     if plugin_dir:
-        env["FO_PLUGIN_DIR"] = plugin_dir
+        mounted = DATA + "/mounted-plugin"
+        for root, dirs, files in os.walk(mounted):   # an earlier copy of a write-protected artifact is itself write-protected
+            for n in dirs + files:
+                os.chmod(os.path.join(root, n), 0o755)
+        shutil.rmtree(mounted, ignore_errors=True)
+        shutil.copytree(plugin_dir, mounted, copy_function=shutil.copyfile)
+        for root, dirs, files in os.walk(mounted):   # the copy must be writable (Jellyfin writes into it); the source stays as it is
+            os.chmod(root, 0o755)
+            for f in files:
+                os.chmod(os.path.join(root, f), 0o644)
+        env["FO_PLUGIN_DIR"] = mounted
     subprocess.run(["docker", "compose", "up", "-d", "--force-recreate"], cwd=HERE, env=env, check=True, capture_output=True)
     jf.BASE = "http://" + subprocess.run([HERE + "/harness.sh", "ip"], check=True, capture_output=True, text=True).stdout.strip() + ":8096"
     jf.wait_up()

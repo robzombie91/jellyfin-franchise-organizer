@@ -14,4 +14,5 @@ out="${1:-$HOME/jellyfin-unified-prod}/artifact-$version-$commit"
 mkdir -p "$out"
 cp dist/FranchiseOrganizer/Jellyfin.Plugin.FranchiseOrganizer.dll dist/FranchiseOrganizer/meta.json "$out/"
 (cd "$out" && sha256sum Jellyfin.Plugin.FranchiseOrganizer.dll meta.json > SHA256SUMS)
+chmod a-w "$out"/* "$out"   # archived artifacts are read-only; nothing may write into one (Jellyfin rewrites meta.json in any plugin directory it loads)
 echo "artifact: $out"; cat "$out/SHA256SUMS"
