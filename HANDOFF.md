@@ -1,6 +1,15 @@
 # HANDOFF
 
-## Phase 9.2 review remediation DONE; waiting at the REMEDIATION ACCEPTANCE GATE (2026-12-05, branch `phase-9.2-visual-editor`)
+## 0.6.0.0 RELEASE CANDIDATE prepared; waiting at the PRODUCTION DEPLOYMENT GATE (2026-12-05)
+- User accepted the remediation (`9a250d2`, `dfd573a`). Merged into master locally (`09a878d`), version 0.6.0.0 (`6b8df7d`), start-up quarantine fix (`8e1e5bd` = the artifact's source commit), pins (`080cad0`), rehearsal fix and release documents after that. Not pushed, not deployed.
+- Artifact `~/jellyfin-unified-prod/artifact-0.6.0.0-8e1e5bd/` (DLL `9b72eb70fe31d269cc836945fe2f9832df7bed5e8b982b2a2a860cd982528e39`, meta `30c699a98c5292bb0f5349d4ead610d425d52c124c1a74fbdae4c0cbee45766f`), built twice from clean clones: identical; `sha256sum -c` OK after the copy; pinned in `jfu-server.sh` (`V600_*`, pair 0.5.0.0 -> 0.6.0.0, compatible rollback) and `jfu-api.py`.
+- Rehearsal `tools/production/rehearse_0600.sh` **462 PASS, 0 FAIL** (0.5.0.0 -> 0.6.0.0 -> restart -> rollback -> 0.6.0.0, preferences, quarantine, native backup, full backup and restore byte-compared). Details, procedure, rollback and the manual acceptance list: `RELEASE_0.6.0.md`.
+- Found on the way: the rehearsal showed the removed-user preference cleanup only ran when the store was first used (fixed: hosted service at start); and `~/jellyfin-unified-prod/artifact-0.5.0.0-500a89d/meta.json` was found rewritten (checksum differs; DLL intact); I did not change it, restore command in `RELEASE_0.6.0.md`.
+- NOT done (needs the user): push, deployment. Next: the user's deployment decision; then manual acceptance; Phase 9.4 only on request.
+- Scratch, uncommitted: `research/phase0/dbg92.mjs`, `clean92.mjs`, `screens92/`.
+
+
+## (superseded) Phase 9.2 review remediation DONE; waiting at the REMEDIATION ACCEPTANCE GATE (2026-12-05, branch `phase-9.2-visual-editor`)
 - All findings H1, M1-M4, L1-L7 resolved; see `PHASE_9_2_REVIEW.md` (resolutions, evidence, limitations), D-041, `RELEASE_0.6.0_CHECKLIST.md` (M4: requirements only).
 - Tests: xUnit 362, web 85, `phase92_api.py` 58/58, `phase92.mjs` (all parts incl. new `remediation`), `phase92b.mjs`, `light92.mjs`, `phase93c.mjs`: all passed. Not run: full suites, upgrade rehearsal.
 - Preferences API changed (0.6.0.0 build only): PUT needs `IfRev`, DELETE needs `?ifRev=`; scripts in `research/phase0` updated.

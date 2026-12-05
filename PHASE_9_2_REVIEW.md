@@ -39,7 +39,7 @@ Evidence is [RUN] unless tagged. Suites after remediation: xUnit 362, `node --te
 | L3 | "Saved"/"Loaded the latest version" banners are cleared when a new change makes the draft dirty. | Browser. |
 | L4 | `[hidden]` is enforced for the "Show more episodes" control. | Browser (no control when all 4 episodes are listed). |
 | L5 | `entryOverrideOp`: nothing is sent unless a date was typed or the hide box was clicked; an untouched hide keeps the existing value; the box shows the current state of the chosen episode. | `orders.test.mjs`; browser: hide, add a date (stays hidden), click again (restored, date kept). |
-| L6 | Files of unknown users are moved to `preferences/quarantine/<id>.<timestamp>.json`; an empty lookup touches nothing; idempotent. | xUnit. |
+| L6 | Files of unknown users are moved to `preferences/quarantine/<id>.<timestamp>.json` at server start (a hosted service; the first version ran only when the store was first used, corrected during the 0.6.0.0 rehearsal); an empty lookup touches nothing; idempotent. | xUnit. |
 | L7 | `formatDay` renders date-only values in UTC. | `dom.test.mjs` runs five time zones and records the old rendering ("Mar 1, 2001" under America/Los_Angeles); browser (America/New_York): 2001-03-02 shows Mar 2, 2001. |
 
 Visual evidence (`docs/phase9/screenshots-9.2/`): 03 and 13 recaptured (episode counts per season); 05 recaptured (two selected entries, bulk bar visible); 14 and 15 captions corrected (the dashboard stays dark under Jellyfin's light theme, so they show the dashboard's own appearance); 17 (group-removal confirmation) and 18 (group dissolved) added.

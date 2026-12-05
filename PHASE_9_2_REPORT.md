@@ -16,7 +16,7 @@ Branch `phase-9.2-visual-editor`. Not merged, not versioned, not packaged, not d
 ## API and storage changes (all additive)
 - New: `Admin/Franchises/{id}/Draft/Preview`, `Admin/Franchises/{id}/Draft`, `Preferences/{franchiseId}` (GET, PUT, DELETE).
 - Operations reuse `ViewEditor`; new `updateNode`, `setDefaultView`; client-chosen entry and order IDs.
-- Storage: `preferences/<userId>.json` (schemaVersion 1, atomic writes, skipped when unchanged, unreadable files kept as `.unreadable`, 500 franchises per user, removed with the franchise; files of users that no longer exist are moved to `preferences/quarantine/`, never deleted). Each (user, franchise) entry carries a server-counted revision `Rev`; PUT needs `IfRev` and DELETE needs `?ifRev=` (428 without, 409 with the authoritative state when stale). Files from the first 9.2 build (with `seq`, no `rev`) load as revision 0. Franchise documents are unchanged (no schema bump).
+- Storage: `preferences/<userId>.json` (schemaVersion 1, atomic writes, skipped when unchanged, unreadable files kept as `.unreadable`, 500 franchises per user, removed with the franchise; files of users that no longer exist are moved to `preferences/quarantine/` at server start by a hosted service, never deleted). Each (user, franchise) entry carries a server-counted revision `Rev`; PUT needs `IfRev` and DELETE needs `?ifRev=` (428 without, 409 with the authoritative state when stale). Files from the first 9.2 build (with `seq`, no `rev`) load as revision 0. Franchise documents are unchanged (no schema bump).
 
 ## Security and integrity
 - Draft endpoints are administrator-only; limits: 1 MiB body (clean 413 before binding), 1000 operations, page size 200, two concurrent previews (429).
