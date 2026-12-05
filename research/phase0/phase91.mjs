@@ -80,8 +80,6 @@ await session(base, resolve(out), async ({ js, waitFor, shot, navigate, sleep, e
   ok((await count('Saved.')) === 0, 'while unsaved, no "Saved." message is shown (the indicators cannot contradict)');
   for (const sel of ['.foWsSavebar .foWsChip', '.foWsSavebar button', '#foWsSort', '.foWsPanel textarea', '.foWsCard h3']) { const c = await contrast(sel); ok(c !== null && c >= 4.5, `dark theme contrast ${sel}: ${c}`); }
   ok(await js(`getComputedStyle(document.querySelector('.foWsSavebar')).backgroundColor !== 'rgb(255, 255, 255)'`), 'save bar is not white in the dark theme');
-  const loaded = await js(`[...document.querySelectorAll('.foWsPick img')].filter((i) => i.complete && i.naturalWidth > 0).length`);
-  ok(loaded >= 4, `representative artwork: ${loaded} poster/backdrop thumbnails loaded`);
   await shot('91-06-unsaved');
   await clickText('Cancel'); await sleep(400);
   ok(!(await visible('.foWsSavebar')) && (await js(`document.querySelector('#foWsSort').value`)) === '', 'Cancel restores the saved values and hides the bar');
@@ -114,8 +112,13 @@ await session(base, resolve(out), async ({ js, waitFor, shot, navigate, sleep, e
   ok((await pres()).Description === 'My draft after the other admin.', 'after reloading, the save goes through');
 
   // ---- 4. artwork (from members only), display libraries
+  await js(`(document.querySelector('input[name=posterMode][value=member]').click(), 1)`); await sleep(300);
+  await js(`(document.querySelector('input[name=backdropMode][value=member]').click(), 1)`); await sleep(300);
   const members = await js(`[...document.querySelectorAll('input[name=poster]')].length`);
-  ok(members >= 2, `poster choices: automatic + ${members - 1} member(s) (series and movies only)`);
+  ok(members >= 2, `poster choices: ${members} member(s) (series and movies only)`);
+  await sleep(800);
+  const loaded = await js(`[...document.querySelectorAll('.foWsPick img')].filter((i) => i.complete && i.naturalWidth > 0).length`);
+  ok(loaded >= 4, `representative artwork: ${loaded} poster/backdrop thumbnails loaded`);
   await js(`(document.querySelectorAll('input[name=poster]')[1].click(), 1)`); await sleep(300);
   const libName = await js(`document.querySelector('.foPlacement label')?.textContent.trim()`);
   await js(`(document.querySelector('.foPlacement input').click(), 1)`); await sleep(300);
