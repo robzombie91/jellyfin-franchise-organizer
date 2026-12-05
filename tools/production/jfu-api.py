@@ -452,14 +452,19 @@ def config_verify(args):
             result(f"watch states and resume positions identical (user {user[:6]})", not found, found[:20])
     result("saver settings of the existing libraries unchanged", {k: {f["Name"]: saver_summary(f) for f in libraries()}.get(k) for k in base["libraries"]} == base["libraries"])
     if version_tuple(expected) >= (0, 3, 0, 0):
-        client = ["main.js", "browser.js", "editor.js", "library.js", "dom.js", "franchise.css"] + (["order.js", "routes.js"] if version_tuple(expected) >= (0, 3, 1, 1) else []) + (["workspace.js"] if version_tuple(expected) >= (0, 4, 0, 0) else []) + (["seasons.js", "episodes.js"] if version_tuple(expected) >= (0, 5, 0, 0) else [])
+        client = ["main.js", "browser.js", "editor.js", "library.js", "dom.js", "franchise.css"] + (["order.js", "routes.js"] if version_tuple(expected) >= (0, 3, 1, 1) else []) + (["workspace.js"] if version_tuple(expected) >= (0, 4, 0, 0) else []) + (["seasons.js", "episodes.js"] if version_tuple(expected) >= (0, 5, 0, 0) else []) + (["anchors.js", "dnd.js", "draft.js", "orders.js", "picker.js", "prefs.js"] if version_tuple(expected) >= (0, 6, 0, 0) else [])
         served = {}
         for name in client:
             resp = urllib.request.urlopen(f"{URL}/FranchiseOrganizer/Client/{name}", timeout=20)
             served[name] = resp.read().decode("utf-8", "replace")
             result(f"client file {name} is served", resp.status == 200, resp.status)
         # The scripts of a build carry markers of what it changed, so a stale or cached older script is noticed.
-        if version_tuple(expected) >= (0, 5, 0, 0):
+        if version_tuple(expected) >= (0, 6, 0, 0):
+            for name, marker in (("seasons.js", "hostEntry"), ("episodes.js", "createEpisodeBrowser"), ("browser.js", "refreshNext"), ("browser.js", "prefsClient"), ("dom.js", "formatDay"), ("draft.js", "moveOps"), ("draft.js", "dissolveOps"), ("orders.js", "entryOverrideOp"), ("orders.js", "removalEffects"), ("prefs.js", "IfRev"), ("picker.js", "PAGE"), ("anchors.js", "seasonLabel"), ("dnd.js", "insertIndex"), ("workspace.js", "Staging"), ("library.js", "artworkImage"), ("editor.js", "search_")):
+                result(f"served {name} is the 0.6.0.0 script ({marker})", marker in served.get(name, ""))
+            css = urllib.request.urlopen(f"{URL}/FranchiseOrganizer/Client/franchise.css", timeout=20).read().decode("utf-8", "replace")
+            result("served franchise.css carries the 9.2 editor styles (foOrders) and the 9.3 page styles (foScrollBar)", "foOrders" in css and "foScrollBar" in css)
+        elif version_tuple(expected) >= (0, 5, 0, 0):
             for name, marker in (("seasons.js", "hostEntry"), ("seasons.js", "queueFrom"), ("episodes.js", "createEpisodeBrowser"), ("episodes.js", "foRowNote"), ("browser.js", "refreshNext"), ("browser.js", "restoreTop"), ("library.js", "artworkImage"), ("workspace.js", "Staging"), ("editor.js", "search_")):
                 result(f"served {name} is the 0.5.0.0 script ({marker})", marker in served.get(name, ""))
             result("served franchise.css carries the 9.3 page styles (foScrollBar)", "foScrollBar" in urllib.request.urlopen(f"{URL}/FranchiseOrganizer/Client/franchise.css", timeout=20).read().decode("utf-8", "replace"))
