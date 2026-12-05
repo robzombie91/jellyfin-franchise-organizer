@@ -64,7 +64,7 @@ export function openAnchorDialog({ title, itemName, series, current, onApply, on
       const usable = s.IndexNumber !== null && s.IndexNumber !== undefined;
       const twins = st.seasons.filter((x) => x.IndexNumber === s.IndexNumber).length > 1;
       return h('button', { type: 'button', role: 'radio', 'aria-checked': String(st.season?.Id === s.Id), disabled: !usable, class: 'foAnchorPick foAnchorSeason' + (st.season?.Id === s.Id ? ' foOn' : ''), onclick: () => pickSeason(s), title: usable ? s.Name : 'An unnumbered season cannot be used: its place in the list changes when seasons change.' },
-        h('b', {}, seasonLabel(s)), s.Name && s.Name !== seasonLabel(s) ? h('small', {}, ` ${s.Name}`) : null, h('small', {}, ` · ${s.ChildCount ?? '?'} episodes${twins ? ' · same number as another season of this series' : ''}`));
+        h('b', {}, seasonLabel(s)), s.Name && !/^season \d+$|^specials$/i.test(s.Name) && s.Name !== seasonLabel(s) ? h('small', {}, ` ${s.Name}`) : null, h('small', {}, ` · ${s.ChildCount ?? '?'} episodes${twins ? ' · same number as another season of this series' : ''}`));
     }));
     if (!st.seasons.length) { seasonBox.append(h('p', { class: 'foHint' }, 'This series has no seasons in the library.')); }
   };

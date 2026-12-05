@@ -31,7 +31,7 @@ export function describe(i) {
   return parts.join(' · ');
 }
 
-export const fetchSeasons = async (seriesId) => (await ApiClient.getJSON(ApiClient.getUrl(`Shows/${seriesId}/Seasons`, { userId: ApiClient.getCurrentUserId() }))).Items;
+export const fetchSeasons = async (seriesId) => (await ApiClient.getJSON(ApiClient.getUrl(`Shows/${seriesId}/Seasons`, { userId: ApiClient.getCurrentUserId(), fields: 'ChildCount' }))).Items;
 
 export function createPicker({ seriesOptions, status, onAdd, onPlace }) {
   // status(item) -> { added: bool, note: string } says whether the result is already in the order being edited.

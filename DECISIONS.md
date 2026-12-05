@@ -245,3 +245,11 @@ Accepted from the Opus review of the 9.1 checkpoint (`PHASE_9_1_REVIEW.md`). Imp
 - **Icons are Material Icons** (`icon()` in dom.js, aria-hidden, with text or aria-label) instead of Unicode glyphs on the page. The grouped (By series), Timeline and Chronological modes keep their existing renderers; the hero offers them as buttons.
 - **Not done (9.4):** timeline grid redesign and virtualization. Mobile-app icon defect could not be reproduced here (no app); the Unicode glyphs on this page were replaced as the likely cause.
 
+
+## D-040 · PROPOSED (2026-12-05) · Phase 9.2 draft editor and viewing preferences (0.6.0.0)
+- **The draft is an operation list, validated by the server.** The client keeps no ordering engine: each step is previewed through `Draft/Preview` (same `ViewEditor` functions and the same timeline engine as saving), and Save posts the same operations atomically with If-Match. Preview equals saved was verified for manual and chronological order [RUN].
+- **Additive API only; no document schema change.** New operations `updateNode` and `setDefaultView`; client-chosen entry and order IDs so later steps can refer to earlier ones. The default order is the first view.
+- **Preferences live in their own store** (`preferences/<userId>.json`), never in franchise documents, so a preference write cannot change an ETag or conflict with an administrator. Older versions ignore the folder [SRC/RUN]. Writes carry a client sequence number; a lower one is ignored, so rapid changes cannot be overwritten by a late older one.
+- **Precedence:** address, then a valid saved choice, then the first order and mode "flat" (the mode default stays flat so existing links and 0.5.0.0 behaviour do not change). Saved only on a user action; fallbacks are never saved.
+- **`PreferencesController` is exempt from the elevation test** because it writes only the authenticated caller's own data (API keys refused, identity never taken from the request).
+- **Limits:** 1 MiB, 1000 operations, page 200, two concurrent previews (429).

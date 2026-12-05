@@ -1,3 +1,12 @@
+# HANDOFF
+
+## Phase 9.2 COMPLETE; waiting at the ACCEPTANCE GATE (2026-12-05, branch `phase-9.2-visual-editor`)
+- Implemented per `PHASE_9_2_REPORT.md` (design, API/storage, security, tests, performance, limitations). Screenshots `docs/phase9/screenshots-9.2/`, figures `docs/phase9/perf-9.2.json`. Decision D-040.
+- Tests: xUnit 353, web 53, `phase92_api.py` 43/43 (incl. 0.5.0.0 rollback with a preferences folder), `phase92.mjs` (editor, orders, picker, prefs), `phase92b.mjs` (phone/tablet/touch), `light92.mjs`. Full regression suites and rehearsal not run (no data-integrity change).
+- NOT done: merge to master, version bump to 0.6.0.0, packaging, push, deployment. Jellyfin server backup including `preferences/` is [HYP].
+- Findings fixed: 413 for oversized drafts; light-theme contrast of "Reset saved view". Admin dashboard stays dark under Jellyfin's light theme (not ours to change).
+- Scratch: `research/phase0/dbg92.mjs`, `clean92.mjs` are uncommitted helpers. Next: user's acceptance; then merge/version/package only on request.
+
 ## 0.5.0.0 DEPLOYED to production by the user (2026-12-05); automated verification passed; waiting for manual acceptance
 - User ran `backup` and `upgrade` (sudo). Claude then ran read-only: production **Franchise Organizer 0.5.0.0 Active, 11 franchises**; `config-verify 0.5.0.0 --focused`: 0 FAIL (documents, presentation, collections, permissions, sampled watch state, playback ids, saver settings, all client files incl. seasons.js/episodes.js with 0.5.0.0 markers, reconciliation InSync); media compare 920 entries, 0 differences. Rollback: `RELEASE_0.5.0.md`.
 - Next: user's manual acceptance (franchise page, episode browser, Pokémon, mobile); then Phase 9.2/9.4 decisions.

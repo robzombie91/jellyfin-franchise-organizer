@@ -446,6 +446,6 @@ a.foOpen { text-decoration: none; }
 }
 @media (pointer: coarse) { .foSeqBtn { min-width: 44px; min-height: 44px; } .foSeqCheck { width: 26px; height: 26px; } .foAnchorPick { min-height: 44px; } }
 .foOrdersHost { min-width: 0; }
-.foReset { margin-left: .8em; }
+.foReset { margin-left: .8em; color: color-mix(in srgb, var(--fo-accent) 40%, var(--fo-fg)); }
 
 .foOrders [hidden], .foPicker [hidden], .foSeqMore[hidden] { display: none !important; }
