@@ -1,7 +1,7 @@
 ---
 name: "Franchise Organizer"
 guid: "c0f4c2a7-5d0e-4a53-9a63-1f6b7a9d2e48"
-version: "0.4.1.0"
+version: "0.5.0.0"
 targetAbi: "12.4.0.0"
 framework: "net10.0"
 overview: "Present existing media as unified franchises"
@@ -10,4 +10,4 @@ category: "General"
 owner: "robzombie91"
 artifacts:
   - "Jellyfin.Plugin.FranchiseOrganizer.dll"
-changelog: "0.4.0: administration workspace (five tabs), custom sort names, artwork from member items, safer settings storage"
+changelog: "0.5.0: franchise detail page (hero, Play/Resume/Next Up) and inline episode browser; hidden episodes, Next Up, scroll and touch fixes"
