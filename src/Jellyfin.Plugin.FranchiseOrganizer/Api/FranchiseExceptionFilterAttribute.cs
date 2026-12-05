@@ -17,6 +17,7 @@ public sealed class FranchiseExceptionFilterAttribute : ExceptionFilterAttribute
         FranchiseError.NotFound => StatusCodes.Status404NotFound,
         FranchiseError.PreconditionRequired => StatusCodes.Status428PreconditionRequired,
         FranchiseError.PreconditionFailed => StatusCodes.Status412PreconditionFailed,
+        FranchiseError.Busy => StatusCodes.Status429TooManyRequests,
         _ => StatusCodes.Status409Conflict
     };
 

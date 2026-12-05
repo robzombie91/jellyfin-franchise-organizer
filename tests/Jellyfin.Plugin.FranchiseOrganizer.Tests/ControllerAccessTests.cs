@@ -35,6 +35,7 @@ public sealed class ControllerAccessTests : IDisposable
             .Where(t => !t.IsAbstract && typeof(ControllerBase).IsAssignableFrom(t))
             .SelectMany(t => t.GetMethods().Select(m => (Type: t, Verbs: m.GetCustomAttributes(true).OfType<HttpMethodAttribute>().SelectMany(a => a.HttpMethods).ToList())))
             .Where(a => a.Verbs.Any(v => v != "GET"))
+            .Where(a => a.Type != typeof(PreferencesController)) // the one deliberate exception: a user's writes to their own saved view only (tested in Phase92Tests)
             .ToList();
 
         Assert.NotEmpty(actions);

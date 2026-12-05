@@ -17,8 +17,9 @@ namespace Jellyfin.Plugin.FranchiseOrganizer.Services;
 /// <param name="AnchorSeason">Season of the anchor episode.</param>
 /// <param name="AnchorEpisode">Number of the anchor episode.</param>
 /// <param name="AnchorPlacement">After or before it.</param>
+/// <param name="NodeId">The ID the new node gets, chosen by a draft so later operations of the same draft can refer to it; a new one if omitted.</param>
 public record AddNodeRequest(string? Type, Guid? ItemId, int? SeasonNumber, EntryCategory? Category, string? Name, GroupKind? GroupKind, Guid? ParentGroupId, int? Index,
-    Guid? AnchorSeriesItemId = null, int? AnchorSeason = null, int? AnchorEpisode = null, AnchorPlacement? AnchorPlacement = null);
+    Guid? AnchorSeriesItemId = null, int? AnchorSeason = null, int? AnchorEpisode = null, AnchorPlacement? AnchorPlacement = null, Guid? NodeId = null);
 
 /// <summary>Request to anchor an item between the episodes of a series.</summary>
 /// <param name="SeriesItemId">The series.</param>
@@ -54,7 +55,14 @@ public record SetOverrideRequest(Guid NodeId, int? SeasonNumber, string? Display
 /// <param name="Presentation">Default presentation.</param>
 /// <param name="CopyFromViewId">View whose nodes and overrides are copied.</param>
 /// <param name="Ordering">Default timeline ordering.</param>
-public record CreateViewRequest(string? Name, Presentation? Presentation, Guid? CopyFromViewId, ViewOrdering? Ordering = null);
+/// <param name="ViewId">The ID the new view gets, chosen by a draft so later operations of the same draft can refer to it; a new one if omitted.</param>
+public record CreateViewRequest(string? Name, Presentation? Presentation, Guid? CopyFromViewId, ViewOrdering? Ordering = null, Guid? ViewId = null);
+
+/// <summary>Request to change what an entry is called or labelled: the label of an item entry, or the name and kind of a group.</summary>
+/// <param name="Category">New label of an item entry.</param>
+/// <param name="Name">New name of a group.</param>
+/// <param name="GroupKind">New kind of a group.</param>
+public record UpdateNodeRequest(EntryCategory? Category, string? Name, GroupKind? GroupKind);
 
 /// <summary>Request to change a view.</summary>
 /// <param name="Name">New name.</param>
@@ -144,7 +152,7 @@ public sealed class ViewEditor
         var copy = request.CopyFromViewId is { } from ? Find(doc, from) : null;
         var view = new FranchiseView
         {
-            Id = Guid.NewGuid(),
+            Id = request.ViewId is { } chosen && chosen != Guid.Empty ? chosen : Guid.NewGuid(),
             Name = request.Name!.Trim(),
             Presentation = request.Presentation ?? copy?.Presentation ?? Presentation.Grouped,
             Ordering = request.Ordering ?? copy?.Ordering ?? ViewOrdering.Manual,
@@ -203,19 +211,19 @@ public sealed class ViewEditor
             case "group":
                 if (request.ParentGroupId is not null) { throw Invalid("Groups cannot be nested."); }
                 if (!DocumentValidator.ValidName(request.Name)) { throw Invalid($"A group name of 1 to {DocumentValidator.MaxNameLength} characters is required."); }
-                node = new GroupNode { Id = Guid.NewGuid(), Name = request.Name?.Trim() ?? string.Empty, Kind = request.GroupKind ?? GroupKind.Category, Children = [] };
+                node = new GroupNode { Id = request.NodeId ?? Guid.NewGuid(), Name = request.Name?.Trim() ?? string.Empty, Kind = request.GroupKind ?? GroupKind.Category, Children = [] };
                 break;
             case "series":
                 (doc, var seriesSource) = EnsureSource(doc, request.ItemId, MediaKind.Series, canSee);
                 if (request.ParentGroupId is not null) { throw Invalid("Only items can be placed in a group."); }
-                node = new SeriesNode { Id = Guid.NewGuid(), SourceId = seriesSource };
+                node = new SeriesNode { Id = request.NodeId ?? Guid.NewGuid(), SourceId = seriesSource };
                 break;
             case "season":
                 (doc, var seasonSource) = EnsureSource(doc, request.ItemId, MediaKind.Series, canSee);
                 if (request.SeasonNumber is not { } number) { throw Invalid("A season number is required."); }
                 RequireNumbered(number);
                 if (request.ParentGroupId is not null) { throw Invalid("Only items can be placed in a group."); }
-                node = new SeasonNode { Id = Guid.NewGuid(), SourceId = seasonSource, SeasonNumber = number };
+                node = new SeasonNode { Id = request.NodeId ?? Guid.NewGuid(), SourceId = seasonSource, SeasonNumber = number };
                 break;
             case "item":
                 (doc, var itemSource) = EnsureSource(doc, request.ItemId, null, canSee);
@@ -235,7 +243,7 @@ public sealed class ViewEditor
                     anchor = new EpisodeAnchor(anchorSource, request.AnchorSeason.Value, request.AnchorEpisode.Value, request.AnchorPlacement ?? AnchorPlacement.After);
                 }
 
-                node = new ItemNode { Id = Guid.NewGuid(), SourceId = itemSource, Category = request.Category ?? (kind == MediaKind.Movie ? EntryCategory.Movie : EntryCategory.Other), Anchor = anchor };
+                node = new ItemNode { Id = request.NodeId ?? Guid.NewGuid(), SourceId = itemSource, Category = request.Category ?? (kind == MediaKind.Movie ? EntryCategory.Movie : EntryCategory.Other), Anchor = anchor };
                 break;
             default:
                 throw Invalid("Type must be series, season, item or group.");
@@ -334,6 +342,46 @@ public sealed class ViewEditor
         }
 
         return Replace(doc, view with { EntryOverrides = rest });
+    }
+
+    /// <summary>Changes the label of an item entry, or the name and kind of a group. What is not given stays.</summary>
+    /// <param name="doc">Document.</param>
+    /// <param name="viewId">View.</param>
+    /// <param name="nodeId">Node.</param>
+    /// <param name="request">Changes.</param>
+    /// <returns>Document.</returns>
+    public FranchiseDocument UpdateNode(FranchiseDocument doc, Guid viewId, Guid nodeId, UpdateNodeRequest request)
+    {
+        var view = Find(doc, viewId);
+        var node = view.All().FirstOrDefault(n => n.Id == nodeId) ?? throw new FranchiseException(FranchiseError.NotFound, "Node not found.");
+        ViewNode changed;
+        switch (node)
+        {
+            case ItemNode item:
+                if (request.Name is not null || request.GroupKind is not null) { throw Invalid("An item entry has a label, not a name or a kind."); }
+                changed = request.Category is { } category ? item with { Category = category } : item;
+                break;
+            case GroupNode group:
+                if (request.Category is not null) { throw Invalid("A group has a name and a kind, not a label."); }
+                if (request.Name is not null && !DocumentValidator.ValidName(request.Name)) { throw Invalid($"A group name of 1 to {DocumentValidator.MaxNameLength} characters is required."); }
+                changed = group with { Name = request.Name?.Trim() ?? group.Name, Kind = request.GroupKind ?? group.Kind };
+                break;
+            default:
+                throw Invalid("Only item entries and groups can be edited this way.");
+        }
+
+        var nodes = view.Nodes.Select(n => n.Id == nodeId ? changed : n is GroupNode g ? g with { Children = g.Children.Select(c => c.Id == nodeId && changed is ItemNode i ? i : c).ToList() } : n).ToList();
+        return Replace(doc, view with { Nodes = nodes });
+    }
+
+    /// <summary>Makes a view the franchise's default: the one users see first. The default is the first view; nothing else about the document changes.</summary>
+    /// <param name="doc">Document.</param>
+    /// <param name="viewId">View.</param>
+    /// <returns>Document.</returns>
+    public FranchiseDocument SetDefaultView(FranchiseDocument doc, Guid viewId)
+    {
+        var view = Find(doc, viewId);
+        return doc.Views[0].Id == viewId ? doc : doc with { Views = [view, .. doc.Views.Where(v => v.Id != viewId)] };
     }
 
     private static ItemNode FindItem(FranchiseView view, Guid nodeId)

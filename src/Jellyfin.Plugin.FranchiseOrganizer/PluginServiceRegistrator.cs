@@ -43,6 +43,22 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         });
         serviceCollection.AddSingleton<BackupService>();
         serviceCollection.AddSingleton(provider => new FranchiseSettings(Root(provider), provider.GetRequiredService<ILogger<FranchiseSettings>>()));
+        serviceCollection.AddSingleton(provider =>
+        {
+            var store = new UserPreferenceStore(Root(provider), provider.GetRequiredService<ILogger<UserPreferenceStore>>());
+            try
+            {
+                // Preferences of users that no longer exist go with them (Jellyfin 12.4 offers no deletion hook to plugins that is relied on here).
+                var users = provider.GetRequiredService<MediaBrowser.Controller.Library.IUserManager>();
+                store.PruneUsers(id => users.GetUserById(id) is not null);
+            }
+            catch (Exception ex) when (ex is IOException or InvalidOperationException)
+            {
+                // Leftover files are harmless.
+            }
+
+            return store;
+        });
         serviceCollection.AddSingleton<Hiding.HiddenMembers>();
         serviceCollection.AddSingleton<Hiding.LibraryEntries>();
         serviceCollection.AddHostedService<Web.WebIntegration>();
@@ -57,6 +73,8 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<ReferenceResolver>();
         serviceCollection.AddSingleton<FranchiseEditor>();
         serviceCollection.AddSingleton<ViewEditor>();
+        serviceCollection.AddSingleton<DraftService>();
+        serviceCollection.AddSingleton<Views.DraftDiagnostics>();
         serviceCollection.AddSingleton<Views.ViewBrowser>();
         serviceCollection.AddSingleton<AdminDescriber>();
         serviceCollection.AddSingleton<CollectionProjector>();
