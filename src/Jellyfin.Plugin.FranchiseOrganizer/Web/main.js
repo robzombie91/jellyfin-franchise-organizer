@@ -62,7 +62,7 @@ if (!window.__franchiseOrganizer) {
   window.__franchiseOrganizer = { base: BASE };
   // Jellyfin's router navigates with pushState, which fires neither event: routes.js observes the history calls as well.
   watchRoutes(window, route);
-  document.addEventListener('visibilitychange', guarded(() => document.visibilityState === 'visible' && modules['browser.js']?.then((m) => m.refreshNext())));
+  document.addEventListener('visibilitychange', guarded(() => document.visibilityState === 'visible' && modules['browser.js']?.then((m) => m.refreshNext(true))));
   const wait = setInterval(() => { if (ready()) { clearInterval(wait); refreshFranchises(); route(); } }, 300);
   setTimeout(() => clearInterval(wait), 120000);
   if (window.Events && window.ApiClient) { try { Events.on(ApiClient, 'authenticated', () => setTimeout(route, 500)); } catch (e) { warn(e); } }

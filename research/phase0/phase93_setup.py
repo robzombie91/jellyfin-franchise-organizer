@@ -23,10 +23,23 @@ lg = make("Long Franchise", [sid["Long Show"]])
 def edit(fid, method, path, body=None):
     dd, etag = detail(fid); code, res, raw, _ = req(method, f"{ADMIN}/{fid}{path}", body=body, headers={"If-Match": etag}); assert code in (200, 201, 204), (path, raw[:300]); return res
 dl, _ = detail(lg); lview = dl["Views"][0]["Id"]
-if not any(n.get("Type") == "item" for n in dl["Views"][0]["Nodes"]):
+if not any(n.get("type") == "item" for n in dl["Views"][0]["Nodes"]):
     edit(lg, "POST", f"/Views/{lview}/Nodes", {"Type": "item", "ItemId": mid["Long Movie"], "Category": "Movie", "Index": 1, "AnchorSeriesItemId": sid["Long Show"], "AnchorSeason": 1, "AnchorEpisode": 10, "AnchorPlacement": "After"})
-    dl, _ = detail(lg); node = next(n["Id"] for n in dl["Views"][0]["Nodes"] if n.get("Type") != "item")
+    dl, _ = detail(lg); node = next(n["Id"] for n in dl["Views"][0]["Nodes"] if n.get("type") != "item")
     edit(lg, "PUT", f"/Views/{lview}/Overrides", {"NodeId": node, "SeasonNumber": 3, "Hidden": True})
+
+# Trim Franchise: S1 (6 eps) with a film anchored after episode 2, episode 1x4 hidden; S2 (5 eps) with 2x2 hidden; a group "Extras" holding a special film.
+tr = make("Trim Franchise", [sid["Trim Show"]])
+dtr, _ = detail(tr); tview = dtr["Views"][0]["Id"]
+if not any(n.get("type") == "item" for n in dtr["Views"][0]["Nodes"]):
+    edit(tr, "POST", f"/Views/{tview}/Nodes", {"Type": "item", "ItemId": mid["Trim Movie"], "Category": "Movie", "Index": 1, "AnchorSeriesItemId": sid["Trim Show"], "AnchorSeason": 1, "AnchorEpisode": 2, "AnchorPlacement": "After"})
+    dtr, _ = detail(tr); tnode = next(n["Id"] for n in dtr["Views"][0]["Nodes"] if n.get("type") != "item")
+    for s_, e_ in ((1, 4), (2, 2)): edit(tr, "PUT", f"/Views/{tview}/EntryOverrides", {"NodeId": tnode, "Season": s_, "Episode": e_, "Hidden": True})
+    edit(tr, "POST", f"/Views/{tview}/Nodes", {"Type": "group", "Name": "Extras", "GroupKind": "Category"})
+    dtr, _ = detail(tr); grp = next(n["Id"] for n in dtr["Views"][0]["Nodes"] if n.get("type") == "group")
+    edit(tr, "POST", f"/Views/{tview}/Nodes", {"Type": "item", "ItemId": mid["Trim Extra"], "Category": "Special", "ParentGroupId": grp})
+# Marathon Franchise: one season of 720 episodes.
+mf = make("Marathon Franchise", [sid["Marathon Show"]])
 
 def png(w, h, base):
     import io
@@ -50,4 +63,10 @@ detail_ab, _ = detail(ab)
 member = next(s["ItemId"] for s in detail_ab["Sources"] if s.get("ItemId") and "Saga" in (s.get("Reference", {}).get("Name") or "Saga"))
 presentation(ab, {"ShowInLibrary": True, "HideOriginals": False, "PosterMode": "member", "PosterItemId": member})
 print("franchises", fr())
+def with_policy(name, folders, **changes):
+    uid_, tok_ = make_user(name, folders)
+    _, user, _, _ = req("GET", f"/Users/{uid_}"); code, _, raw, _ = req("POST", f"/Users/{uid_}/Policy", body={**user["Policy"], **changes}); assert code == 204, raw
+    return uid_
+vf = {v["Name"]: v["ItemId"] for v in get("/Library/VirtualFolders")}
+print("limited user:", with_policy("limited", [vf["Anime"], vf["Movies"]], BlockedTags=["blockme"]))
 print("restricted user:", make_user("movies-only", [next(v["ItemId"] for v in get("/Library/VirtualFolders") if v["Name"] == "Movies")])[0])

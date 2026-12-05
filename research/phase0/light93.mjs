@@ -32,6 +32,20 @@ await session(base, resolve(out), async ({ js, waitFor, shot, navigate, sleep, e
     }
     await shot('93-10-light-desktop');
     await viewport(390, 844); await sleep(800); await shot('93-11-light-mobile');
+    // From initial navigation at the phone width (a full page load there, not a resize afterwards): the light theme, the hero backdrop and the layout.
+    await viewport(390, 844);
+    await navigate(`${base}/web/#/franchise?id=${fr['Alpha Beta']}`);
+    await waitFor(`!!document.querySelector('.foBrowser .foEp')`, 'mobile page after a fresh load', 60000); await sleep(2000);
+    ok((await js(`[...document.querySelectorAll('link[rel=stylesheet]')].some((l) => /themes\\/light\\//.test(l.href))`)) && lum(await js(`getComputedStyle(document.querySelector('.foApp')).backgroundColor`)) > .5, 'mobile, fresh load: the real light theme is applied');
+    ok(await js(`window.innerWidth <= 400`), `the viewport really is phone width (${await js(`window.innerWidth`)})`);
+    const ov = await js(`(() => { const app = document.querySelector('.foApp'); const bad = []; for (const e of app.querySelectorAll('*')) { const r = e.getBoundingClientRect(); if (r.width > 0 && r.right > window.innerWidth + 1 && !e.closest('.foEpRow') && !e.closest('.foChips')) { bad.push(e.className || e.tagName); } } return { scroll: app.scrollWidth - app.clientWidth, bad: [...new Set(bad)].slice(0, 4) }; })()`);
+    ok(ov.scroll <= 1 && ov.bad.length === 0, `mobile light: no horizontal overflow outside the episode row ${JSON.stringify(ov)}`);
+    for (const [q, label] of [['.foItemName', 'franchise title'], ['.foMeta', 'meta line'], ['.foOverview', 'overview'], ['.foNextLabel', 'Next up label'], ['.foEpTitle', 'episode title'], ['.foSeasonSelect', 'season select']]) {
+      const col = await sel(q, 'color');
+      const bgc = await js(`(() => { let n = document.querySelector(${JSON.stringify(q)}); while (n) { const c = getComputedStyle(n).backgroundColor; const m = c.match(/[\\d.]+/g).map(Number); if (m.length === 3 || m[3] > .6) return c; n = n.parentElement; } return 'rgb(242,242,242)'; })()`);
+      const r = ratio(col, bgc); ok(r >= 4.5, `mobile light: ${label} contrast ${r.toFixed(2)} (${col} on ${bgc})`);
+    }
+    await shot('93r-05-light-mobile-initial');
   } finally { await useTheme('dark'); }
   const e = errors.filter((x) => !/favicon|ResizeObserver|net::ERR|Failed to load resource/i.test(x));
   ok(e.length === 0, `no console errors (${e.slice(0, 3).join(' | ')})`);

@@ -2,9 +2,12 @@
 // Jellyfin's own item data, images and watched state. All ordering comes from the plugin's API; nothing is computed here.
 const PAGE = 50;
 const state = { params: null, franchise: null, views: null, source: null, next: null, nextFor: null, browser: null, token: 0 };
-// Coming back from the player or with Back/Forward fires popstate; a fresh visit (a card, a link) does not. Only a return restores the remembered season and scroll.
+// Only a return (Back/Forward, which is how the player and an item page give the page back) restores the remembered season and scroll; any new navigation, also to a
+// link or a hash written by script, opens the Next Up season. popstate cannot tell them apart (a link click and a hash write fire it too), so the Navigation API's
+// navigation type is used; a browser without it falls back to "a popstate just happened".
+let navType = null;
 let popAt = 0;
-window.addEventListener('popstate', () => { popAt = Date.now(); });
+if (window.navigation?.addEventListener) { window.navigation.addEventListener('navigate', (e) => { navType = e.navigationType; }); } else { window.addEventListener('popstate', () => { popAt = Date.now(); }); }
 let root;
 let onResize = null;
 let placeTimer = 0;
@@ -71,7 +74,7 @@ function mount() {
 
 export async function show(params) {
   state.params = params;
-  state.returning = Date.now() - popAt < 3000;
+  state.returning = window.navigation?.addEventListener ? navType === 'traverse' : Date.now() - popAt < 3000;
   const token = ++state.token;
   const app = mount();
   const id = params.get('id');
@@ -176,7 +179,7 @@ async function render(token, view) {
   if (p.get('node') && mode !== 'manual' && mode !== 'chronological') { head.classList.add('foCompact'); }
   app.replaceChildren(head, body);
   const back = !state.browser && state.returning && mode === 'flat' && !p.get('node') ? readState(sessionStorage, state.franchise.Id, view.Id) : null;
-  app.scrollTop = back ? back.top : 0;
+  app.scrollTop = 0; // a remembered vertical position is applied once the content exists (renderFlat); before that the page is only "Loading…" and could not scroll
   state.browser?.destroy(); state.browser = null;
   refreshNext();
 
@@ -240,6 +243,7 @@ function playButton(play) {
 
 // ---- playback: through this browser's own Jellyfin session, so the native player, watched state and resume are used
 export async function playItems(ids, startTicks) {
+  if (!ids?.length || !ids[0]) { toast('Nothing to play.'); return; }
   try {
     const sessions = await ApiClient.getSessions({ DeviceId: ApiClient.deviceId() });
     const session = sessions?.[0];
@@ -292,7 +296,7 @@ async function renderSections(token, body, view, flat) {
   if (token !== state.token) { return; }
   for (const s of all) { grid.append(sectionCard(s, view)); }
   const seasons = all.filter((s) => s.Kind === 'Season').length;
-  const total = all.reduce((n, s) => n + (s.Item?.ChildCount || 0), 0);
+  const total = all.reduce((n, s) => n + (s.Kind === 'Season' ? (s.EpisodeCount ?? s.ItemCount ?? s.Item?.ChildCount ?? 0) : 0), 0);
   meta([years(all.map((s) => s.Item)), seasons ? `${seasons} season${seasons === 1 ? '' : 's'}` : null, flat && total ? `${total} episodes` : null]);
   body.replaceChildren(all.length ? h('div', { class: 'foSection' }, h('h2', { class: 'sectionTitle foSectionTitle' }, all.every((s) => s.Kind === 'Item') ? (all.every((s) => s.Category === 'Movie') ? 'Movies' : 'Entries') : flat ? 'Seasons' : 'Series'), grid) : status('empty', 'Nothing in this view is available to you.'));
 }
@@ -308,23 +312,37 @@ async function renderFlat(token, body, view, back) {
   if (token !== state.token) { return; }
   const seasons = all.filter((s) => s.Kind === 'Season');
   const standalone = all.filter(isStandalone);
-  const total = seasons.reduce((n, s) => n + (s.Item?.ChildCount || 0), 0);
+  const groups = all.filter((s) => s.Kind === 'Group');
+  const total = seasons.reduce((n, s) => n + (s.EpisodeCount ?? s.ItemCount ?? s.Item?.ChildCount ?? 0), 0);
   meta([years(all.map((s) => s.Item)), seasons.length ? plural(seasons.length, 'season') : null, total ? plural(total, 'episode') : null, standalone.length ? plural(standalone.length, standalone.every((s) => s.Category === 'Movie') ? 'movie' : 'movie or special', standalone.every((s) => s.Category === 'Movie') ? 'movies' : 'movies and specials') : null]);
   if (!all.length) { body.replaceChildren(status('empty', 'Nothing in this view is available to you.')); return; }
   const parts = [];
   const browser = createEpisodeBrowser({
     franchiseId: state.franchise.Id, viewId: view.Id, sections: all, next, saved: back,
     load: (path, params) => api(path, params), play: (ids, ticks) => playItems(ids, ticks),
-    isLive: () => token === state.token, onSelect: () => {}, onScroll: () => {} });
+    isLive: () => token === state.token, onSelect: () => {}, onScroll: () => {}, onError: (text) => toast(text), openItem: (id) => { location.hash = '#/details?id=' + id; },
+    // The row changes the page's height when its cards arrive; a remembered vertical position is applied after that, not before.
+    onReady: () => { if (back?.top) { restoreTop(token, back.top); } } });
   if (browser) { state.browser = browser; parts.push(h('div', { class: 'foSection' }, h('h2', { class: 'sectionTitle foSectionTitle' }, 'Episodes'), browser.el)); }
   if (standalone.length) {
     parts.push(h('div', { class: 'foSection' }, h('h2', { class: 'sectionTitle foSectionTitle' }, standalone.every((s) => s.Category === 'Movie') ? 'Movies' : 'Movies and specials'),
       h('div', { class: 'foGrid' }, standalone.map((s) => sectionCard(s, view)))));
   }
+  if (groups.length) { parts.push(h('div', { class: 'foSection' }, h('h2', { class: 'sectionTitle foSectionTitle' }, 'Groups'), h('div', { class: 'foGrid' }, groups.map((s) => sectionCard(s, view))))); }
   if (seasons.length) { parts.push(h('div', { class: 'foSection' }, h('h2', { class: 'sectionTitle foSectionTitle' }, 'Seasons'), h('div', { class: 'foGrid' }, seasons.map((s) => sectionCard(s, view))))); }
   body.replaceChildren(...parts);
   state.sections = all;
+  if (back?.top && !browser) { restoreTop(token, back.top); }
   refreshNext();
+}
+
+// The page's vertical position after a return: applied when the content has been laid out, and once more shortly after (images and the Movies shelf settle),
+// unless the user has scrolled meanwhile.
+function restoreTop(token, top) {
+  let applied = null;
+  const apply = () => { if (token !== state.token || !root || (applied !== null && Math.abs(root.scrollTop - applied) > 4)) { return; } root.scrollTop = top; applied = root.scrollTop; };
+  requestAnimationFrame(apply);
+  setTimeout(apply, 500);
 }
 
 const KIND = { Movie: 'Movie', Special: 'Special', Ova: 'OVA', Short: 'Short', Featurette: 'Featurette', Other: 'Other' };
@@ -465,15 +483,20 @@ async function playFrom(entry, again) {
   const order = state.params.get('mode') === 'chronological' ? 'chronological' : 'manual';
   try {
     const page = await api(`Franchises/${state.franchise.Id}/Views/${state.view.Id}/Timeline`, { order, startIndex: entry.Index, limit: 50 });
+    if (!page.Items?.length) { throw new Error('the timeline returned nothing'); }
     await playItems(page.Items.map((x) => x.Item.Id), again ? 0 : resumeTicks(page.Items[0].Item));
-  } catch (e) { playItems([entry.Item.Id], resumeTicks(entry.Item)); }
+  } catch (e) {
+    // The queue could not be built. A known entry still plays on its own; with none (Watch again) there is nothing valid to open, so the user is told and can retry.
+    if (entry.Item?.Id) { playItems([entry.Item.Id], again ? 0 : resumeTicks(entry.Item)); } else { toast('Could not start playback. Check the connection and try again.'); }
+  }
 }
 
 // ---- "next up" in the franchise, from the existing API: the Play / Resume button of the page. One request per view and order, shared with the episode browser.
 function nextFor(view, order) {
   const key = `${view.Id}:${order}`;
   if (state.nextFor?.key !== key) {
-    state.nextFor = { key, promise: ApiClient.ajax({ type: 'GET', url: ApiClient.getUrl(`FranchiseOrganizer/Franchises/${state.franchise.Id}/Views/${view.Id}/Timeline/Next`, { order }), dataType: 'json' }) };
+    // "Everything is watched" is 204 No Content: an empty body is not JSON, so it is read as text (a parse error would have left the hero empty, as in 0.4.1.0).
+    state.nextFor = { key, promise: ApiClient.ajax({ type: 'GET', url: ApiClient.getUrl(`FranchiseOrganizer/Franchises/${state.franchise.Id}/Views/${view.Id}/Timeline/Next`, { order }), dataType: 'text' }).then((body) => (body ? JSON.parse(body) : null)) };
   }
   return state.nextFor.promise;
 }
@@ -489,10 +512,12 @@ export async function refreshNext(fresh) {
     if (token !== state.token) { return; }
     if (!next || !next.Item) {
       state.next = null;
+      if (fresh) { state.browser?.refresh(null); }
       slot.replaceChildren(h('button', { type: 'button', class: 'raised emby-button foPlayButton', onclick: () => playFrom({ Index: 0, Item: {} }, true) }, icon('replay'), ' Watch again'), h('span', { class: 'foSub' }, 'Everything is watched'));
       return;
     }
     state.next = next;
+    if (fresh) { state.browser?.refresh(next); }
     const resume = progress(next.Item) !== null;
     const where = [episodeNumber(next.Item), next.Item.Name].filter(Boolean).join(' · ');
     const inline = !!state.browser;

@@ -1,12 +1,14 @@
 // The inline episode browser of the franchise page: a season selector and one horizontally scrolling row of episode cards, drawn from the flat sections the page
-// already fetched. Selecting a season loads that season's episodes only (one bounded request per page of 50, cached); nothing else on the page is redrawn.
+// already fetched. Selecting a season loads that season's episodes only (bounded requests, cached); nothing else on the page is redrawn.
 // Everything it starts (observers, in-flight loads) is stopped by destroy(). Playback always uses the original item ids.
 import { h, icon } from './dom.js';
-import { entryKey, entryLabel, seriesCount, isSeason, isStandalone, chooseDefault, episodeNumber, runtime, progressPercent, CATEGORY, TICKS } from './seasons.js';
+import { entryKey, entryLabel, seriesCount, isSeason, isStandalone, isGroup, chooseDefault, hostEntry, loadTarget, queueFrom, episodeNumber, runtime, progressPercent, CATEGORY, TICKS } from './seasons.js';
 
-const PAGE = 50;
+const PAGE = 50;     // cards loaded when a season opens and by each scroll to the end
+const REQUEST = 200; // the server's page limit: the most one request asks for
 const MAX_QUEUE = 300; // the most entries queued when playing from a card
 const dash = (id) => (id || '').replace(/-/g, '').toLowerCase();
+let instances = 0;
 
 const imageUrl = (item, height) => {
   if (item?.ImageTags?.Primary) { return ApiClient.getImageUrl(item.Id, { type: 'Primary', maxHeight: height, tag: item.ImageTags.Primary, quality: 85 }); }
@@ -15,37 +17,42 @@ const imageUrl = (item, height) => {
   return null;
 };
 
-// ctx: { franchiseId, viewId, sections, next (Timeline/Next entry or null), saved ({key,left}|null), load(path, params) -> Promise, play(ids, ticks), isLive() -> bool, onSelect(key), onScroll(left) }
+// ctx: { onReady() (called once, when the first entry's cards are on screen), franchiseId, viewId, sections, next (Timeline/Next entry or null), saved ({key,left}|null), load(path, params) -> Promise, play(ids, ticks), isLive() -> bool, onSelect(key), onScroll(left), onError(text), openItem(id) }
 export function createEpisodeBrowser(ctx) {
-  const entries = ctx.sections.filter((s) => isSeason(s) || isStandalone(s));
-  if (!entries.length || !entries.some(isSeason)) { return null; } // movie-only: the page shows its Movies shelf instead
+  const entries = ctx.sections.filter((s) => isSeason(s) || isStandalone(s) || isGroup(s));
+  if (!entries.some(isSeason)) { return null; } // movies (and groups) only: the page shows its shelves instead
   const multi = seriesCount(ctx.sections) > 1;
-  const nextId = ctx.next?.Item ? dash(ctx.next.Item.Id) : null;
+  const uid = `foBrowser${++instances}`;
+  let nextEntry = ctx.next || null;
+  const nextId = () => (nextEntry?.Item ? dash(nextEntry.Item.Id) : null);
   const byKey = new Map(entries.map((s) => [entryKey(s), s]));
-  const cache = new Map(); // key -> { items, total, loading }
-  let current = null, generation = 0, observer = null, lazy = null, scrollQueued = false, destroyed = false;
-  const holdsNext = (section) => !!ctx.next && dash(section.NodeId) === dash(ctx.next.NodeId) && (section.SeasonNumber ?? null) === (ctx.next.SeasonNumber ?? null);
+  const cache = new Map(); // key -> { items, total, pending, fresh }
+  let readied = false, current = null, generation = 0, observer = null, lazy = null, scrollQueued = false, destroyed = false, refreshing = false;
+  const hostKey = () => { const hit = hostEntry(entries, nextEntry); return hit ? entryKey(hit) : null; };
 
   const select = h('select', { class: 'emby-select-withcolor foSeasonSelect', 'aria-label': 'Season', onchange: (e) => choose(e.target.value) },
     entries.map((s) => h('option', { value: entryKey(s) }, entryLabel(s, multi))));
-  const chips = entries.length <= 14 ? h('div', { class: 'foChips', role: 'tablist', 'aria-label': 'Seasons' }, entries.map((s) => chip(s))) : null;
-  function chip(s) {
-    return h('button', { type: 'button', role: 'tab', class: 'foChip' + (isStandalone(s) ? ' foChipItem' : ''), 'data-key': entryKey(s), 'aria-selected': 'false', tabindex: '-1',
-      onclick: () => choose(entryKey(s)), onkeydown: chipKeys }, isStandalone(s) ? icon('movie') : null, entryLabel(s, multi));
+  const chips = entries.length <= 14 ? h('div', { class: 'foChips', role: 'tablist', 'aria-label': 'Seasons and entries' }, entries.map((s, n) => chip(s, n))) : null;
+  function chip(s, n) {
+    return h('button', { type: 'button', role: 'tab', id: `${uid}-tab${n}`, 'aria-controls': `${uid}-panel`, class: 'foChip' + (isSeason(s) ? '' : ' foChipItem'), 'data-key': entryKey(s), 'aria-selected': 'false', tabindex: '-1',
+      onclick: () => choose(entryKey(s)), onkeydown: chipKeys }, isSeason(s) ? null : icon(isGroup(s) ? 'folder' : 'movie'), entryLabel(s, multi));
   }
   function chipKeys(e) {
     const all = [...chips.children]; const i = all.indexOf(e.currentTarget);
     const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: all.length - 1 }[e.key];
     if (to === undefined) { return; }
-    e.preventDefault(); const t = all[(to + all.length) % all.length]; t.focus(); choose(t.dataset.key, true);
+    e.preventDefault(); const t = all[(to + all.length) % all.length]; t.focus(); choose(t.dataset.key);
   }
 
+  // The list holds only cards (and the invisible sentinel); loading, empty and error notices live beside it, so assistive technology never meets a "list" of notices.
   const row = h('div', { class: 'foEpRow', role: 'list', tabindex: '-1', 'aria-label': 'Episodes', onkeydown: rowKeys });
+  const note = h('div', { class: 'foRowNote foHint', 'aria-live': 'polite' });
   const prev = h('button', { type: 'button', class: 'foScroll foScrollPrev emby-button', 'aria-label': 'Scroll episodes left', onclick: () => by(-1) }, icon('chevron_left'));
   const nextBtn = h('button', { type: 'button', class: 'foScroll foScrollNext emby-button', 'aria-label': 'Scroll episodes right', onclick: () => by(1) }, icon('chevron_right'));
   const foot = h('div', { class: 'foBrowserFoot foHint', 'aria-live': 'polite' });
+  const panel = h('div', { class: 'foRowWrap', id: `${uid}-panel`, role: chips ? 'tabpanel' : 'group', ...(chips ? {} : { 'aria-label': 'Episodes of the selected season' }) }, row, note);
   const root = h('section', { class: 'foBrowser', 'aria-label': 'Episodes' },
-    h('div', { class: 'foBrowserHead' }, chips, select), h('div', { class: 'foRowWrap' }, prev, row, nextBtn), foot);
+    h('div', { class: 'foBrowserHead' }, chips, select, h('div', { class: 'foScrollBar' }, prev, nextBtn)), panel, foot);
 
   const reduce = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const by = (dir) => row.scrollBy({ left: dir * Math.max(200, row.clientWidth * 0.85), behavior: reduce() ? 'auto' : 'smooth' });
@@ -61,23 +68,28 @@ export function createEpisodeBrowser(ctx) {
     if (to === undefined || i < 0) { return; }
     e.preventDefault(); links[Math.max(0, Math.min(links.length - 1, to))]?.focus();
   }
+  const say = (text, alert) => { note.replaceChildren(...(text ? [typeof text === 'string' ? document.createTextNode(text) : text] : [])); note.setAttribute('role', alert ? 'alert' : 'status'); note.hidden = !text; };
 
-  // ---- data: one page at a time, cached per entry
-  async function fetchPage(section, start) {
-    if (isStandalone(section)) { return { items: section.Item ? [section.Item] : [], total: section.Item ? 1 : 0 }; }
-    const params = { startIndex: start, limit: PAGE, ...(section.SeasonNumber != null ? { season: section.SeasonNumber } : {}) };
+  // ---- data: bounded requests, cached per entry
+  async function fetchPage(section, start, limit) {
+    const params = { startIndex: start, limit, ...(section.SeasonNumber != null ? { season: section.SeasonNumber } : {}) };
     const page = await ctx.load(`Franchises/${ctx.franchiseId}/Views/${ctx.viewId}/Sections/${section.NodeId}/Items`, params);
     return { items: page.Items || [], total: page.TotalRecordCount ?? (page.Items || []).length };
   }
-  // One request per entry at a time: asking again while a page is in flight (rapid A -> B -> A, or the sentinel firing twice) joins that request instead of
-  // being told "nothing more", which would have painted a half-loaded season as empty.
-  function more(key) {
+  // One request per entry at a time: asking again while one is in flight (rapid A -> B -> A, or the sentinel firing twice) joins that request instead of being told
+  // "nothing more", which would have painted a half-loaded season as empty. `atLeast` sizes the request (up to the server's limit) when a far card is wanted.
+  function more(key, atLeast = 0) {
     const c = cache.get(key); const section = byKey.get(key);
     if (!c || c.items.length >= c.total) { return Promise.resolve(false); }
     if (c.pending) { return c.pending; }
     c.pending = (async () => {
       try {
-        const page = await fetchPage(section, c.items.length);
+        if (isStandalone(section) && !c.fresh) { // a standalone entry is its own item, already in the sections fetched for the page
+          if (section.Item) { c.items.push(section.Item); }
+          c.total = c.items.length;
+          return c.items.length > 0;
+        }
+        const page = await fetchPage(section, c.items.length, Math.min(REQUEST, Math.max(PAGE, atLeast - c.items.length)));
         if (destroyed || !ctx.isLive()) { return false; }
         c.items.push(...page.items); c.total = page.items.length ? page.total : c.items.length; // a short page ends the list
         return page.items.length > 0;
@@ -102,7 +114,7 @@ export function createEpisodeBrowser(ctx) {
       item.UserData?.Played ? h('span', { class: 'foBadge foPlayed', title: 'Watched' }, icon('check'), h('span', { class: 'foSr' }, 'Watched')) : null,
       kind ? h('span', { class: 'foTag' }, kind) : null,
       pct !== null ? h('div', { class: 'foProgress', title: `${pct}% watched` }, h('div', { style: `width:${pct}%` })) : null);
-    const isNext = nextId && dash(item.Id) === nextId;
+    const isNext = nextId() && dash(item.Id) === nextId();
     return h('div', { class: 'foEp' + (isNext ? ' foNextUp' : ''), role: 'listitem', 'data-id': item.Id },
       h('a', { class: 'foEpLink', href: '#/details?id=' + item.Id, 'aria-label': spoken }, thumb,
         h('div', { class: 'foEpText' },
@@ -116,15 +128,16 @@ export function createEpisodeBrowser(ctx) {
   function paint(key) {
     const c = cache.get(key);
     const have = row.querySelectorAll('.foEp').length;
-    row.querySelector('.foEpSentinel')?.remove(); row.querySelector('.foEpEmpty')?.remove();
+    row.querySelector('.foEpSentinel')?.remove();
     const added = c.items.slice(have).map((item, n) => cardOf(item, have + n, key));
     row.append(...added);
+    row.hidden = !c.items.length;
     // Thumbnails load only when their card is within a screen of the row's visible part (and once): a 50-card page costs a handful of image requests, not fifty.
     lazy ??= new IntersectionObserver((hits) => { for (const x of hits) { if (x.isIntersecting) { const img = x.target; img.src = img.dataset.src; lazy.unobserve(img); } } }, { root: row, rootMargin: '0px 480px 0px 480px' });
     for (const img of row.querySelectorAll('img[data-src]:not([src])')) { lazy.observe(img); }
-    if (!c.items.length) { row.append(h('div', { class: 'foEpEmpty foHint' }, 'Nothing in this entry is available to you.')); }
+    say(c.items.length ? '' : 'Nothing in this entry is available to you.');
     if (c.items.length < c.total) {
-      const s = h('div', { class: 'foEpSentinel', 'aria-hidden': 'true' });
+      const s = h('div', { class: 'foEpSentinel', role: 'listitem', 'aria-hidden': 'true' });
       row.append(s);
       observer?.disconnect();
       observer = new IntersectionObserver((hits) => { if (hits.some((x) => x.isIntersecting) && key === current) { fill(key); } }, { root: row, rootMargin: '0px 600px 0px 600px' });
@@ -139,67 +152,116 @@ export function createEpisodeBrowser(ctx) {
     try { if (await more(key) && g === generation && key === current) { paint(key); } } catch { if (g === generation) { foot.textContent = 'Could not load more. Scroll back to try again.'; } }
   }
 
+  // Loads (in requests of at most REQUEST) until `count` entries are held, or the entry has no more.
+  async function loadThrough(key, count, g) {
+    const c = cache.get(key);
+    while (c.items.length < Math.min(count, c.total)) { if (!(await more(key, count)) || g !== generation || destroyed) { return false; } }
+    return true;
+  }
+
   async function show(key, restoreLeft) {
     const g = ++generation;
     current = key;
     observer?.disconnect();
     lazy?.disconnect(); lazy = null; // the old season's cards are gone; their pending thumbnails are dropped
     for (const o of select.options) { o.selected = o.value === key; }
-    chips?.querySelectorAll('.foChip').forEach((b) => { const on = b.dataset.key === key; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; b.classList.toggle('foOn', on); });
+    chips?.querySelectorAll('.foChip').forEach((b) => { const on = b.dataset.key === key; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; b.classList.toggle('foOn', on); if (on) { panel.setAttribute('aria-labelledby', b.id); } });
     chips?.querySelector('.foChip.foOn')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
-    row.replaceChildren(h('div', { class: 'foEpSkeleton foHint' }, 'Loading…'));
+    row.replaceChildren(); row.hidden = true; say('Loading…');
     row.scrollLeft = 0;
-    if (!cache.has(key)) { cache.set(key, { items: [], total: Infinity, pending: null }); }
+    if (!cache.has(key)) { cache.set(key, { items: [], total: Infinity, pending: null, fresh: false }); }
     try {
       const c = cache.get(key);
       if (!c.items.length) { await more(key); if (!(c.total >= 0) || c.total === Infinity) { c.total = c.items.length; } }
       if (g !== generation || destroyed || !ctx.isLive()) { return; }
-      row.replaceChildren(); paint(key);
-      // Next Up in this season may be past the first page: load pages (bounded) until it is on screen.
-      const wantsNext = nextId && holdsNext(byKey.get(key));
-      let target = wantsNext ? row.querySelector(`.foEp[data-id="${ctx.next.Item.Id}"]`) : null;
-      for (let guard = 0; wantsNext && !target && c.items.length < c.total && guard < 12 && !restoreLeft; guard++) { if (!(await more(key)) || g !== generation) { break; } paint(key); target = row.querySelector(`.foEp[data-id="${ctx.next.Item.Id}"]`); }
-      // Returning to a position beyond the first page: load the pages that make it reachable (bounded), then scroll.
-      for (let guard = 0; restoreLeft && row.scrollWidth < restoreLeft + row.clientWidth && c.items.length < c.total && guard < 12; guard++) { if (!(await more(key)) || g !== generation) { break; } paint(key); }
+      paint(key);
+      // Next Up of this entry: the server says where it sits in the list, so exactly the pages that reach it are loaded (requests of up to 200, no fixed ceiling and never
+      // the whole franchise). Without a position (an older server) pages are tried one at a time, a bounded number of them.
+      const holdsNext = !restoreLeft && nextId() && hostKey() === key;
+      let target = holdsNext ? row.querySelector(`.foEp[data-id="${nextEntry.Item.Id}"]`) : null;
+      if (holdsNext && !target && c.items.length < c.total) {
+        const index = Number.isInteger(nextEntry.SectionIndex) ? nextEntry.SectionIndex : null;
+        if (index !== null) { await loadThrough(key, loadTarget(index, PAGE), g); } else { for (let guard = 0; guard < 12 && c.items.length < c.total && !c.items.some((i) => dash(i.Id) === nextId()); guard++) { if (!(await more(key)) || g !== generation) { break; } } }
+        if (g !== generation || destroyed) { return; }
+        paint(key);
+        target = row.querySelector(`.foEp[data-id="${nextEntry.Item.Id}"]`);
+      }
+      // Returning to a position beyond what is loaded: load the pages that make it reachable, then scroll.
+      for (let guard = 0; restoreLeft && row.scrollWidth < restoreLeft + row.clientWidth && c.items.length < c.total && guard < 40; guard++) { if (!(await more(key, c.items.length + REQUEST)) || g !== generation) { break; } paint(key); }
       if (g !== generation || destroyed) { return; }
       if (restoreLeft) { row.scrollLeft = restoreLeft; } else if (target) { row.scrollLeft = Math.max(0, target.offsetLeft - row.clientWidth / 2 + target.clientWidth / 2 - row.offsetLeft); }
       updateArrows();
+      if (!readied) { readied = true; ctx.onReady?.(); }
     } catch (e) {
       if (g !== generation) { return; }
+      if (!readied) { readied = true; ctx.onReady?.(); }
       cache.delete(key);
-      row.replaceChildren(h('div', { class: 'foEpEmpty foHint', role: 'alert' }, 'Could not load this season. ', h('button', { type: 'button', class: 'emby-button foLink', onclick: () => show(key) }, 'Try again')));
+      row.replaceChildren(); row.hidden = true;
+      say(h('span', {}, 'Could not load this season. ', h('button', { type: 'button', class: 'emby-button foLink', onclick: () => show(key) }, 'Try again')), true);
     }
   }
-  function choose(key, keepFocus) {
+  function choose(key) {
     if (!byKey.has(key) || key === current) { return; }
     ctx.onSelect?.(key);
     show(key);
-    void keepFocus;
   }
 
-  // ---- playback from a card: that entry and the ones after it in the season (bounded), original ids only
+  // Re-reads what is on screen (watched marks, resume progress, the Next Up card) after the user may have watched elsewhere (another tab, the mobile app).
+  // The selection and the scroll position stay; entries that are not on screen are forgotten and read again when selected.
+  async function refresh(next) {
+    if (destroyed || refreshing || !current) { return; }
+    refreshing = true;
+    try {
+      if (next !== undefined) { nextEntry = next || null; }
+      const key = current; const g = generation;
+      for (const k of [...cache.keys()]) { if (k !== key) { cache.delete(k); } }
+      const c = cache.get(key);
+      if (!c) { return; }
+      await c.pending?.catch(() => {});
+      const want = c.items.length; const section = byKey.get(key);
+      const fresh = []; let total = c.total;
+      while (fresh.length < want) {
+        const page = await fetchPage(section, fresh.length, Math.min(REQUEST, want - fresh.length));
+        if (!page.items.length) { break; }
+        fresh.push(...page.items); total = page.total;
+      }
+      if (g !== generation || destroyed || !ctx.isLive() || !fresh.length) { return; }
+      c.items = fresh; c.total = Math.max(total, fresh.length); c.fresh = true;
+      const left = row.scrollLeft; const focused = document.activeElement?.closest?.('.foEp')?.dataset.id;
+      lazy?.disconnect(); lazy = null;
+      row.replaceChildren(); paint(key);
+      row.scrollLeft = left;
+      if (focused) { row.querySelector(`.foEp[data-id="${focused}"] .foEpLink`)?.focus({ preventScroll: true }); }
+      updateArrows();
+    } catch { /* keep what is shown; the next return tries again */ } finally { refreshing = false; }
+  }
+
+  // ---- playback from a card: that entry and the ones after it in its section (at most MAX_QUEUE of them), original ids only, in the section's own order
   async function playFrom(key, index) {
     const c = cache.get(key);
-    try { while (c.items.length < Math.min(c.total, MAX_QUEUE) && await more(key)) { /* load the rest, up to the bound */ } } catch { /* play what is loaded */ }
-    const queue = c.items.slice(index, MAX_QUEUE + index).filter((i) => i.Type === 'Episode' || i.Type === 'Movie' || i.Type === 'Video' || i.MediaType === 'Video');
-    if (!queue.length) { return; }
+    if (!c) { return; }
+    try { await loadThrough(key, Math.min(c.total, index + MAX_QUEUE), generation); } catch { /* play what is loaded */ }
+    const queue = queueFrom(c.items, index, MAX_QUEUE);
+    if (!queue.length) { ctx.onError?.('Nothing here can be played.'); return; }
     const first = queue[0]; const p = progressPercent(first);
     ctx.play(queue.map((i) => i.Id), p !== null ? first.UserData.PlaybackPositionTicks : 0);
   }
 
-  const start = chooseDefault(entries, ctx.next, ctx.saved?.key);
+  const start = chooseDefault(entries, nextEntry, ctx.saved?.key);
   show(start, ctx.saved && ctx.saved.key === start ? ctx.saved.left : 0);
   return {
     el: root,
     key: () => current,
     left: () => row.scrollLeft,
-    // The Next Up entry's season is opened and its card focused (the hero's "Next up" button).
+    refresh,
+    // The Next Up entry's section is opened and its card focused (the hero's "Next up" button). An entry this browser does not list opens its own page.
     async jumpToNext() {
-      if (!ctx.next) { return; }
-      const hit = entries.find((s) => dash(s.NodeId) === dash(ctx.next.NodeId) && (s.SeasonNumber ?? null) === (ctx.next.SeasonNumber ?? null)) || entries.find((s) => dash(s.NodeId) === dash(ctx.next.NodeId));
-      if (hit && entryKey(hit) !== current) { choose(entryKey(hit)); await new Promise((r) => setTimeout(r, 50)); }
+      if (!nextEntry?.Item) { return; }
+      const hit = hostEntry(entries, nextEntry);
+      if (!hit) { ctx.openItem?.(nextEntry.Item.Id); return; }
+      if (entryKey(hit) !== current) { choose(entryKey(hit)); await new Promise((r) => setTimeout(r, 50)); }
       root.scrollIntoView({ block: 'nearest', behavior: reduce() ? 'auto' : 'smooth' });
-      for (let i = 0; i < 20 && !row.querySelector('.foNextUp'); i++) { await new Promise((r) => setTimeout(r, 100)); }
+      for (let i = 0; i < 40 && !row.querySelector('.foNextUp'); i++) { await new Promise((r) => setTimeout(r, 100)); }
       row.querySelector('.foNextUp .foEpLink')?.focus({ preventScroll: false });
     },
     destroy() { destroyed = true; generation++; observer?.disconnect(); observer = null; lazy?.disconnect(); lazy = null; },

@@ -7,6 +7,7 @@ const dash = (id) => (id || '').replace(/-/g, '').toLowerCase();
 export const entryKey = (s) => `${dash(s.NodeId)}:${s.SeasonNumber ?? ''}`;
 export const isSeason = (s) => s.Kind === 'Season' || s.Kind === 'Series';
 export const isStandalone = (s) => s.Kind === 'Item';
+export const isGroup = (s) => s.Kind === 'Group';
 
 // How many distinct series the seasons come from: with more than one, seasons are named "Series · Season N" because season numbers repeat.
 export function seriesCount(sections) {
@@ -26,16 +27,32 @@ export function entryLabel(s, multiSeries) {
 // Short second line for a standalone entry in the selector.
 export const CATEGORY = { Movie: 'Movie', Special: 'Special', Ova: 'OVA', Short: 'Short', Featurette: 'Featurette', Other: 'Other' };
 
+// The selector entry that lists a Timeline/Next entry. The server names the section node (an anchored film's host, a group, the series node); where one series node
+// has several seasons the season number picks among THAT node's entries only, so equal season numbers of different series can never be confused. No guess otherwise.
+export function hostEntry(entries, next) {
+  if (!next) { return null; }
+  const node = dash(next.SectionNodeId || next.NodeId);
+  const hits = entries.filter((s) => dash(s.NodeId) === node);
+  if (hits.length <= 1) { return hits[0] || null; }
+  const number = next.SeasonNumber ?? null;
+  return hits.find((s) => (s.SeasonNumber ?? null) === number) || null;
+}
+
+// How many entries must be loaded, in whole requests of `size`, for the entry at `index` of a section to be on screen.
+export const loadTarget = (index, size) => (Math.floor(Math.max(0, index) / size) + 1) * size;
+
+// The entries a card queues: itself and what follows it in its section (at most `max`), playable ones only. Original items, in the section's own order.
+export function queueFrom(items, index, max) {
+  return items.slice(index, index + max).filter((i) => i.Type === 'Episode' || i.Type === 'Movie' || i.Type === 'Video' || i.MediaType === 'Video');
+}
+
 // Which entry opens first: the one remembered for this franchise (coming back from the player), else the one holding the user's Next Up entry, else the first
 // season with something unwatched, else the first entry.
 export function chooseDefault(entries, next, savedKey) {
   if (!entries.length) { return null; }
   if (savedKey && entries.some((s) => entryKey(s) === savedKey)) { return savedKey; }
-  if (next) {
-    const hit = entries.find((s) => dash(s.NodeId) === dash(next.NodeId) && (s.SeasonNumber ?? null) === (next.SeasonNumber ?? null))
-      || entries.find((s) => dash(s.NodeId) === dash(next.NodeId));
-    if (hit) { return entryKey(hit); }
-  }
+  const host = hostEntry(entries, next);
+  if (host) { return entryKey(host); }
   const unwatched = entries.find((s) => isSeason(s) && (s.Item?.UserData?.UnplayedItemCount ?? 0) > 0)
     || entries.find((s) => isStandalone(s) && s.Item && s.Item.UserData?.Played !== true);
   return entryKey(unwatched || entries[0]);

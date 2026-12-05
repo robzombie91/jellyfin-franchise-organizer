@@ -29,7 +29,7 @@ await session(base, resolve(out), async ({ js, waitFor, shot, navigate, sleep, e
   const open = async (name) => { await js(`(window.__ajax0 && (ApiClient.ajax = window.__ajax0), 1)`); await clearState(); await viewport(1400, 1000); await js(`(location.hash = '#/franchise?id=${fr[name]}', 1)`); await instrument(); await waitFor(`!!document.querySelector('.foBrowser .foEp, .foGrid .foCell')`, name, 60000); await sleep(1000); };
 
   // the real contents of the series, for comparison
-  const longEps = await js(`ApiClient.getItems(${q(uid)}, { IncludeItemTypes: 'Episode', Recursive: true, SortBy: 'ParentIndexNumber,IndexNumber', Limit: 400 }).then((r) => r.Items.filter((i) => i.SeriesName === 'Long Show').map((i) => ({ id: i.Id, s: i.ParentIndexNumber, e: i.IndexNumber })))`);
+  const longEps = await js(`ApiClient.getItems(${q(uid)}, { IncludeItemTypes: 'Episode', Recursive: true, SortBy: 'ParentIndexNumber,IndexNumber', Limit: 3000 }).then((r) => r.Items.filter((i) => i.SeriesName === 'Long Show').map((i) => ({ id: i.Id, s: i.ParentIndexNumber, e: i.IndexNumber })))`);
   const movie = await js(`ApiClient.getItems(${q(uid)}, { IncludeItemTypes: 'Movie', Recursive: true }).then((r) => r.Items.find((i) => i.Name === 'Long Movie').Id)`);
   const s1 = longEps.filter((e) => e.s === 1); ok(s1.length === 75, 'fixture: season 1 has 75 episodes');
   await setWatched(longEps.map((e) => e.id).concat(movie), false);
@@ -100,7 +100,7 @@ await session(base, resolve(out), async ({ js, waitFor, shot, navigate, sleep, e
   // a season whose entries are gone by the time they are requested (permission change, file removed): the row says so, no error, no blank
   await js(`(() => { const o = ApiClient.ajax.bind(ApiClient); ApiClient.ajax = (opts) => (/Sections\\/[0-9a-f-]+\\/Items/.test(opts.url) && /season=2(&|$)/.test(opts.url) ? Promise.resolve({ Items: [], TotalRecordCount: 0 }) : o(opts)); return 1; })()`);
   await clickChip('Season 2'); await sleep(1000);
-  const txt = await js(`document.querySelector('.foEpRow').textContent`);
+  const txt = await js(`document.querySelector('.foRowNote').textContent`);
   ok(/Nothing in this entry/.test(txt) && (await ids()).length === 0 && !(await js(`!!document.querySelector('[role=alert]')`)), `an empty season says so instead of staying blank or erroring: "${txt.trim()}"`);
   ok((await js(`document.querySelector('.foScrollNext').disabled && document.querySelector('.foScrollPrev').disabled`)), 'scroll buttons are disabled on an empty row');
   await shot('93b-03-empty-season');
@@ -122,7 +122,7 @@ await session(base, resolve(out), async ({ js, waitFor, shot, navigate, sleep, e
   ok((await titles()).join() === 'Long 2x1,Long 2x2,Long 2x3', `after clicking S2, S1, S2 in one tick the row shows season 2 only: ${await titles()}`);
   await sleep(2500); // the delayed season 1 reply arrives now
   ok((await titles()).join() === 'Long 2x1,Long 2x2,Long 2x3' && (await chips()).some((x) => /Season 2.*\*/.test(x)), 'the late season 1 reply does not replace the season the user chose');
-  ok((await js(`document.querySelectorAll('.foEpEmpty, .foEpSkeleton').length`)) === 0, 'no stray "empty" or "loading" notice');
+  ok((await js(`document.querySelectorAll('.foRowNote:not([hidden])').length`)) === 0, 'no stray "empty" or "loading" notice');
   // coming back to season 1 uses the reply that arrived late (cached): no new request, complete row
   await js(`(window.__delay = 0, 1)`);
   const t6 = await now(); await clickChip(s1label); await sleep(800);
@@ -140,8 +140,8 @@ await session(base, resolve(out), async ({ js, waitFor, shot, navigate, sleep, e
   await open('Long Franchise');
   await js(`(() => { const o = ApiClient.ajax.bind(ApiClient); window.__fail = true; ApiClient.ajax = (opts) => (window.__fail && /Sections\\/[0-9a-f-]+\\/Items/.test(opts.url) && /season=2(&|$)/.test(opts.url) ? Promise.reject(new Error('x')) : o(opts)); return 1; })()`);
   await clickChip('Season 2'); await sleep(900);
-  ok(await js(`!!document.querySelector('.foEpRow [role=alert] button')`), 'a failed season request shows a message with Try again');
-  await js(`(window.__fail = false, document.querySelector('.foEpRow [role=alert] button').click(), 1)`); await sleep(900);
+  ok(await js(`!!document.querySelector('.foRowNote[role=alert] button')`), 'a failed season request shows a message with Try again');
+  await js(`(window.__fail = false, document.querySelector('.foRowNote[role=alert] button').click(), 1)`); await sleep(900);
   ok((await titles()).join() === 'Long 2x1,Long 2x2,Long 2x3', `Try again loads the season: ${await titles()}`);
 
   // ============================================================== 6. leaks over repeated visits: blobs, window/document listeners, observers, layers

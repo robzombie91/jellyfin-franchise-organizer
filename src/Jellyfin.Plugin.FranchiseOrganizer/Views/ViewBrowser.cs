@@ -41,10 +41,11 @@ public record ViewSummary(Guid Id, string Name, Presentation Presentation);
 /// <param name="Position">Sort position applied.</param>
 /// <param name="Category">Label of an item entry.</param>
 /// <param name="GroupKind">Kind of a group.</param>
-/// <param name="ItemCount">Items in a group.</param>
+/// <param name="ItemCount">Items in a group; for a season section of the flat presentation, the entries the user can see in it (episodes, plus anchored items).</param>
 /// <param name="Item">The Jellyfin item (season, series, movie or episode) with the user's data.</param>
+/// <param name="EpisodeCount">For a season section of the flat presentation: the episodes among its <paramref name="ItemCount"/> entries (the rest are anchored items).</param>
 public record SectionDto(Guid NodeId, int? SeasonNumber, SectionKind Kind, string? Name, string? NativeName, int? Number, double Position,
-    EntryCategory? Category, GroupKind? GroupKind, int? ItemCount, BaseItemDto? Item);
+    EntryCategory? Category, GroupKind? GroupKind, int? ItemCount, BaseItemDto? Item, int? EpisodeCount = null);
 
 /// <summary>One entry of the timeline.</summary>
 /// <param name="Index">Position in the whole timeline.</param>
@@ -57,7 +58,10 @@ public record SectionDto(Guid NodeId, int? SeasonNumber, SectionKind Kind, strin
 /// <param name="DateSource">Where it came from.</param>
 /// <param name="Item">The Jellyfin item with the user's data.</param>
 /// <param name="Revision">Set by the Next call only: the revision <paramref name="Index"/> belongs to, comparable with the revision of a page (D-034).</param>
-public record TimelineEntryDto(int Index, Guid NodeId, int? SeasonNumber, int? Episode, EntryKind Kind, EntryCategory? Category, DateTime? Date, DateSource DateSource, BaseItemDto? Item, string? Revision = null);
+/// <param name="SectionNodeId">The node whose section lists the entry: its own node, the host of an anchor, or the group it is in. Unambiguous where season numbers repeat across series.</param>
+/// <param name="SectionIndex">Set by the Next call only, for manual order: the entry's position in its section's item list, so a client can load the right page directly.</param>
+public record TimelineEntryDto(int Index, Guid NodeId, int? SeasonNumber, int? Episode, EntryKind Kind, EntryCategory? Category, DateTime? Date, DateSource DateSource, BaseItemDto? Item, string? Revision = null,
+    Guid? SectionNodeId = null, int? SectionIndex = null);
 
 /// <summary>
 /// Turns a franchise view into an ordered list of sections for one user, in grouped or flat presentation,
@@ -148,10 +152,10 @@ public sealed class ViewBrowser
             case SeriesNode series when seasonNumber is null:
                 return _library.Seasons(user, Visible(user, doc, series.SourceId) ?? throw NotFound(), startIndex, limit) ?? throw NotFound();
             case SeriesNode series:
-                return Anchored(user, ctx, series.Id, seasonNumber.Value, startIndex, limit)
+                return Curated(user, ctx, series.Id, seasonNumber.Value, startIndex, limit)
                     ?? Episodes(user, doc, series.SourceId, seasonNumber.Value, startIndex, limit);
             case SeasonNode season:
-                return Anchored(user, ctx, season.Id, season.SeasonNumber, startIndex, limit)
+                return Curated(user, ctx, season.Id, season.SeasonNumber, startIndex, limit)
                     ?? Episodes(user, doc, season.SourceId, season.SeasonNumber, startIndex, limit);
             case ItemNode item when !ctx.IsDuplicate(item):
                 var one = Visible(user, doc, item.SourceId) ?? throw NotFound();
@@ -193,9 +197,18 @@ public sealed class ViewBrowser
     public async Task<TimelineEntryDto?> NextAsync(Guid user, Guid franchiseId, Guid viewId, TimelineOrder? order)
     {
         var (doc, view, entries, revision) = await EntriesAsync(user, franchiseId, viewId, order, null).ConfigureAwait(false);
+        var manual = (order ?? (view.Ordering == ViewOrdering.Chronological ? TimelineOrder.Chronological : TimelineOrder.Manual)) == TimelineOrder.Manual;
         for (var start = 0; start < entries.Count; start += 100)
         {
-            if (Dtos(user, doc, view, entries, start, 100).FirstOrDefault(d => d.Item is { } item && item.UserData?.Played != true) is { } next) { return next with { Revision = revision }; }
+            if (Dtos(user, doc, view, entries, start, 100).FirstOrDefault(d => d.Item is { } item && item.UserData?.Played != true) is { } next)
+            {
+                // Where the entry sits in its section's list (manual order only: sections list items in the view's own order).
+                var entry = entries[next.Index];
+                int? at = manual && (entry.Kind == EntryKind.Episode || entry.SectionNodeId != entry.NodeId)
+                    ? entries.Take(next.Index).Count(e => e.SectionNodeId == entry.SectionNodeId && e.SeasonKey == entry.SeasonKey)
+                    : null;
+                return next with { Revision = revision, SectionIndex = at };
+            }
         }
 
         return null;
@@ -208,9 +221,15 @@ public sealed class ViewBrowser
         var revision = CheckedRevision(user, doc, ifRevision);
         var chosen = order ?? (view.Ordering == ViewOrdering.Chronological ? TimelineOrder.Chronological : TimelineOrder.Manual);
         // Only entries the user can see now: Index and TotalRecordCount describe what they can reach (a cached episode index can lag a permission change).
-        var built = _engine.Build(new ViewContext(view, Source(user, doc, view)), chosen);
+        return (doc, view, VisibleEntries(user, new ViewContext(view, Source(user, doc, view)), chosen), revision);
+    }
+
+    // The timeline's entries limited to what the user can see now. Every listing that pages must filter BEFORE it pages, or a page shortens and the next one repeats or skips entries.
+    private IReadOnlyList<TimelineEntry> VisibleEntries(Guid user, ViewContext ctx, TimelineOrder order)
+    {
+        var built = _engine.Build(ctx, order);
         var visible = _library.VisibleIds(user, built.Select(e => e.ItemId));
-        return (doc, view, built.Where(e => visible.Contains(e.ItemId)).ToList(), revision);
+        return built.Where(e => visible.Contains(e.ItemId)).ToList();
     }
 
     private List<TimelineEntryDto> Dtos(Guid user, FranchiseDocument doc, FranchiseView view, IReadOnlyList<TimelineEntry> entries, int startIndex, int limit)
@@ -220,7 +239,7 @@ public sealed class ViewBrowser
         var items = _library.Describe(user, page.Select(e => e.ItemId).ToList()).ToDictionary(d => d.Id);
         var categories = view.All().OfType<ItemNode>().ToDictionary(n => n.Id, n => n.Category);
         return page.Select((e, i) => new TimelineEntryDto(startIndex + i, e.NodeId, e.SeasonKey, e.Episode, e.Kind,
-            e.Kind == EntryKind.Item && categories.TryGetValue(e.NodeId, out var c) ? c : null, e.Date, e.Source, items.GetValueOrDefault(e.ItemId))).ToList();
+            e.Kind == EntryKind.Item && categories.TryGetValue(e.NodeId, out var c) ? c : null, e.Date, e.Source, items.GetValueOrDefault(e.ItemId), null, e.SectionNodeId)).ToList();
     }
 
     private LibrarySource Source(Guid user, FranchiseDocument doc, FranchiseView view)
@@ -280,12 +299,14 @@ public sealed class ViewBrowser
     private Guid? Visible(Guid user, FranchiseDocument doc, Guid sourceId)
         => doc.Sources.FirstOrDefault(s => s.Id == sourceId) is { } source && _resolver.Resolve(source.Ref).Item is { } item && _library.CanSee(user, item.Id) ? item.Id : null;
 
-    // A season that has anchored items listed among its episodes is built in memory (one season is small).
-    private QueryResult<BaseItemDto>? Anchored(Guid user, ViewContext ctx, Guid nodeId, int seasonKey, int startIndex, int limit)
+    // A season that has anchored items among its episodes, or episodes the administrator hid one by one, is built from the timeline engine (one season is small), so
+    // the listing, the timeline and the Play queue agree. Entries the user cannot see are dropped before paging, so totals and pages are the user's own.
+    private QueryResult<BaseItemDto>? Curated(Guid user, ViewContext ctx, Guid nodeId, int seasonKey, int startIndex, int limit)
     {
         var anchored = ctx.View.All().OfType<ItemNode>().Any(n => n.Anchor is { } a && a.Season == seasonKey && ctx.Host(n) is { } h && h.Node.Id == nodeId);
-        if (!anchored) { return null; }
-        var entries = _engine.Build(ctx, TimelineOrder.Manual).Where(e => e.SectionNodeId == nodeId && e.SeasonKey == seasonKey).ToList();
+        var trimmed = ctx.View.EntryOverrides.Any(o => o.Hidden && o.Key.NodeId == nodeId && o.Key.Season == seasonKey);
+        if (!anchored && !trimmed) { return null; }
+        var entries = VisibleEntries(user, ctx, TimelineOrder.Manual).Where(e => e.SectionNodeId == nodeId && e.SeasonKey == seasonKey).ToList();
         return new QueryResult<BaseItemDto>(startIndex, entries.Count, _library.Describe(user, entries.Skip(startIndex).Take(limit).Select(e => e.ItemId).ToList()));
     }
 
@@ -323,6 +344,16 @@ public sealed class ViewBrowser
     {
         var ctx = new ViewContext(view, Source(user, doc, view));
         var found = new List<(SectionDto Section, decimal Rank, int Order, long Season)>();
+        // Entries per season section (episodes the user can see, minus hidden ones, plus anchored items): computed once, only for the flat presentation.
+        Dictionary<(Guid Node, int? Season), (int All, int Episodes)>? counts = null;
+        (int All, int Episodes) CountOf(Guid node, int? season)
+        {
+            counts ??= VisibleEntries(user, ctx, TimelineOrder.Manual).Where(e => e.Kind == EntryKind.Episode || e.SectionNodeId != e.NodeId)
+                .GroupBy(e => (e.SectionNodeId, e.SeasonKey)).ToDictionary(g => (g.Key.SectionNodeId, g.Key.SeasonKey), g => (g.Count(), g.Count(e => e.Kind == EntryKind.Episode)));
+            return counts.GetValueOrDefault((node, season));
+        }
+
+
         for (var i = 0; i < view.Nodes.Count; i++)
         {
             switch (view.Nodes[i])
@@ -332,7 +363,8 @@ public sealed class ViewBrowser
                     {
                         foreach (var (key, season) in Keyed(Seasons(user, seriesItem)))
                         {
-                            Add(found, ctx, i, series.Id, key, SectionKind.Season, season, null, null, null, i);
+                            var n = CountOf(series.Id, key);
+                            Add(found, ctx, i, series.Id, key, SectionKind.Season, season, null, null, n.All, i, null, n.Episodes);
                         }
                     }
                     else
@@ -343,7 +375,8 @@ public sealed class ViewBrowser
                     break;
                 case SeasonNode season when Visible(user, doc, season.SourceId) is { } seriesItem
                     && Keyed(Seasons(user, seriesItem)).FirstOrDefault(s => s.Key == season.SeasonNumber).Season is { } native:
-                    Add(found, ctx, i, season.Id, null, SectionKind.Season, native, null, null, null, i);
+                    var seasonCount = CountOf(season.Id, season.SeasonNumber);
+                    Add(found, ctx, i, season.Id, null, SectionKind.Season, native, null, null, seasonCount.All, i, null, seasonCount.Episodes);
                     break;
                 case ItemNode item when ctx.IsHosted(item) || ctx.IsDuplicate(item):
                     break; // Sits among the episodes of its anchor's section, or repeats an earlier entry.
@@ -365,7 +398,7 @@ public sealed class ViewBrowser
     }
 
     private static void Add(List<(SectionDto, decimal, int, long)> found, ViewContext ctx, int order, Guid nodeId, int? season, SectionKind kind,
-        BaseItemDto? native, EntryCategory? category, GroupKind? groupKind, int? count, decimal rank, string? groupName = null)
+        BaseItemDto? native, EntryCategory? category, GroupKind? groupKind, int? count, decimal rank, string? groupName = null, int? episodes = null)
     {
         var key = new SectionKey(nodeId, kind == SectionKind.Season && ctx.View.Nodes[order] is SeriesNode ? season : null);
         if (ctx.IsHidden(key.NodeId, key.SeasonNumber)) { return; }
@@ -374,7 +407,7 @@ public sealed class ViewBrowser
         var position = over?.Position is { } p ? (decimal)p : rank;
         found.Add((
             new SectionDto(nodeId, key.SeasonNumber, kind, over?.DisplayName ?? native?.Name ?? groupName, native?.Name ?? groupName,
-                over?.DisplayNumber ?? native?.IndexNumber, (double)position, category, groupKind, count, native),
+                over?.DisplayNumber ?? native?.IndexNumber, (double)position, category, groupKind, count, native, episodes),
             position, order, TimelineEngine.SeasonOrder(season ?? 0)));
     }
 }

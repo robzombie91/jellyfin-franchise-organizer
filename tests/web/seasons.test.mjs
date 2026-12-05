@@ -64,3 +64,41 @@ test('episode numbers never apply to movies and specials; progress and runtime',
   assert.equal(runtime({ RunTimeTicks: 24 * 60 * 10000000 }), 24);
   assert.equal(runtime({ RunTimeTicks: 5 * 10000000 }), null);
 });
+
+import { hostEntry, loadTarget, queueFrom, isGroup } from '../../src/Jellyfin.Plugin.FranchiseOrganizer/Web/seasons.js';
+
+const sec = (node, season, kind = 'Season') => ({ NodeId: node, SeasonNumber: season, Kind: kind });
+
+test('hostEntry uses the section node the server names, so equal season numbers of two series never collide', () => {
+  const entries = [sec('aaaa-1', 1), sec('aaaa-1', 2), sec('bbbb-2', 1), sec('bbbb-2', 2)];
+  assert.equal(entryKey(hostEntry(entries, { NodeId: 'x', SectionNodeId: 'BBBB-2', SeasonNumber: 1 })), 'bbbb2:1');
+  assert.equal(entryKey(hostEntry(entries, { NodeId: 'x', SectionNodeId: 'aaaa-1', SeasonNumber: 2 })), 'aaaa1:2');
+  assert.equal(hostEntry(entries, { NodeId: 'aaaa-1', SeasonNumber: 9 }), null, 'no guessing when the season is not there');
+  assert.equal(hostEntry(entries, null), null);
+});
+
+test('hostEntry finds an anchored film, a group and a season of a single-season node', () => {
+  const entries = [sec('s-1', 1), sec('movie-1', null, 'Item'), sec('grp-1', null, 'Group'), sec('season-node', null)];
+  assert.equal(hostEntry(entries, { NodeId: 'movie-9', SectionNodeId: 's-1', SeasonNumber: 1 }).NodeId, 's-1');          // anchored film: its host
+  assert.equal(hostEntry(entries, { NodeId: 'child', SectionNodeId: 'grp-1' }).NodeId, 'grp-1');                         // child of a group
+  assert.equal(hostEntry(entries, { NodeId: 'season-node', SectionNodeId: 'season-node', SeasonNumber: 4 }).NodeId, 'season-node'); // SeasonNode: section number is null, entry number is not
+  assert.equal(hostEntry(entries, { NodeId: 'movie-1', SeasonNumber: null }).NodeId, 'movie-1');                        // older servers send no SectionNodeId
+  assert.equal(isGroup(entries[2]), true);
+});
+
+test('loadTarget is the smallest whole number of pages that reaches an index', () => {
+  assert.equal(loadTarget(0, 50), 50);
+  assert.equal(loadTarget(49, 50), 50);
+  assert.equal(loadTarget(50, 50), 100);
+  assert.equal(loadTarget(2917, 200), 3000);
+});
+
+test('queueFrom starts at the card, stops at the bound and keeps playable original items only', () => {
+  const items = Array.from({ length: 1000 }, (_, i) => ({ Id: 'id' + i, Type: i === 500 ? 'Photo' : 'Episode' }));
+  const q = queueFrom(items, 850, 300);
+  assert.equal(q[0].Id, 'id850');
+  assert.equal(q.length, 150);
+  assert.equal(queueFrom(items, 400, 300).length, 299);
+  assert.ok(!queueFrom(items, 400, 300).some((i) => i.Id === 'id500'));
+  assert.deepEqual(queueFrom([], 0, 10), []);
+});

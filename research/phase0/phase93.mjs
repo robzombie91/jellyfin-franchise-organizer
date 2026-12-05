@@ -37,7 +37,7 @@ await session(base, resolve(out), async ({ js, waitFor, shot, navigate, sleep, e
 
   const uid = await js(`ApiClient.getCurrentUserId()`);
   const franchises = Object.fromEntries((await js(`ApiClient.ajax({type:'GET', url: ApiClient.getUrl('FranchiseOrganizer/Admin/Franchises'), dataType:'json'})`)).Items.map((f) => [f.Name, f.Id]));
-  const episodesOf = (series) => js(`ApiClient.getItems(${q(uid)}, { IncludeItemTypes: 'Episode', Recursive: true, Fields: 'Path', SortBy: 'ParentIndexNumber,IndexNumber', Limit: 400 }).then((r) => r.Items.filter((i) => i.SeriesName === ${q(series)}).map((i) => ({ id: i.Id, s: i.ParentIndexNumber, e: i.IndexNumber, rt: i.RunTimeTicks })))`);
+  const episodesOf = (series) => js(`ApiClient.getItems(${q(uid)}, { IncludeItemTypes: 'Episode', Recursive: true, Fields: 'Path', SortBy: 'ParentIndexNumber,IndexNumber', Limit: 3000 }).then((r) => r.Items.filter((i) => i.SeriesName === ${q(series)}).map((i) => ({ id: i.Id, s: i.ParentIndexNumber, e: i.IndexNumber, rt: i.RunTimeTicks })))`);
   const setWatched = (ids, on) => js(`Promise.all(${q(ids)}.map((id) => ApiClient.ajax({ type: ${q(on ? 'POST' : 'DELETE')}, url: ApiClient.getUrl('Users/${uid}/PlayedItems/' + id) }))).then(() => 1)`);
   const setProgress = (id, ticks) => js(`ApiClient.ajax({ type: 'POST', url: ApiClient.getUrl('UserItems/${'$'}{0}/UserData'.replace('${'$'}{0}', ${q(id)}), { userId: ${q(uid)} }), data: JSON.stringify({ PlaybackPositionTicks: ${ticks} }), contentType: 'application/json' }).then(() => 200, (e) => e.status)`);
 
@@ -109,7 +109,7 @@ await session(base, resolve(out), async ({ js, waitFor, shot, navigate, sleep, e
   ok((await chips()).includes('Beta Saga · Season 1*'), 'arrow keys move between seasons in the selector');
 
   // playback: original ids, queue from the card, resume position
-  const library = new Set((await js(`ApiClient.getItems(${q(uid)}, { IncludeItemTypes: 'Episode,Movie', Recursive: true, Limit: 2000 }).then((r) => r.Items.map((i) => i.Id))`)));
+  const library = new Set((await js(`ApiClient.getItems(${q(uid)}, { IncludeItemTypes: 'Episode,Movie', Recursive: true, Limit: 6000 }).then((r) => r.Items.map((i) => i.Id))`)));
   await js(`(window.__plays.length = 0, 1)`);
   await js(`document.querySelector('.foEp:nth-child(2) .foEpPlay').click()`); await sleep(1500);
   const p1 = await js(`window.__plays[0]`);
@@ -204,14 +204,16 @@ await session(base, resolve(out), async ({ js, waitFor, shot, navigate, sleep, e
   ok(eps0 <= 50, `only the first page of one season is in the DOM (${eps0} cards)`);
   const loadedImgs = await js(`[...document.querySelectorAll('.foEp img')].filter((i) => i.src).length`);
   ok(loadedImgs <= 12, `thumbnails are loaded lazily: ${loadedImgs} of ${eps0} cards have requested theirs`);
-  const bigKey = await js(`(async () => { const sel = document.querySelector('.foSeasonSelect'); let best = null; for (const o of sel.options) { if (/Season [0-9]+$/.test(o.textContent) || true) { best ??= o.value; } } return best; })()`);
-  // pick the season with the most episodes from the section data
   const sec = await plugin(`Franchises/${franchises['Pokémon']}/Views/${(await plugin(`Franchises/${franchises['Pokémon']}/Views`))[0].Id}/Sections`, { presentation: 'flat', limit: 100 });
-  const biggest = sec.Items.filter((s) => s.Kind === 'Season').sort((a, b) => (b.Item?.ChildCount || 0) - (a.Item?.ChildCount || 0))[0];
+  const seasonSecs = sec.Items.filter((s) => s.Kind === 'Season');
+  const biggest = seasonSecs.sort((a, b) => (b.EpisodeCount || 0) - (a.EpisodeCount || 0))[0];
   const bigKeyFull = `${biggest.NodeId.replace(/-/g, '').toLowerCase()}:${biggest.SeasonNumber ?? ''}`;
+  ok(seasonSecs.every((x) => Number.isInteger(x.EpisodeCount) && x.EpisodeCount > 0 && x.ItemCount >= x.EpisodeCount), `every season section reports its episode count (largest: ${biggest.EpisodeCount})`);
+  const heroEpisodes = Number((await text('#foMeta')).match(/([\d,]+) episodes/)?.[1].replace(/,/g, ''));
+  ok(heroEpisodes === seasonSecs.reduce((n, x) => n + x.EpisodeCount, 0) && heroEpisodes > 1000, `the hero's episode count is the sum of the seasons': ${heroEpisodes}`);
   const tBig = await now();
   await js(`(() => { const s = document.querySelector('.foSeasonSelect'); s.value = ${q(bigKeyFull)}; s.dispatchEvent(new Event('change', { bubbles: true })); return 1; })()`); await sleep(1500);
-  const bigCount = biggest.Item.ChildCount;
+  const bigCount = biggest.ItemCount;
   const first = await js(`document.querySelectorAll('.foEp').length`);
   ok(first <= 50 && (bigCount <= 50 || first === 50), `the largest season (${bigCount} entries) loads ${first} cards first`);
   ok((await pluginRequests(tBig)).length <= 1, `at most one request to load it (${(await pluginRequests(tBig)).length}; a season already on screen is cached)`);
@@ -273,7 +275,7 @@ await session(base, resolve(out), async ({ js, waitFor, shot, navigate, sleep, e
     ok((await js(`document.querySelector('.foEpRow').scrollWidth >= document.querySelector('.foEpRow').clientWidth`)), `${label}: the episode row scrolls`);
     if (w < 700) {
       ok((await js(`getComputedStyle(document.querySelector('.foChips')).display`)) === 'none' && (await js(`getComputedStyle(document.querySelector('.foSeasonSelect')).display`)) !== 'none', 'mobile: the season selector is the native select');
-      ok((await js(`getComputedStyle(document.querySelector('.foScroll')).display`)) === 'none', 'mobile: scroll buttons give way to touch scrolling');
+      ok((await js(`getComputedStyle(document.querySelector('.foScrollBar')).display`)) === 'none', 'mobile: scroll buttons give way to touch scrolling');
       ok((await js(`(() => { const b = document.querySelector('.foPlayButton').getBoundingClientRect(); return b.height >= 40; })()`)), `mobile: touch targets are large enough (${await js(`document.querySelector('.foPlayButton').getBoundingClientRect().height`)} px)`);
     }
     await shot(`93-0${w < 700 ? 7 : 6}-${label}`);
