@@ -26,6 +26,7 @@ public class AdminController : ControllerBase
     private readonly CollectionProjector _projector;
     private readonly IUserLibrary _library;
     private readonly FranchiseSettings _settings;
+    private readonly UserPreferenceStore _preferences;
 
     /// <summary>Initializes a new instance of the <see cref="AdminController"/> class.</summary>
     /// <param name="store">Store.</param>
@@ -35,9 +36,11 @@ public class AdminController : ControllerBase
     /// <param name="library">User-scoped library.</param>
     /// <param name="describer">Describer.</param>
     /// <param name="settings">Presentation settings.</param>
-    public AdminController(FranchiseStore store, ReferenceResolver resolver, FranchiseEditor editor, CollectionProjector projector, IUserLibrary library, AdminDescriber describer, FranchiseSettings settings)
+    /// <param name="preferences">Users' saved views.</param>
+    public AdminController(FranchiseStore store, ReferenceResolver resolver, FranchiseEditor editor, CollectionProjector projector, IUserLibrary library, AdminDescriber describer, FranchiseSettings settings, UserPreferenceStore? preferences = null)
     {
         _settings = settings;
+        _preferences = preferences ?? new UserPreferenceStore(Path.Combine(Path.GetTempPath(), "fo-unused-prefs"), Microsoft.Extensions.Logging.Abstractions.NullLogger<UserPreferenceStore>.Instance);
         _describer = describer;
         _store = store;
         _resolver = resolver;
@@ -373,6 +376,9 @@ public class AdminController : ControllerBase
         {
             // The deletion succeeded; leftover settings are harmless and an unreadable settings file must not be touched.
         }
+
+        try { _preferences.ForgetFranchise(id); } // every user's saved view of this franchise goes with it
+        catch (IOException) { /* leftovers are ignored: a saved view of a missing franchise is never read */ }
 
         // Uploaded artwork moves to deleted/ with the franchise (best effort), never in the middle of another artwork save.
         await _settings.Images.Gate.WaitAsync().ConfigureAwait(false);

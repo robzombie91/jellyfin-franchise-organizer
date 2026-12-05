@@ -76,7 +76,7 @@ try {
   await waitFor(`location.hash.startsWith('#/home') && (${opts.user ? 'true' : "!!document.querySelector('.homeSectionsContainer .card')"})`, 'home page');
   const navigate = url => send('browsingContext.navigate', { context, url, wait: 'complete' });
   const viewport = (width, height) => send('browsingContext.setViewport', { context, viewport: { width, height } });
-  await run({ js, waitFor, shot, navigate, sleep, errors, requests, viewport });
+  await run({ js, waitFor, shot, navigate, sleep, errors, requests, viewport, send, context });
   await send('browser.close').catch(() => {});
 } finally {
   firefox.kill();

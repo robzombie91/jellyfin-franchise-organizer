@@ -43,3 +43,9 @@ export function toast(text) {
   document.body.append(t);
   setTimeout(() => t.remove(), 5000);
 }
+
+// A premiere or sort date is a calendar day, not a moment: the server sends it as midnight UTC. It is written in UTC so that no time zone behind UTC shows the day before.
+export function formatDay(value, locale) {
+  const d = value ? new Date(value) : null;
+  return d && !Number.isNaN(d.getTime()) ? d.toLocaleDateString(locale, { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' }) : null;
+}

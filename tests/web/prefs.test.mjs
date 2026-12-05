@@ -1,0 +1,197 @@
+// Phase 9.2: saved view choices are written in order, never older over newer, and only what the user chose.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createPrefs, effective } from '../../src/Jellyfin.Plugin.FranchiseOrganizer/Web/prefs.js';
+
+const views = [{ Id: 'a' }, { Id: 'b' }, { Id: 'c' }];
+const MODES = ['flat', 'grouped', 'manual', 'chronological'];
+
+// A fake of the server's rules (UserPreferenceStore): a revision counted by the server, writes and resets name the revision they are based on, a reset leaves an empty
+// entry that keeps the revision, an unchanged write changes nothing, a refusal is 409 with the current state. Several clients (tabs, devices) can share one.
+function fakeServer() {
+  const S = { rev: 0, viewId: null, mode: null, log: [], hold: null };
+  const dto = () => ({ ViewId: S.viewId, Mode: S.mode, Stale: false, Rev: S.rev });
+  const refuse = () => { const e = new Error('conflict'); e.status = 409; e.state = dto(); return e; };
+  S.client = (clockSkew = 0) => async (method, path, body) => {
+    if (S.hold && method === 'PUT') { await S.hold(body); }
+    const ifRev = method === 'PUT' ? body.IfRev : Number(new URL('http://x/' + path).searchParams.get('ifRev'));
+    S.log.push({ method, ifRev, clockSkew, body });
+    if (method === 'GET') { return dto(); }
+    if (ifRev !== S.rev) { throw refuse(); }
+    if (method === 'PUT') {
+      const viewId = body.ViewId ?? S.viewId; const mode = body.Mode ?? S.mode;
+      if (viewId !== S.viewId || mode !== S.mode) { S.viewId = viewId; S.mode = mode; S.rev++; }
+      return dto();
+    }
+    if (S.viewId || S.mode) { S.viewId = null; S.mode = null; S.rev++; }
+    return dto();
+  };
+  return S;
+}
+const tick = () => new Promise((r) => setTimeout(r, 5));
+
+test('rapid choices go out one at a time, merged, newest last, each based on the revision the server last answered', async () => {
+  const sent = []; const gates = [];
+  const request = (method, path, body) => { if (method !== 'PUT') { return Promise.resolve({ Rev: 4 }); } sent.push(body); return new Promise((r) => gates.push(r)); };
+  const prefs = createPrefs(request);
+  await prefs.load('f');
+  const p1 = prefs.save('f', { viewId: 'a' });
+  await Promise.resolve(); await Promise.resolve();
+  prefs.save('f', { viewId: 'b' }); prefs.save('f', { mode: 'manual' }); prefs.save('f', { viewId: 'c' });
+  assert.equal(sent.length, 1);                 // only the first is on its way
+  gates[0]({ Rev: 5 });
+  await p1; await tick();
+  assert.equal(sent.length, 2);
+  assert.deepEqual([sent[1].ViewId, sent[1].Mode], ['c', 'manual']);   // the merged newest
+  assert.deepEqual([sent[0].IfRev, sent[1].IfRev], [4, 5]);
+  assert.equal('Seq' in sent[0], false);
+  gates[1]({ Rev: 6 });
+});
+
+test('a failed write is swallowed (not remembering must not break viewing) and the next one still goes, on the same revision', async () => {
+  let n = 0; const sent = [];
+  const prefs = createPrefs(async (m, p, b) => { if (m === 'PUT') { sent.push(b); if (n++ === 0) { throw new Error('down'); } } return { Rev: 0 }; });
+  await prefs.save('f', { mode: 'flat' });
+  await prefs.save('f', { mode: 'grouped' });
+  assert.deepEqual(sent.map((b) => b.IfRev), [0, 0]);
+});
+
+test('clock skew is irrelevant: two devices whose clocks are an hour apart are ordered by the server alone', async () => {
+  const srv = fakeServer(); const realNow = Date.now;
+  try {
+    const a = createPrefs(srv.client(0)); const b = createPrefs(srv.client(3_600_000));
+    await a.load('f'); await b.load('f');
+    Date.now = () => realNow() + 3_600_000; await b.save('f', { mode: 'manual' });   // the fast device chooses first
+    Date.now = () => realNow() - 3_600_000; await a.load('f'); await a.save('f', { mode: 'chronological' });   // the slow device chooses later, after reading
+    assert.equal(srv.mode, 'chronological');                // the later accepted choice wins, not the later clock
+    assert.equal(srv.log.filter((l) => l.method === 'PUT').length, 2);
+  } finally { Date.now = realNow; }
+});
+
+test('two tabs: the choice accepted first stays; the other tab gets the authoritative state, no retry, and can choose again', async () => {
+  const srv = fakeServer(); const conflicts = [];
+  const a = createPrefs(srv.client());
+  const b = createPrefs(srv.client(), { onConflict: (id, st) => conflicts.push([id, st]) });
+  await a.load('f'); await b.load('f');                      // both based on revision 0
+  await a.save('f', { mode: 'manual' });
+  await b.save('f', { mode: 'chronological' });              // based on 0: refused
+  assert.equal(srv.mode, 'manual');
+  assert.deepEqual(conflicts, [['f', { viewId: null, mode: 'manual', stale: false, rev: 1 }]]);
+  assert.equal(srv.log.filter((l) => l.method === 'PUT').length, 2);   // b did not retry
+  assert.equal(b.revision('f'), 1);
+  await b.save('f', { mode: 'chronological' });              // the user chooses again: now based on 1
+  assert.equal(srv.mode, 'chronological');
+});
+
+test('a request delayed past a newer accepted choice is refused, never applied over it', async () => {
+  const srv = fakeServer(); const conflicts = [];
+  const slow = createPrefs(srv.client(), { onConflict: (id, st) => conflicts.push(st) });
+  const fast = createPrefs(srv.client());
+  await slow.load('f'); await fast.load('f');
+  let release; srv.hold = (body) => (body.Mode === 'flat' ? new Promise((r) => { release = r; }) : null);   // slow's request is held in the network
+  const delayed = slow.save('f', { mode: 'flat' });
+  await tick();
+  srv.hold = null;
+  await fast.save('f', { mode: 'grouped' });                 // arrives first and is accepted
+  release(); await delayed;
+  assert.equal(srv.mode, 'grouped');
+  assert.equal(conflicts.length, 1);
+  assert.equal(conflicts[0].mode, 'grouped');
+});
+
+test('what was waiting when a conflict arrives is dropped, not applied on top of the other device\'s newer choice', async () => {
+  const srv = fakeServer();
+  const a = createPrefs(srv.client()); const b = createPrefs(srv.client());
+  await a.load('f'); await b.load('f');
+  let release; srv.hold = (body) => (body.Mode === 'flat' ? new Promise((r) => { release = r; }) : null);
+  const first = b.save('f', { mode: 'flat' });               // in flight
+  await tick();
+  srv.hold = null;
+  b.save('f', { mode: 'manual' });                           // made while it is on its way: waiting
+  await a.save('f', { mode: 'grouped' });                    // the other device is accepted first
+  release(); await first; await tick();
+  assert.equal(srv.mode, 'grouped');
+  assert.equal(srv.log.filter((l) => l.method === 'PUT' && l.body.Mode === 'manual').length, 0);   // the waiting one never went out
+});
+
+test('an unchanged write leaves the revision alone and the next write is still accepted; a stale unchanged write is still answered with the current state', async () => {
+  const srv = fakeServer(); const conflicts = [];
+  const a = createPrefs(srv.client(), { onConflict: (id, st) => conflicts.push(st) });
+  const b = createPrefs(srv.client());
+  await a.load('f'); await b.load('f');
+  await a.save('f', { mode: 'manual' });                     // rev 1
+  await a.save('f', { mode: 'manual' });                     // unchanged: no new revision
+  assert.equal(srv.rev, 1); assert.equal(a.revision('f'), 1);
+  await a.save('f', { mode: 'flat' });                       // still accepted
+  assert.equal(srv.mode, 'flat');
+  await b.save('f', { mode: 'flat' });                       // b is stale (based on 0) although its value equals the stored one
+  assert.equal(b.revision('f'), 2);                          // it adopted the current revision
+  await b.save('f', { mode: 'chronological' });
+  assert.equal(srv.mode, 'chronological');
+  assert.equal(conflicts.length, 0);
+});
+
+test('reset drops what is waiting, deletes with the current revision, and a request delayed past it cannot bring the choice back', async () => {
+  const srv = fakeServer();
+  const a = createPrefs(srv.client()); const b = createPrefs(srv.client());
+  await a.load('f'); await b.load('f');
+  await a.save('f', { mode: 'manual' });                     // rev 1
+  await b.load('f');                                         // b: rev 1
+  let release; srv.hold = (body) => (body.Mode === 'chronological' ? new Promise((r) => { release = r; }) : null);
+  const late = b.save('f', { mode: 'chronological' });       // based on 1, held
+  await tick(); srv.hold = null;
+  a.save('f', { mode: 'flat' }); a.save('f', { viewId: 'x' });
+  assert.deepEqual(await a.reset('f'), { ok: true });        // a's waiting changes were dropped; the reset is based on rev 1
+  assert.equal(srv.rev, 2); assert.equal(srv.mode, null);
+  release(); await late;                                     // b's held write is based on 1: refused
+  assert.equal(srv.mode, null);
+  assert.equal(srv.log.filter((l) => l.method === 'PUT' && l.body.Mode === 'flat').length, 0);
+});
+
+test('a reset based on an old revision is refused with the current state and changes nothing', async () => {
+  const srv = fakeServer();
+  const a = createPrefs(srv.client()); const b = createPrefs(srv.client());
+  await a.load('f'); await b.load('f');
+  await a.save('f', { mode: 'manual' });
+  const r = await b.reset('f');
+  assert.deepEqual(r, { ok: false, conflict: true, state: { viewId: null, mode: 'manual', stale: false, rev: 1 } });
+  assert.equal(srv.mode, 'manual');
+  assert.deepEqual(await b.reset('f'), { ok: true });        // after adopting, a deliberate reset works
+  assert.equal(srv.mode, null);
+});
+
+test('a refusal whose body could not be read is answered by asking the server', async () => {
+  const srv = fakeServer(); const inner = srv.client(); const seen = [];
+  const request = async (m, p, b) => { try { return await inner(m, p, b); } catch (e) { delete e.state; throw e; } };
+  const a = createPrefs(srv.client()); const b = createPrefs(request, { onConflict: (id, st) => seen.push(st) });
+  await a.load('f'); await b.load('f');
+  await a.save('f', { mode: 'manual' });
+  await b.save('f', { mode: 'flat' });
+  assert.equal(seen[0].mode, 'manual');
+  assert.equal(b.revision('f'), 1);
+});
+
+test('reset when the server cannot be reached is not an error for viewing', async () => {
+  const prefs = createPrefs(async (m) => { if (m === 'DELETE') { throw new Error('down'); } return { Rev: 0 }; });
+  assert.deepEqual(await prefs.reset('f'), { ok: false });
+});
+
+test('load returns null when nothing is saved or the server fails; a saved choice carries its revision', async () => {
+  assert.equal(await createPrefs(async () => ({ ViewId: null, Mode: null, Stale: false, Rev: 3 })).load('f'), null);
+  assert.equal(await createPrefs(async () => { throw new Error('x'); }).load('f'), null);
+  assert.deepEqual(await createPrefs(async () => ({ ViewId: 'b', Mode: 'manual', Stale: false, Rev: 7 })).load('f'), { viewId: 'b', mode: 'manual', stale: false, rev: 7 });
+});
+
+test('precedence: the URL, then the saved choice if still valid, then the first order and the safe mode', () => {
+  const p = (q) => new URLSearchParams(q);
+  assert.deepEqual([effective({ views, params: p(''), saved: null, modes: MODES }).view.Id, effective({ views, params: p(''), saved: null, modes: MODES }).mode], ['a', 'flat']);
+  const saved = { viewId: 'c', mode: 'chronological' };
+  const e = effective({ views, params: p(''), saved, modes: MODES });
+  assert.deepEqual([e.view.Id, e.mode, e.fromSaved.view, e.fromSaved.mode], ['c', 'chronological', true, true]);
+  const explicit = effective({ views, params: p('view=b&mode=grouped'), saved, modes: MODES });
+  assert.deepEqual([explicit.view.Id, explicit.mode], ['b', 'grouped']);
+  const gone = effective({ views, params: p(''), saved: { viewId: 'zzz', mode: 'manual' }, modes: MODES });
+  assert.deepEqual([gone.view.Id, gone.mode, gone.fromSaved.view], ['a', 'manual', false]);   // a deleted order falls back; the mode survives
+  assert.equal(effective({ views, params: p('view=zzz'), saved, modes: MODES }).view.Id, 'a');  // an unknown order in the URL is not replaced by the saved one
+  assert.equal(effective({ views, params: p('mode=bogus'), saved: null, modes: MODES }).mode, 'flat');
+});

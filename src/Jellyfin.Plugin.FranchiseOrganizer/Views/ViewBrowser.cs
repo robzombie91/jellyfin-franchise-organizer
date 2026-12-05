@@ -29,7 +29,8 @@ public enum SectionKind
 /// <param name="Id">View.</param>
 /// <param name="Name">Name.</param>
 /// <param name="Presentation">Default presentation.</param>
-public record ViewSummary(Guid Id, string Name, Presentation Presentation);
+/// <param name="IsDefault">Whether this is the franchise's default viewing order (the first).</param>
+public record ViewSummary(Guid Id, string Name, Presentation Presentation, bool IsDefault = false);
 
 /// <summary>One entry of a franchise view. Names, artwork and numbers come from Jellyfin unless overridden.</summary>
 /// <param name="NodeId">Node.</param>
@@ -92,7 +93,7 @@ public sealed class ViewBrowser
     /// <param name="franchiseId">Franchise.</param>
     /// <returns>Views.</returns>
     public async Task<IReadOnlyList<ViewSummary>> ViewsAsync(Guid user, Guid franchiseId)
-        => (await LoadAsync(user, franchiseId).ConfigureAwait(false)).Views.Select(v => new ViewSummary(v.Id, v.Name, v.Presentation)).ToList();
+        => (await LoadAsync(user, franchiseId).ConfigureAwait(false)).Views.Select((v, i) => new ViewSummary(v.Id, v.Name, v.Presentation, i == 0)).ToList();
 
     /// <summary>Lists the sections of a view.</summary>
     /// <param name="user">User.</param>
@@ -274,6 +275,31 @@ public sealed class ViewBrowser
         public IReadOnlyList<EpisodeKey> Episodes(Guid seriesItem) => _owner._library.EpisodeIndex(_user, seriesItem);
 
         public DateTime? DateOf(Guid itemId) => _dates.Value.GetValueOrDefault(itemId);
+    }
+
+    /// <summary>The engine context of a view as one user sees the library. Read-only.</summary>
+    /// <param name="user">User.</param>
+    /// <param name="doc">Document (the stored one, or a draft in memory).</param>
+    /// <param name="view">View.</param>
+    /// <returns>The context.</returns>
+    public ViewContext ContextFor(Guid user, FranchiseDocument doc, FranchiseView view) => new(view, Source(user, doc, view));
+
+    /// <summary>
+    /// A page of the timeline of a document that is NOT stored (a draft), built by the same engine and filtered to what the user can see before it pages, exactly as a saved view's timeline.
+    /// Nothing is written, no collection is created, no playback record is touched.
+    /// </summary>
+    /// <param name="user">User.</param>
+    /// <param name="doc">Document in memory.</param>
+    /// <param name="view">View of that document.</param>
+    /// <param name="order">Order; the view's default if null.</param>
+    /// <param name="startIndex">Offset.</param>
+    /// <param name="limit">Page size.</param>
+    /// <returns>A page of entries.</returns>
+    public Page<TimelineEntryDto> PreviewTimeline(Guid user, FranchiseDocument doc, FranchiseView view, TimelineOrder? order, int startIndex, int limit)
+    {
+        var chosen = order ?? (view.Ordering == ViewOrdering.Chronological ? TimelineOrder.Chronological : TimelineOrder.Manual);
+        var entries = VisibleEntries(user, ContextFor(user, doc, view), chosen);
+        return new Page<TimelineEntryDto>(Dtos(user, doc, view, entries, startIndex, limit).Where(d => d.Item is not null).ToList(), entries.Count, startIndex, RevisionOf(user, doc));
     }
 
     private static FranchiseException NotFound() => new(FranchiseError.NotFound, "Not found.");
