@@ -98,8 +98,15 @@ public class AdminController : ControllerBase
         var backdrop = ItemOfSource(doc, art.BackdropSourceId);
         if (art.PosterSourceId is not null && poster is null) { warnings.Add("The chosen poster's source is no longer available, so the poster is automatic. Choose another."); }
         if (art.BackdropSourceId is not null && backdrop is null) { warnings.Add("The chosen backdrop's source is no longer available, so the backdrop is automatic. Choose another."); }
-        return new PresentationSetting(_settings.ShowsInLibrary(id), _settings.HidesOriginals(id), _settings.DescriptionOf(id), now, warnings.Count == 0 ? null : string.Join(" ", warnings), _settings.SortNameOf(id), poster, backdrop, true, _settings.VersionOf(id), _settings.Problem);
+        if (art.PosterCustom is not null && !_settings.Images.Exists(id, art.PosterCustom)) { warnings.Add("The uploaded poster file is missing or unreadable, so the poster is automatic. Upload it again or switch to another source."); }
+        if (art.BackdropCustom is not null && !_settings.Images.Exists(id, art.BackdropCustom)) { warnings.Add("The uploaded backdrop file is missing or unreadable, so the backdrop is automatic. Upload it again or switch to another source."); }
+        return new PresentationSetting(_settings.ShowsInLibrary(id), _settings.HidesOriginals(id), _settings.DescriptionOf(id), now, warnings.Count == 0 ? null : string.Join(" ", warnings), _settings.SortNameOf(id), poster, backdrop, true, _settings.VersionOf(id), _settings.Problem, ModeOf(art.PosterCustom, art.PosterSourceId), ModeOf(art.BackdropCustom, art.BackdropSourceId), null, null, InfoOf(id, art.PosterCustom), InfoOf(id, art.BackdropCustom));
     }
+
+    private static string ModeOf(CustomImage? custom, Guid? source) => custom is not null ? "custom" : source is not null ? "member" : "auto";
+
+    private CustomArtworkInfo? InfoOf(Guid id, CustomImage? image)
+        => image is null ? null : new CustomArtworkInfo(image.Version, image.Width, image.Height, image.Bytes, image.ContentType, _settings.Images.Exists(id, image));
 
     // The item a stored artwork source currently resolves to (series and movies only, and only when it resolves unambiguously), or null.
     private Guid? ItemOfSource(FranchiseDocument doc, Guid? sourceId)
@@ -127,29 +134,124 @@ public class AdminController : ControllerBase
     public async Task<ActionResult<PresentationSetting>> SetPresentation(Guid id, [FromBody] PresentationSetting request, [FromHeader(Name = "If-Match")] string? ifMatch = null)
     {
         if (await _store.GetAsync(id).ConfigureAwait(false) is not { } stored) { return NotFound(); }
-        FranchiseArtwork? artwork = null;
-        if (request.ArtworkChosen)
-        {
-            Guid? poster = null, backdrop = null;
-            if (request.PosterItemId is { } p) { poster = SourceForItem(stored.Document, _resolver, p, out var error); if (error is not null) { return BadRequest(error); } }
-            if (request.BackdropItemId is { } b) { backdrop = SourceForItem(stored.Document, _resolver, b, out var error); if (error is not null) { return BadRequest(error); } }
-            artwork = new FranchiseArtwork(poster, backdrop);
-        }
+        if (_settings.Problem is { } problem) { throw new FranchiseException(FranchiseError.Conflict, problem); } // before any file is written
 
-        List<DisplayLibrary>? chosen = null;
-        if (request.DisplayLibraryIds is { } libraries)
+        // One save at a time touches artwork files, so a save never prunes the file another save has just committed.
+        await _settings.Images.Gate.WaitAsync().ConfigureAwait(false);
+        try
         {
-            var all = _library.AllLibraries();
-            chosen = [];
-            foreach (var l in libraries.Where(l => l != Guid.Empty).Distinct())
+            var artwork = BuildArtwork(id, stored.Document, request, out var error);
+            if (error is not null) { return BadRequest(error); }
+
+            List<DisplayLibrary>? chosen = null;
+            if (request.DisplayLibraryIds is { } libraries)
             {
-                if (all.FirstOrDefault(x => x.Id == l) is not { } found) { return BadRequest($"Library {l:N} does not exist."); }
-                chosen.Add(new DisplayLibrary(found.Id, found.Name, found.Locations));
+                var all = _library.AllLibraries();
+                chosen = [];
+                foreach (var l in libraries.Where(l => l != Guid.Empty).Distinct())
+                {
+                    if (all.FirstOrDefault(x => x.Id == l) is not { } found) { return BadRequest($"Library {l:N} does not exist."); }
+                    chosen.Add(new DisplayLibrary(found.Id, found.Name, found.Locations));
+                }
+            }
+
+            _settings.Apply(id, new PresentationChange(request.ShowInLibrary, request.HideOriginals, request.Description, request.SortName, chosen, artwork), ifMatch);
+            foreach (var token in new[] { request.PosterUpload, request.BackdropUpload }) { if (token is not null) { _settings.Images.Release(token); } }
+            return Versioned(PresentationOf(stored.Document));
+        }
+        finally
+        {
+            // Whatever happened, files the settings do not (or no longer) reference go: a refused or failed save leaves nothing behind. Skipped while the settings are
+            // unreadable (nothing is known to be unreferenced then).
+            if (_settings.Problem is null) { _settings.Images.Prune(id, _settings.ReferencedArtworkFiles(id)); }
+            _settings.Images.Gate.Release();
+        }
+    }
+
+    // The artwork the request asks for, or null when it leaves the artwork alone. Member and automatic choices are validated first; uploads are committed
+    // (written under a content-derived name that nothing references yet) only after everything else about the request is known to be valid.
+    private FranchiseArtwork? BuildArtwork(Guid id, FranchiseDocument doc, PresentationSetting request, out string? error)
+    {
+        error = null;
+        var current = _settings.ArtworkOf(id);
+        // ArtworkChosen is the older form (item ids, both slots): it keeps its meaning even when a client sends back a whole read response (which now carries modes),
+        // except that a slot explicitly marked custom stays custom. The workspace sends modes and leaves ArtworkChosen off.
+        var posterMode = request.ArtworkChosen ? (request.PosterMode == "custom" ? "custom" : request.PosterItemId is null ? "auto" : "member") : request.PosterMode;
+        var backdropMode = request.ArtworkChosen ? (request.BackdropMode == "custom" ? "custom" : request.BackdropItemId is null ? "auto" : "member") : request.BackdropMode;
+        if (posterMode is null && backdropMode is null) { return null; }
+
+        (Guid? Source, CustomImage? Custom) Pick(string? mode, Guid? item, string? upload, ArtworkSlot slot, (Guid? Source, CustomImage? Custom) existing, bool commit, out string? problem)
+        {
+            problem = null;
+            switch (mode)
+            {
+                case null: return existing;
+                case "auto": return (null, null);
+                case "member":
+                    if (item is not { } member) { problem = "Choose the series or movie to take the artwork from."; return existing; }
+                    var source = SourceForItem(doc, _resolver, member, out var why);
+                    if (why is not null) { problem = why; return existing; }
+                    return (source, null);
+                case "custom":
+                    if (upload is not null)
+                    {
+                        if (!commit) { return existing; }
+                        try { return (null, _settings.Images.Commit(id, slot, upload)); }
+                        catch (FranchiseException ex) { problem = ex.Message; return existing; }
+                    }
+
+                    if (existing.Custom is null) { problem = $"There is no uploaded {slot.ToString().ToLowerInvariant()} to keep; upload an image."; return existing; }
+                    return (null, existing.Custom);
+                default:
+                    problem = $"Unknown artwork mode '{mode}'; use auto, member or custom.";
+                    return existing;
             }
         }
 
-        _settings.Apply(id, new PresentationChange(request.ShowInLibrary, request.HideOriginals, request.Description, request.SortName, chosen, artwork), ifMatch);
-        return Versioned(PresentationOf(stored.Document));
+        // Pass 1 validates everything that needs no file work; pass 2 commits uploads (files nothing references yet; the caller prunes whatever a failed save leaves).
+        (Guid? Source, CustomImage? Custom) p0 = (current.PosterSourceId, current.PosterCustom), b0 = (current.BackdropSourceId, current.BackdropCustom);
+        _ = Pick(posterMode, request.PosterItemId, request.PosterUpload, ArtworkSlot.Poster, p0, false, out var p1);
+        _ = Pick(backdropMode, request.BackdropItemId, request.BackdropUpload, ArtworkSlot.Backdrop, b0, false, out var b1);
+        error = p1 ?? b1;
+        if (error is not null) { return null; }
+        var poster = Pick(posterMode, request.PosterItemId, request.PosterUpload, ArtworkSlot.Poster, p0, true, out var p2);
+        var backdrop = Pick(backdropMode, request.BackdropItemId, request.BackdropUpload, ArtworkSlot.Backdrop, b0, true, out var b2);
+        error = p2 ?? b2;
+        return error is not null ? null : new FranchiseArtwork(poster.Source, backdrop.Source, poster.Custom, backdrop.Custom);
+    }
+
+    /// <summary>
+    /// Holds a new poster or backdrop image until the administrator saves. The body is the raw image file (JPEG, PNG or WebP, at most 5 MB). The content is validated here
+    /// (real format, structure, dimensions); nothing is stored for the franchise and nothing displayed changes. Send the returned token as PosterUpload or BackdropUpload
+    /// (with the matching mode <c>custom</c>) in the Presentation save.
+    /// </summary>
+    /// <param name="id">Franchise.</param>
+    /// <param name="fileName">Optional original file name; only checked for safety and never used to store anything.</param>
+    /// <returns>The token and what the image is.</returns>
+    [HttpPost("{id}/Artwork/Staging")]
+    [RequestSizeLimit(ImageInspector.MaxBytes + 4096)]
+    public async Task<ActionResult<ArtworkUploadResult>> StageArtwork(Guid id, [FromQuery] string? fileName = null)
+    {
+        if (await _store.GetAsync(id).ConfigureAwait(false) is null) { return NotFound(); }
+        CustomArtworkStore.ValidateFileName(fileName);
+        var declared = Request.ContentType?.Split(';')[0].Trim().ToLowerInvariant();
+        if (declared is not null && declared is not ("image/jpeg" or "image/png" or "image/webp" or "application/octet-stream"))
+        {
+            throw new FranchiseException(FranchiseError.Invalid, "Only JPEG, PNG and WebP images are accepted.");
+        }
+
+        if (Request.ContentLength > ImageInspector.MaxBytes) { throw new FranchiseException(FranchiseError.Invalid, $"The file is too large; at most {ImageInspector.MaxBytes / 1024 / 1024} MB is accepted."); }
+        using var buffer = new MemoryStream();
+        var chunk = new byte[81920];
+        int read;
+        while ((read = await Request.Body.ReadAsync(chunk, HttpContext.RequestAborted).ConfigureAwait(false)) > 0)
+        {
+            buffer.Write(chunk, 0, read);
+            if (buffer.Length > ImageInspector.MaxBytes) { throw new FranchiseException(FranchiseError.Invalid, $"The file is too large; at most {ImageInspector.MaxBytes / 1024 / 1024} MB is accepted."); }
+        }
+
+        var (token, info) = _settings.Images.Stage(buffer.ToArray());
+        return new ArtworkUploadResult(token, info.ContentType, info.Width, info.Height, buffer.Length);
     }
 
     /// <summary>Reads settings.json again after an administrator repaired or moved it. Changes nothing on disk.</summary>
@@ -214,7 +316,8 @@ public class AdminController : ControllerBase
                 _settings.ShowsInLibrary(doc.Id),
                 _settings.HidesOriginals(doc.Id),
                 _settings.DisplayLibrariesOf(doc.Id).Select(l => l.Id).ToList(),
-                _settings.SortNameOf(doc.Id)));
+                _settings.SortNameOf(doc.Id),
+                art.PosterCustom is { } custom && _settings.Images.Exists(doc.Id, custom) ? custom.Version : null));
         }
 
         return found;
@@ -270,6 +373,11 @@ public class AdminController : ControllerBase
         {
             // The deletion succeeded; leftover settings are harmless and an unreadable settings file must not be touched.
         }
+
+        // Uploaded artwork moves to deleted/ with the franchise (best effort), never in the middle of another artwork save.
+        await _settings.Images.Gate.WaitAsync().ConfigureAwait(false);
+        try { _settings.Images.Forget(id); }
+        finally { _settings.Images.Gate.Release(); }
 
         return NoContent();
     }

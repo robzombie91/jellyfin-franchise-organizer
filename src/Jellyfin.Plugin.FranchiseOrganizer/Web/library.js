@@ -7,6 +7,7 @@
 // in every other library listing too (the server only offers hiding to users who can open a library showing the card). Nothing else is touched: not item pages, search, home rows,
 // playback, nor any request. Anything that goes wrong leaves the stock listing as Jellyfin drew it.
 import { keyOf, sortKeyOf, detectOrder, placement, placementByKey } from './order.js';
+import { artworkImage } from './dom.js';
 const LISTING = /^#\/(movies|tv|list)(\?|$|\/)/;
 const dash = (id) => (id || '').replace(/-/g, '').toLowerCase();
 let observer = null;
@@ -59,10 +60,15 @@ function build(template, entry) {
       icon.setAttribute('aria-hidden', 'true');
       image.append(icon);
     }
-    const url = ApiClient.getImageUrl(entry.ImageItemId, { type: 'Primary', maxHeight: 500, quality: 90 });
-    const probe = new Image();
-    probe.onload = () => { image.style.backgroundImage = `url("${url}")`; image.classList.add('coveredImage'); image.querySelector('.cardImageIcon')?.remove(); };
-    probe.src = url;
+    // An uploaded poster (if the administrator chose one) first; if it cannot be loaded the automatic or member image below is used instead.
+    const itemUrl = ApiClient.getImageUrl(entry.ImageItemId, { type: 'Primary', maxHeight: 500, quality: 90 });
+    const paint = (url, onFail) => {
+      const probe = new Image();
+      probe.onload = () => { image.style.backgroundImage = `url("${url}")`; image.classList.add('coveredImage'); image.querySelector('.cardImageIcon')?.remove(); };
+      if (onFail) { probe.onerror = onFail; }
+      probe.src = url;
+    };
+    if (entry.CustomPoster) { artworkImage(entry.FranchiseId, 'poster', entry.CustomPoster).then((url) => (url ? paint(url, () => paint(itemUrl)) : paint(itemUrl))); } else { paint(itemUrl); }
   }
   return c;
 }

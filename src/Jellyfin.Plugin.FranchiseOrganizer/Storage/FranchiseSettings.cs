@@ -37,7 +37,11 @@ public sealed class FranchiseSettings
     {
         _path = Path.Combine(root, "settings.json");
         _logger = logger;
+        Images = new CustomArtworkStore(root, logger);
     }
+
+    /// <summary>Gets the storage of uploaded artwork (files only; which image a franchise uses is recorded in this settings file, in <see cref="FranchiseArtwork"/>).</summary>
+    public CustomArtworkStore Images { get; }
 
     /// <summary>Gets a counter that changes with every setting change.</summary>
     public long Generation => Interlocked.Read(ref _generation);
@@ -158,6 +162,12 @@ public sealed class FranchiseSettings
     /// <param name="artwork">Choice.</param>
     public void SetArtwork(Guid franchiseId, FranchiseArtwork artwork) => Write(s => SetArt(s, franchiseId, artwork));
 
+    /// <summary>The files of uploaded artwork a franchise's settings refer to (everything else in its artwork folder is garbage).</summary>
+    /// <param name="franchiseId">Franchise.</param>
+    /// <returns>File names.</returns>
+    public IReadOnlyList<string> ReferencedArtworkFiles(Guid franchiseId)
+        => Read(s => s.Artwork.GetValueOrDefault(franchiseId) is { } a ? new[] { a.PosterCustom?.File, a.BackdropCustom?.File }.OfType<string>().ToList() : []);
+
     /// <summary>Removes every setting of a franchise (used when the franchise is deleted).</summary>
     /// <param name="franchiseId">Franchise.</param>
     public void Forget(Guid franchiseId) => Write(s =>
@@ -250,7 +260,7 @@ public sealed class FranchiseSettings
 
     private static bool SetArt(State s, Guid id, FranchiseArtwork art)
     {
-        if (art.PosterSourceId is null && art.BackdropSourceId is null) { return s.Artwork.Remove(id); }
+        if (art.PosterSourceId is null && art.BackdropSourceId is null && art.PosterCustom is null && art.BackdropCustom is null) { return s.Artwork.Remove(id); }
         if (s.Artwork.TryGetValue(id, out var old) && old == art) { return false; }
         s.Artwork[id] = art;
         return true;
@@ -260,7 +270,7 @@ public sealed class FranchiseSettings
     {
         var art = s.Artwork.GetValueOrDefault(id);
         var libraries = s.Display.TryGetValue(id, out var l) ? string.Join(",", l.Select(x => $"{x.Id:N}|{x.Name}|{string.Join("/", x.Locations ?? [])}")) : string.Empty;
-        var canonical = $"h={s.Hide.Contains(id)};n={s.NotInLibrary.Contains(id)};d={s.Descriptions.GetValueOrDefault(id)};s={s.SortNames.GetValueOrDefault(id)};l={libraries};p={art?.PosterSourceId:N};b={art?.BackdropSourceId:N}";
+        var canonical = $"h={s.Hide.Contains(id)};n={s.NotInLibrary.Contains(id)};d={s.Descriptions.GetValueOrDefault(id)};s={s.SortNames.GetValueOrDefault(id)};l={libraries};p={art?.PosterSourceId:N};b={art?.BackdropSourceId:N}" + (art?.PosterCustom is null && art?.BackdropCustom is null ? string.Empty : $";pc={art?.PosterCustom?.Sha256};bc={art?.BackdropCustom?.Sha256}");
         return "\"" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)), 0, 8).ToLowerInvariant() + "\"";
     }
 
@@ -416,7 +426,9 @@ public sealed class FranchiseSettings
 /// </summary>
 /// <param name="PosterSourceId">Source whose primary image is the poster.</param>
 /// <param name="BackdropSourceId">Source whose backdrop is the backdrop.</param>
-public sealed record FranchiseArtwork(Guid? PosterSourceId, Guid? BackdropSourceId);
+/// <param name="PosterCustom">An uploaded poster (plugin-managed file); takes the place of <paramref name="PosterSourceId"/> (a slot is automatic, a member or custom, never two).</param>
+/// <param name="BackdropCustom">An uploaded backdrop (same rules).</param>
+public sealed record FranchiseArtwork(Guid? PosterSourceId, Guid? BackdropSourceId, CustomImage? PosterCustom = null, CustomImage? BackdropCustom = null);
 
 /// <summary>A presentation change; every field is optional (null leaves it as it is).</summary>
 /// <param name="ShowInLibrary">Card on or off.</param>

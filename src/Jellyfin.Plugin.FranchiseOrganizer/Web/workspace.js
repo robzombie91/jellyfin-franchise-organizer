@@ -2,7 +2,7 @@
 // open({ container, message, onChange }). Left: every franchise (one Summaries request). Right: Overview, Members (read),
 // Viewing orders (the existing editor, until 9.2), Appearance (draft with Save / Cancel) and Advanced (danger zone).
 // Every write is one call to the existing Admin API; nothing about ordering or membership is decided here.
-import { h, toast } from './dom.js';
+import { h, toast, plural, artworkImage } from './dom.js';
 
 const ADMIN = 'FranchiseOrganizer/Admin/';
 const FR = ADMIN + 'Franchises';
@@ -10,6 +10,10 @@ const TABS = [['overview', 'Overview'], ['members', 'Members'], ['orders', 'View
 const dash = (id) => (id || '').replace(/-/g, '').toLowerCase();
 const STATUS = { ok: 'In sync', warn: 'Needs attention', bad: 'Source missing' };
 const KEY = 'foWorkspace';
+const TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+const MAX_BYTES = 5 * 1024 * 1024;
+const RATIO = { poster: 2 / 3, backdrop: 16 / 9 };
+const megabytes = (n) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 
 const api = (method, path, body, etag, type) => ApiClient.ajax({
   type: method, url: ApiClient.getUrl(path), dataType: type || 'json', contentType: 'application/json',
@@ -22,8 +26,19 @@ async function explain(e) {
   return `Request failed${e && e.status ? ` (${e.status})` : ''}${detail ? `: ${detail}` : '.'}`;
 }
 const image = (id, kind, width) => ApiClient.getUrl(`Items/${id}/Images/${kind}`, { maxWidth: width });
-const thumb = (id, name, w, hgt, kind = 'Primary') => h('div', { class: 'foWsThumb', style: `width:${w}px;height:${hgt}px` },
-  id ? h('img', { src: image(id, kind, w * 2), alt: '', loading: 'lazy', width: w, height: hgt, onerror: (e) => e.target.replaceWith(h('span', { 'aria-hidden': 'true' }, (name || '?')[0])) }) : h('span', { 'aria-hidden': 'true' }, (name || '?')[0]));
+// A thumbnail: the administrator's uploaded image first when there is one (custom = [franchise id, slot, version], fetched with the user's token in a header),
+// then the item's image, then the first letter.
+const thumb = (id, name, w, hgt, kind = 'Primary', custom = null) => {
+  const box = h('div', { class: 'foWsThumb', style: `width:${w}px;height:${hgt}px` });
+  const letter = () => h('span', { 'aria-hidden': 'true' }, (name || '?')[0]);
+  const fallback = id ? image(id, kind, w * 2) : null;
+  if (!fallback && !custom) { box.append(letter()); return box; }
+  const img = h('img', { alt: '', loading: 'lazy', width: w, height: hgt,
+    onerror: (e) => { if (fallback && e.target.dataset.fell !== '1') { e.target.dataset.fell = '1'; e.target.src = fallback; } else { e.target.replaceWith(letter()); } } });
+  box.append(img);
+  if (custom) { artworkImage(...custom).then((url) => { if (url) { img.src = url; } else if (fallback) { img.dataset.fell = '1'; img.src = fallback; } else { img.replaceWith(letter()); } }); } else { img.src = fallback; }
+  return box;
+};
 
 function confirmDialog({ title, text, ok, typed }) {
   return new Promise((resolve) => {
@@ -42,6 +57,10 @@ export async function open(ctx) {
   const { container } = ctx;
   let list = [], libs = [], selected = null, tab = 'overview', filter = '', navOpen = false, banner = null;
   let detail = null, presentation = null, draft = null, base = null, names = {}, status = null;
+  // Pending (unsaved) uploads: a local preview and the server's staging token per slot. Nothing here is displayed anywhere but in the Appearance tab, and nothing
+  // changes server-side until Save.
+  let previews = {}, uploading = null;
+  const dropPreviews = () => { for (const p of Object.values(previews)) { URL.revokeObjectURL(p.url); } previews = {}; };
   const saved = (() => { try { return JSON.parse(sessionStorage.getItem(KEY) || '{}'); } catch { return {}; } })();
   selected = saved.id || null;
   tab = TABS.some((t) => t[0] === saved.tab) ? saved.tab : 'overview';
@@ -58,7 +77,7 @@ export async function open(ctx) {
     if (!list.some((f) => f.Id === selected)) { selected = list[0]?.Id || null; }
   };
   const loadOne = async () => {
-    detail = presentation = draft = base = null;
+    detail = presentation = draft = base = null; dropPreviews();
     if (!selected) { return; }
     [detail, presentation] = await Promise.all([api('GET', `${FR}/${selected}`), api('GET', `${FR}/${selected}/Presentation`)]);
     const ids = [...new Set(detail.Sources.map((s) => s.ItemId).filter(Boolean))];
@@ -72,7 +91,8 @@ export async function open(ctx) {
   };
   const draftOf = (p) => ({
     showInLibrary: p.ShowInLibrary, hideOriginals: p.HideOriginals, description: p.Description || '', sortName: p.SortName || '',
-    poster: p.PosterItemId ? dash(p.PosterItemId) : '', backdrop: p.BackdropItemId ? dash(p.BackdropItemId) : '',
+    posterMode: p.PosterMode || 'auto', poster: p.PosterItemId ? dash(p.PosterItemId) : '', posterUpload: '',
+    backdropMode: p.BackdropMode || 'auto', backdrop: p.BackdropItemId ? dash(p.BackdropItemId) : '', backdropUpload: '',
     libs: (p.DisplayLibraryIds || []).map(dash) });
   // Another administrator (or tab) changed the presentation settings first: fetch the latest, keep every field I changed, take the server's value for the rest.
   const reapply = async () => {
@@ -116,7 +136,14 @@ export async function open(ctx) {
     if (changed('description')) { body.Description = d.description.trim(); }
     if (changed('sortName')) { body.SortName = d.sortName.trim(); }
     if (changed('libs')) { body.DisplayLibraryIds = libs.filter((l) => d.libs.includes(dash(l.ItemId))).map((l) => l.ItemId); }
-    if (changed('poster') || changed('backdrop')) { body.ArtworkChosen = true; body.PosterItemId = d.poster || null; body.BackdropItemId = d.backdrop || null; }
+    // Each slot is its own choice: automatic, a franchise member, or an uploaded image (the staging token, or "custom" alone to keep the stored one).
+    for (const slot of ['poster', 'backdrop']) {
+      if (!(changed(slot + 'Mode') || changed(slot) || d[slot + 'Upload'])) { continue; }
+      const name = slot[0].toUpperCase() + slot.slice(1);
+      body[name + 'Mode'] = d[slot + 'Mode'];
+      if (d[slot + 'Mode'] === 'member') { body[name + 'ItemId'] = d[slot]; }
+      if (d[slot + 'Mode'] === 'custom' && d[slot + 'Upload']) { body[name + 'Upload'] = d[slot + 'Upload']; }
+    }
     try {
       const result = await api('PUT', `${FR}/${selected}/Presentation`, body, presentation.Version);
       banner = { kind: 'ok', text: result.Warning ? `Saved. ${result.Warning}` : 'Saved.' };
@@ -129,8 +156,9 @@ export async function open(ctx) {
         say('Save refused: the settings changed elsewhere.'); draw();
       } else {
         // A refused write (409) can mean the settings file became unreadable while this page was open: learn that now, keep the draft, disable Save and show the banner.
-        if (e && e.status === 409) { try { const latest = await api('GET', `${FR}/${selected}/Presentation`); if (latest?.SettingsProblem) { presentation.SettingsProblem = latest.SettingsProblem; } } catch { /* the message below still explains */ } }
-        await fail(e);
+        let known = false;
+        if (e && e.status === 409) { try { const latest = await api('GET', `${FR}/${selected}/Presentation`); if (latest?.SettingsProblem) { presentation.SettingsProblem = latest.SettingsProblem; known = true; } } catch { /* the message below still explains */ } }
+        if (known) { banner = null; draw(); } else { await fail(e); } // the settings-problem banner already says it; never the same text twice
       }
       return;
     }
@@ -147,11 +175,11 @@ export async function open(ctx) {
     const s = summary();
     const synced = status?.Report?.CompletedAt ? `Last reconciled ${new Date(status.Report.CompletedAt).toLocaleString()}.` : 'Not reconciled yet.';
     // Source counts only: an "episode" here is a standalone episode added on its own, not the episodes inside a series (those would cost a request per series).
-    const counts = [[s.Series, 'series'], [s.Movies, 'movies'], [s.Episodes, 'standalone episodes'], [s.Views, 'viewing orders']].filter(([n, l]) => n > 0 || l === 'viewing orders');
+    const counts = [[s.Series, 'series', 'series'], [s.Movies, 'movie', 'movies'], [s.Episodes, 'standalone episode', 'standalone episodes'], [s.Views, 'viewing order', 'viewing orders']].filter(([n, one]) => n > 0 || one === 'viewing order');
     return h('div', { class: 'foWsOverviewGrid' },
-      h('div', { class: 'foWsCard foWsOverview' }, thumb(s.ImageItemId, s.Name, 150, 225), h('div', {},
+      h('div', { class: 'foWsCard foWsOverview' }, thumb(s.ImageItemId, s.Name, 150, 225, 'Primary', s.CustomPoster ? [s.Id, 'poster', s.CustomPoster] : null), h('div', {},
         h('p', {}, presentation.Description || 'No custom description: the first member’s own description is shown.'),
-        h('div', { class: 'foWsStats' }, counts.map(([n, l]) => stat(n, l))),
+        h('div', { class: 'foWsStats' }, counts.map(([n, one, many]) => stat(n, n === 1 ? one : many))),
         h('div', { class: 'foRowActions' },
           h('a', { class: 'emby-button raised button-submit', is: 'emby-linkbutton', href: `#/franchise?id=${detail.Id}` }, 'Open franchise'),
           detail.CollectionId ? h('a', { class: 'emby-button raised', is: 'emby-linkbutton', href: `#/details?id=${detail.CollectionId}&fo=native` }, 'Open native collection') : null))),
@@ -168,7 +196,7 @@ export async function open(ctx) {
 
   const members = () => h('div', {},
     h('div', { class: 'foWsBanner' }, h('b', {}, 'Membership'), ' is what belongs to the franchise. A ', h('b', {}, 'viewing order'), ' decides which entries it shows and where. Adding and removing members is done in the Viewing orders tab until the new picker arrives.'),
-    h('p', { class: 'foHint' }, `${sources().length} member${sources().length === 1 ? '' : 's'}`),
+    h('p', { class: 'foHint' }, plural(sources().length, 'member')),
     h('div', { class: 'foWsGrid' }, sources().map((s) => {
       const item = s.ItemId ? names[dash(s.ItemId)] : null;
       return h('div', { class: 'foWsMember' }, thumb(s.ItemId, nameOf(s), 56, 80), h('div', {}, h('b', {}, nameOf(s)),
@@ -177,7 +205,7 @@ export async function open(ctx) {
     })));
 
   const orders = () => {
-    const box = h('div', {}, h('p', {}, `${detail.Views.length} viewing order${detail.Views.length === 1 ? '' : 's'}: ${detail.Views.map((v) => v.Name).join(', ')}.`));
+    const box = h('div', {}, h('p', {}, `${plural(detail.Views.length, 'viewing order')}: ${detail.Views.map((v) => v.Name).join(', ')}.`));
     const go = h('button', { type: 'button', class: 'emby-button raised button-submit', onclick: async () => {
       const slot = h('div', {}); box.append(slot);
       const link = document.getElementById('foStyle');
@@ -192,15 +220,82 @@ export async function open(ctx) {
   const appearance = () => {
     const d = draft;
     const touch = () => { draw(true); };
-    const picks = (field, kind) => h('div', { class: 'foWsPicks', role: 'radiogroup', 'aria-label': kind }, [['', 'Automatic'], ...sources().filter((s) => s.ItemId && s.Status === 'Resolved' && String(s.Reference?.Kind) !== 'Episode' && names[dash(s.ItemId)]?.Type !== 'Episode').map((s) => [dash(s.ItemId), nameOf(s)])].map(([v, t]) =>
-      h('label', { class: `foWsPick ${d[field] === v ? 'on' : ''}` }, v ? thumb(v, t, kind === 'Poster' ? 60 : 110, kind === 'Poster' ? 90 : 62, kind === 'Poster' ? 'Primary' : 'Backdrop') : h('div', { class: 'foWsThumb', style: `width:${kind === 'Poster' ? 60 : 110}px;height:${kind === 'Poster' ? 90 : 62}px` }, 'auto'),
+    const eligible = () => sources().filter((s) => s.ItemId && s.Status === 'Resolved' && String(s.Reference?.Kind) !== 'Episode' && names[dash(s.ItemId)]);
+    const picks = (field, kind) => h('div', { class: 'foWsPicks', role: 'radiogroup', 'aria-label': `${kind} member` }, eligible().map((s) => [dash(s.ItemId), nameOf(s)]).map(([v, t]) =>
+      h('label', { class: `foWsPick ${d[field] === v ? 'on' : ''}` }, thumb(v, t, kind === 'Poster' ? 60 : 110, kind === 'Poster' ? 90 : 62, kind === 'Poster' ? 'Primary' : 'Backdrop'),
         h('span', {}, t), h('input', { class: 'foWsSr', type: 'radio', name: field, checked: d[field] === v, onchange: () => { d[field] = v; touch(); } }))));
+
+    // Choose, preview and stage an uploaded image. Nothing is saved or displayed anywhere else until Save; a failed upload leaves the draft as it was.
+    const upload = async (slot, file) => {
+      const note = (text) => { banner = { kind: 'fail', text }; draw(true); };
+      if (!TYPES.includes(file.type)) { note(`“${file.name}” is not a JPEG, PNG or WebP image.`); return; }
+      if (file.size > MAX_BYTES) { note(`“${file.name}” is ${megabytes(file.size)}; at most ${megabytes(MAX_BYTES)} is accepted.`); return; }
+      uploading = slot; banner = null; draw(true);
+      try {
+        // fetch, not ApiClient.ajax: the raw file must travel as the body untouched.
+        const res = await fetch(ApiClient.getUrl(`${FR}/${selected}/Artwork/Staging`, { fileName: file.name }), { method: 'POST', body: file,
+          headers: { Authorization: `MediaBrowser Token="${ApiClient.accessToken()}"`, 'Content-Type': file.type } });
+        if (!res.ok) { throw res; }
+        const result = await res.json();
+        previews[slot]?.url && URL.revokeObjectURL(previews[slot].url);
+        const ratio = result.Width / result.Height;
+        const off = Math.abs(ratio / RATIO[slot] - 1) > 0.15;
+        previews[slot] = { url: URL.createObjectURL(file), name: file.name, w: result.Width, h: result.Height, bytes: result.Bytes,
+          warn: off ? `This image is ${result.Width} × ${result.Height}; ${slot === 'poster' ? 'posters are 2:3' : 'backdrops are 16:9'}, so it will be cropped to fit.` : null };
+        d[slot + 'Upload'] = result.Token; d[slot + 'Mode'] = 'custom';
+      } catch (e) { banner = { kind: 'fail', text: await explain(e) }; }
+      uploading = null; draw(true);
+    };
+    const slotUi = (slot, kind) => {
+      const mode = d[slot + 'Mode'];
+      const Slot = slot[0].toUpperCase() + slot.slice(1);
+      const stored = presentation[Slot + 'Custom'];
+      const pending = previews[slot];
+      const wide = slot === 'backdrop';
+      const choose = (v) => {
+        d[slot + 'Mode'] = v;
+        if (v === 'member' && !d[slot]) { d[slot] = eligible().length ? dash(eligible()[0].ItemId) : ''; }
+        touch();
+        container.querySelector(`input[name="${slot}Mode"][value="${v}"]`)?.focus();
+      };
+      const input = h('input', { type: 'file', accept: TYPES.join(','), class: 'foWsSr', tabindex: '-1', 'aria-hidden': 'true', 'data-slot': slot, onchange: (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) { upload(slot, f); } } });
+      const url = pending ? pending.url : null; // a stored image is fetched below (token in a header, never in a URL)
+      const has = !!(pending || stored);
+      const meta = pending ? `${pending.name} · ${pending.w} × ${pending.h} · ${megabytes(pending.bytes)} · not saved yet`
+        : stored ? `${stored.Width} × ${stored.Height} · ${megabytes(stored.Bytes)}${stored.Available ? '' : ' · the file is missing or unreadable (automatic artwork is shown)'}` : 'No image chosen yet.';
+      const previewImg = (src) => h('img', { class: `foWsPreview ${wide ? 'wide' : 'tall'}`, src, alt: `${kind} preview`, onerror: (e) => e.target.replaceWith(h('div', { class: `foWsPreview empty ${wide ? 'wide' : 'tall'}` }, 'The image could not be loaded')) });
+      const storedImg = () => {
+        const slotBox = h('div', { class: `foWsPreview empty ${wide ? 'wide' : 'tall'}` }, 'Loading…');
+        artworkImage(detail.Id, slot, stored.Version).then((u) => slotBox.replaceWith(u ? previewImg(u) : h('div', { class: `foWsPreview empty ${wide ? 'wide' : 'tall'}` }, 'The image could not be loaded')));
+        return slotBox;
+      };
+      const stop = (e) => { e.preventDefault(); e.stopPropagation(); };
+      const zone = h('div', { class: 'foWsDrop', 'data-slot': slot,
+        ondragenter: (e) => { stop(e); zone.classList.add('over'); }, ondragover: (e) => { stop(e); zone.classList.add('over'); }, ondragleave: (e) => { stop(e); zone.classList.remove('over'); },
+        ondrop: (e) => { stop(e); zone.classList.remove('over'); const f = e.dataTransfer?.files?.[0]; if (f) { upload(slot, f); } } },
+        url ? previewImg(url) : (stored?.Available ? storedImg() : h('div', { class: `foWsPreview empty ${wide ? 'wide' : 'tall'}` }, 'No image')),
+        h('div', { class: 'foWsDropText' },
+          h('p', {}, uploading === slot ? 'Uploading…' : 'Drag an image here, or'),
+          h('div', { class: 'foRowActions' },
+            h('button', { type: 'button', class: 'emby-button raised', disabled: uploading === slot, 'aria-label': `${has ? 'Replace' : 'Choose'} ${kind.toLowerCase()} image`, onclick: () => input.click() }, has ? 'Replace…' : 'Choose file…'),
+            has ? h('button', { type: 'button', class: 'emby-button raised', disabled: uploading === slot, 'aria-label': `Remove ${kind.toLowerCase()} image`,
+              onclick: () => { if (previews[slot]) { URL.revokeObjectURL(previews[slot].url); delete previews[slot]; } d[slot + 'Upload'] = ''; d[slot + 'Mode'] = 'auto'; touch(); } }, 'Remove') : null),
+          h('p', { class: 'foHint', 'aria-live': 'polite' }, meta),
+          h('p', { class: 'foHint' }, `Recommended ${wide ? '16:9 (for example 1920 × 1080)' : '2:3 (for example 1000 × 1500)'}. JPEG, PNG or WebP, up to ${megabytes(MAX_BYTES)}.`),
+          pending?.warn ? h('p', { class: 'foWarning' }, pending.warn) : null, input));
+      return h('fieldset', { class: 'foWsSlot' }, h('legend', {}, kind),
+        h('div', { class: 'foWsModes', role: 'radiogroup', 'aria-label': `${kind} source` },
+          [['auto', 'Automatic'], ['member', 'From a franchise member'], ['custom', 'Custom image']].map(([v, t]) =>
+            h('label', { class: 'foWsMode' }, h('input', { type: 'radio', name: `${slot}Mode`, value: v, checked: mode === v, onchange: () => choose(v) }), ` ${t}`))),
+        mode === 'member' ? picks(slot, kind) : null,
+        mode === 'custom' ? zone : null);
+    };
     return h('div', {},
       h('div', { class: 'foWsCard' }, h('h3', {}, 'Description'),
         h('textarea', { class: 'foInput foDescription', rows: 3, maxlength: 4000, 'aria-label': 'Description', oninput: (e) => { d.description = e.target.value; bar(); } }, d.description),
         h('p', { class: 'foHint' }, 'Left empty, the first member’s own description is shown. Stored in this plugin only.')),
-      h('div', { class: 'foWsCard' }, h('h3', {}, 'Artwork from this franchise’s own members'), h('p', { class: 'foHint' }, 'Series and movies only. Nothing is uploaded and no media or metadata is written. The choice follows the member if its file is renamed or moved.'),
-        h('b', {}, 'Poster'), picks('poster', 'Poster'), h('b', {}, 'Backdrop'), picks('backdrop', 'Backdrop')),
+      h('div', { class: 'foWsCard' }, h('h3', {}, 'Artwork'), h('p', { class: 'foHint' }, 'Automatic, taken from one of this franchise’s own series or movies (it follows the member if its file is renamed or moved), or an image you upload. Uploads are kept by this plugin only; no media, metadata or library artwork is ever written.'),
+        slotUi('poster', 'Poster'), slotUi('backdrop', 'Backdrop')),
       h('div', { class: 'foWsCard' }, h('h3', {}, 'Library listings'),
         h('p', { class: 'foHint' }, 'Where the media lives is not the same as where the franchise card is shown.'),
         h('label', { class: 'foWsRow' }, h('input', { type: 'checkbox', checked: d.showInLibrary, onchange: (e) => { d.showInLibrary = e.target.checked; if (!d.showInLibrary) { d.hideOriginals = false; } touch(); } }), ' Show the franchise card in library listings'),
@@ -236,6 +331,15 @@ export async function open(ctx) {
   // ---- shell
   const bannerEl = (b, role) => b ? h('div', { class: `foWsBanner ${b.kind}`, role: role || (b.kind === 'fail' || b.kind === 'conflict' ? 'alert' : 'status') }, b.text, ...(b.actions || []).flatMap(([t, fn]) => [' ', h('button', { type: 'button', class: 'emby-button raised', onclick: fn }, t)])) : null;
   const problemEl = () => presentation?.SettingsProblem ? h('div', { class: 'foWsBanner fail', role: 'alert' }, h('b', {}, 'Settings file problem. '), presentation.SettingsProblem, ' ', h('button', { type: 'button', class: 'emby-button raised', onclick: recheck }, 'Recheck')) : null;
+  // What still has to be chosen before the draft can be saved (an artwork slot set to a member or an upload that has none yet), or null.
+  const missing = () => {
+    if (!draft || !presentation) { return null; }
+    for (const slot of ['poster', 'backdrop']) {
+      if (draft[slot + 'Mode'] === 'custom' && !draft[slot + 'Upload'] && !presentation[slot[0].toUpperCase() + slot.slice(1) + 'Custom']) { return `Choose a ${slot} image, or pick another source for it.`; }
+      if (draft[slot + 'Mode'] === 'member' && !draft[slot]) { return `Choose the member the ${slot} comes from.`; }
+    }
+    return uploading ? 'Uploading…' : null;
+  };
   const bar = () => { if (isDirty() && banner?.kind === 'ok') { banner = null; container.querySelector('.foWsBanner.ok')?.remove(); } const el = container.querySelector('.foWsSavebar'); if (el) { el.hidden = !isDirty(); } const t = container.querySelector('.foWsUnsaved'); if (t) { t.hidden = !isDirty(); } };
   function draw(keepScroll) {
     if (isDirty() && banner?.kind === 'ok') { banner = null; } // an old "Saved." must never sit beside "Unsaved changes"
@@ -246,7 +350,7 @@ export async function open(ctx) {
       h('small', { class: 'foHint' }, `${list.length} franchise${list.length === 1 ? '' : 's'} · A–Z`),
       h('ul', { class: 'foWsList', role: 'listbox', 'aria-label': 'Franchises' }, shown.map((f) => h('li', { role: 'option', tabindex: 0, class: 'foWsItem', 'aria-selected': String(f.Id === selected),
         onclick: () => choose(f.Id), onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(f.Id); } } },
-      thumb(f.ImageItemId, f.Name, 44, 62), h('div', {}, h('div', { class: 'foWsName' }, f.Name), h('small', {}, `${f.Sources} source${f.Sources === 1 ? '' : 's'}${f.Movies ? ` · ${f.Movies} film${f.Movies === 1 ? '' : 's'}` : ''}`)),
+      thumb(f.ImageItemId, f.Name, 44, 62, 'Primary', f.CustomPoster ? [f.Id, 'poster', f.CustomPoster] : null), h('div', {}, h('div', { class: 'foWsName' }, f.Name), h('small', {}, `${f.Sources} source${f.Sources === 1 ? '' : 's'}${f.Movies ? ` · ${f.Movies} film${f.Movies === 1 ? '' : 's'}` : ''}`)),
       h('span', { class: `foWsDot ${f.Status}`, role: 'img', 'aria-label': STATUS[f.Status], title: STATUS[f.Status] })))));
     let work;
     if (!detail) {
@@ -259,9 +363,9 @@ export async function open(ctx) {
           onclick: () => { tab = k; if (banner?.kind === 'ok') { banner = null; } remember(); draw(); },
           onkeydown: (e) => { const i = TABS.findIndex((x) => x[0] === tab); const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (step) { tab = TABS[(i + step + TABS.length) % TABS.length][0]; remember(); draw(); container.querySelector(`#foWsTab-${tab}`).focus(); } } }, t))),
         h('div', { class: 'foWsPanel', role: 'tabpanel', 'aria-labelledby': `foWsTab-${tab}` }, problemEl(), bannerEl(banner), body),
-        h('div', { class: 'foWsSavebar', role: 'region', 'aria-label': 'Unsaved changes', hidden: !isDirty() }, h('span', { class: 'foWsChip warn' }, icon('edit'), ' Unsaved changes'), h('span', { style: 'flex:1' }),
-          h('button', { type: 'button', class: 'emby-button raised', onclick: () => { draft = JSON.parse(base); banner = null; draw(); } }, 'Cancel'),
-          h('button', { type: 'button', class: 'emby-button raised button-submit', disabled: !!presentation?.SettingsProblem, onclick: save }, 'Save changes')));
+        h('div', { class: 'foWsSavebar', role: 'region', 'aria-label': 'Unsaved changes', hidden: !isDirty() }, h('span', { class: 'foWsChip warn' }, icon('edit'), ' Unsaved changes'), h('span', { class: 'foHint foWsNeeds', role: 'status' }, missing() || ''), h('span', { style: 'flex:1' }),
+          h('button', { type: 'button', class: 'emby-button raised', onclick: () => { draft = JSON.parse(base); dropPreviews(); banner = null; draw(); } }, 'Cancel'),
+          h('button', { type: 'button', class: 'emby-button raised button-submit', disabled: !!presentation?.SettingsProblem || !!missing(), onclick: save }, 'Save changes')));
     }
     container.replaceChildren(h('button', { type: 'button', class: 'emby-button raised foWsMobile', 'aria-expanded': String(navOpen), onclick: () => { navOpen = !navOpen; draw(); } }, icon('menu'), ` ${detail ? detail.Name : 'Franchises'}`), h('div', { class: 'foWsShell' }, nav, work), live);
     if (keepScroll) { const p = container.querySelector('.foWsPanel'); if (p) { p.scrollTop = panelScroll; } }

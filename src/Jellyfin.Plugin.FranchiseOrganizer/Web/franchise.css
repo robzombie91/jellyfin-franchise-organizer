@@ -233,3 +233,23 @@ a.foOpen { text-decoration: none; }
   .foWsHead h2 { font-size: 1.3em; }
   .foWsItem { min-height: 44px; }
 }
+
+/* Phase 9.1.1: artwork modes, drop zone, previews */
+.foWsSlot { border: 1px solid var(--fo-ws-line); border-radius: .4em; margin: .6em 0; padding: .4em .8em .8em; }
+.foWsSlot > legend { font-weight: 600; padding: 0 .4em; }
+.foWsModes { display: flex; flex-wrap: wrap; gap: .4em 1.4em; margin: .3em 0 .5em; }
+.foWsMode { display: inline-flex; align-items: center; gap: .3em; min-height: 36px; cursor: pointer; }
+.foWsDrop { display: flex; flex-wrap: wrap; gap: 1em; align-items: flex-start; padding: .8em; border: 2px dashed var(--fo-ws-line); border-radius: .5em; background: transparent; transition: background .15s, border-color .15s; }
+.foWsDrop.over { border-color: var(--fo-ws-accent); background: color-mix(in srgb, var(--fo-ws-accent) 12%, transparent); }
+.foWsPreview { object-fit: cover; border-radius: .3em; background: rgba(128,128,128,.2); flex: none; display: block; }
+.foWsPreview.tall { width: 120px; height: 180px; }
+.foWsPreview.wide { width: 240px; height: 135px; }
+.foWsPreview.empty { display: flex; align-items: center; justify-content: center; text-align: center; font-size: .85em; opacity: .8; padding: .3em; box-sizing: border-box; }
+.foWsDropText { flex: 1 1 220px; min-width: 0; }
+.foWsDropText p { margin: .2em 0; }
+.foWsNeeds { flex: 0 1 auto; margin: 0 .5em; }
+@media (max-width: 700px) {
+  .foWsPreview.tall { width: 90px; height: 135px; }
+  .foWsPreview.wide { width: 100%; height: auto; aspect-ratio: 16 / 9; }
+  .foWsDrop { flex-direction: column; }
+}

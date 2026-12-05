@@ -9,7 +9,7 @@ let placeTimer = 0;
 const api = (path, params) => ApiClient.ajax({ type: 'GET', url: ApiClient.getUrl('FranchiseOrganizer/' + path, params), dataType: 'json' });
 const TICKS = 10000000;
 
-import { h, toast } from './dom.js';
+import { h, toast, artworkImage, loads } from './dom.js';
 export { h, toast };
 
 // ---- hash state: the hash is the single source of truth, so Back and reload work
@@ -95,10 +95,16 @@ async function sourceItem(franchise) {
   if (!info) { return {}; }
   const one = (id) => (id ? ApiClient.getItem(user, id).catch(() => null) : null);
   const [poster, backdrop] = await Promise.all([one(info.PosterItemId), one(info.BackdropItemId)]);
+  // The administrator's uploaded images win when they load; otherwise the item images above are used.
+  const [customPoster, customBackdrop] = await Promise.all([
+    info.CustomPoster ? artworkImage(franchise.Id, 'poster', info.CustomPoster).then(loads) : null,
+    info.CustomBackdrop ? artworkImage(franchise.Id, 'backdrop', info.CustomBackdrop).then(loads) : null]);
   // The first accessible member's own description, never a join of several. A custom description wins.
   const members = info.MemberIds?.length ? (await ApiClient.getItems(user, { Ids: info.MemberIds.join(','), Fields: 'Overview' }).catch(() => ({ Items: [] }))).Items : [];
   const ordered = info.MemberIds.map((id) => members.find((m) => m.Id.replace(/-/g, '') === id.replace(/-/g, ''))).filter(Boolean);
   return {
+    customPoster,
+    customBackdrop,
     poster: poster?.ImageTags?.Primary ? poster : null,
     backdrop: backdrop?.BackdropImageTags?.length ? backdrop : null,
     overview: info.Description || ordered.find((m) => m.Overview)?.Overview || null,
@@ -120,8 +126,8 @@ const placeholderIcon = (icon) => h('span', { class: 'material-icons cardImageIc
 
 function header(view, mode) {
   const src = state.source || {};
-  const poster = src.poster ? ApiClient.getImageUrl(src.poster.Id, { type: 'Primary', maxHeight: 600, tag: src.poster.ImageTags.Primary, quality: 90 }) : null;
-  const backdrop = src.backdrop ? ApiClient.getImageUrl(src.backdrop.Id, { type: 'Backdrop', maxWidth: 1600, tag: src.backdrop.BackdropImageTags[0], quality: 80 }) : null;
+  const poster = src.customPoster || (src.poster ? ApiClient.getImageUrl(src.poster.Id, { type: 'Primary', maxHeight: 600, tag: src.poster.ImageTags.Primary, quality: 90 }) : null);
+  const backdrop = src.customBackdrop || (src.backdrop ? ApiClient.getImageUrl(src.backdrop.Id, { type: 'Backdrop', maxWidth: 1600, tag: src.backdrop.BackdropImageTags[0], quality: 80 }) : null);
   const choose = (changes) => go({ ...changes, node: null, season: null, from: null });
   return h('div', { class: 'foHero' },
     backdrop ? h('div', { class: 'foBackdrop', style: `background-image:url("${backdrop}")` }) : null,
