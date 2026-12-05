@@ -253,3 +253,86 @@ a.foOpen { text-decoration: none; }
   .foWsPreview.wide { width: 100%; height: auto; aspect-ratio: 16 / 9; }
   .foWsDrop { flex-direction: column; }
 }
+
+/* ---- Phase 9.3: franchise page (hero, inline episode browser). Colours come from the theme; accent from Jellyfin's palette when present. ---- */
+.foApp { --fo-accent: var(--jf-palette-primary-main, #00a4dc); --fo-line: rgba(128,128,128,.35); }
+.foSr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.foIc { font-size: 1.3em; line-height: 1; vertical-align: middle; }
+.foLink { background: transparent; border: 0; color: var(--fo-accent); cursor: pointer; font: inherit; padding: .2em .1em; text-decoration: underline; }
+.foApp :focus-visible { outline: 2px solid var(--fo-accent); outline-offset: 2px; }
+.foClamp { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.foModes { display: flex; flex-wrap: wrap; gap: .4em; align-items: center; margin: 0 0 1em; }
+.foMode { background: rgba(128,128,128,.18); color: inherit; border: 1px solid transparent; border-radius: 2em; padding: .35em 1em; cursor: pointer; font: inherit; font-size: .9em; margin: 0; min-height: 2.4em; }
+.foMode:hover { background: rgba(128,128,128,.3); }
+.foMode.foOn { background: var(--fo-accent); color: #fff; }
+.foActions { gap: .6em 1em; }
+.foNext { flex-wrap: wrap; }
+.foPlayButton { display: inline-flex; align-items: center; gap: .3em; padding: .55em 1.4em; font-size: 1.05em; min-height: 2.9em; box-sizing: border-box; }
+.foNextChip { display: inline-flex; flex-direction: column; align-items: flex-start; text-align: left; text-transform: none; background: rgba(128,128,128,.18); color: inherit; border-radius: .5em; padding: .35em .9em; margin: 0; max-width: min(26em, 100%); text-decoration: none; cursor: pointer; border: 0; font: inherit; }
+.foNextChip:hover { background: rgba(128,128,128,.3); }
+.foNextLabel { font-size: .72em; opacity: .7; text-transform: uppercase; letter-spacing: .06em; }
+.foNextChip .foNextInfo { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.foPlayed .foIc { font-size: 1.1em; }
+
+.foBrowser { position: relative; }
+.foBrowserHead { display: flex; align-items: center; gap: .8em; margin-bottom: .8em; min-width: 0; }
+.foChips { display: flex; gap: .4em; overflow-x: auto; scrollbar-width: thin; padding: .2em .1em .4em; min-width: 0; }
+.foChip { flex: 0 0 auto; display: inline-flex; align-items: center; gap: .3em; background: rgba(128,128,128,.18); color: inherit; border: 1px solid transparent; border-radius: 2em; padding: .4em 1em; cursor: pointer; font: inherit; font-size: .92em; white-space: nowrap; min-height: 2.4em; }
+.foChip:hover { background: rgba(128,128,128,.3); }
+.foChip.foOn { background: var(--fo-accent); color: #fff; }
+.foSeasonSelect { background: rgba(128,128,128,.18); color: inherit; border: 1px solid var(--fo-line); border-radius: .4em; padding: .45em .7em; font: inherit; max-width: 100%; min-width: 12em; }
+.foSeasonSelect option { color: #000; }
+.foChips ~ .foSeasonSelect { display: none; }
+.foRowWrap { position: relative; }
+.foEpRow { display: flex; gap: .9em; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding: 0 .5em; padding: .3em .1em 1em; scrollbar-width: thin; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
+.foEpRow:focus { outline: none; }
+.foEp { position: relative; flex: 0 0 15em; min-width: 0; scroll-snap-align: start; }
+.foEpLink { display: block; color: inherit; text-decoration: none; border-radius: .4em; }
+.foEpImage { position: relative; aspect-ratio: 16 / 9; background: #2a2a2a; border-radius: .4em; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+.foEpImage img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.foEpIcon { font-size: 2.4em; opacity: .6; color: #fff; }
+.foEpText { padding: .45em .1em 0; min-width: 0; }
+.foEpNum { font-size: .78em; opacity: .7; letter-spacing: .03em; }
+.foEpTitle { font-size: .98em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.foEpMeta { font-size: .8em; opacity: .65; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: 1.2em; }
+.foNextTag { color: color-mix(in srgb, var(--fo-accent) 55%, var(--fo-fg)); font-weight: 600; opacity: 1; }
+.foNextUp .foEpImage { box-shadow: 0 0 0 2px var(--fo-accent); }
+.foEp { container-type: inline-size; --fo-play: 2.6em; }
+/* Bottom-right of the thumbnail (16:9 of the card's width), clear of the watched mark at the top-right and the tag at the top-left. */
+.foEpPlay { position: absolute; right: .5em; top: calc(56.25cqw - var(--fo-play) - .9em); width: var(--fo-play); height: var(--fo-play); min-width: 0; padding: 0; margin: 0; border-radius: 50%; border: 0; background: rgba(0,0,0,.7); color: #fff; cursor: pointer; display: flex; align-items: center; justify-content: center; opacity: 0; transition: opacity .15s; }
+.foEp:hover .foEpPlay, .foEpPlay:focus-visible, .foEp:focus-within .foEpPlay { opacity: 1; }
+@media (hover: none) { .foEpPlay { opacity: 1; } }
+.foEpSentinel { flex: 0 0 1px; }
+.foRowNote { padding: 1.5em .2em; opacity: .75; }
+.foRowNote[hidden], .foEpRow[hidden] { display: none; }
+.foBrowserFoot { margin: 0 0 .5em; min-height: 1.2em; }
+/* Scroll controls sit beside the selector, never over the cards. */
+.foScrollBar { display: flex; gap: .4em; margin-left: auto; flex: 0 0 auto; }
+.foScroll { width: 2.6em; height: 2.6em; min-width: 0; padding: 0; margin: 0; border-radius: 50%; border: 0; background: rgba(128,128,128,.28); color: inherit; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+.foScroll:hover:not(:disabled) { background: rgba(128,128,128,.45); }
+.foScroll:disabled { opacity: .3; cursor: default; }
+
+
+@media (hover: none), (max-width: 640px) { .foScrollBar { display: none; } }
+@media (max-width: 640px) {
+  .foChips { display: none; }
+  .foChips ~ .foSeasonSelect { display: block; width: 100%; }
+  .foEp { flex-basis: 70%; max-width: 15em; }
+  .foModes { gap: .3em; }
+  .foMode { padding: .3em .8em; }
+  .foPlayButton { flex: 1 1 100%; justify-content: center; }
+  .foNextChip { flex: 1 1 100%; }
+}
+/* Touch and small screens: targets of at least 44 CSS pixels, the play button always visible (it sits bottom-right, clear of the watched mark at the top). */
+@media (pointer: coarse), (max-width: 640px) {
+  .foMode, .foChip { min-height: 44px; }
+  .foEp { --fo-play: 44px; }
+  .foEpPlay { opacity: 1; }
+  .foLink { min-height: 44px; display: inline-flex; align-items: center; }
+  .foSeasonSelect { min-height: 44px; }
+}
+/* The mobile hero: when the backdrop is the member series' own artwork (not a custom one made for this) it fades out well before the text so titles and buttons stay legible. */
+@media (max-width: 640px) {
+  .foBackdrop { opacity: .2; filter: blur(5px); background-position: center 15%; mask-image: linear-gradient(#000 0, transparent 70%); -webkit-mask-image: linear-gradient(#000 0, transparent 70%); }
+}
+@media (prefers-reduced-motion: reduce) { .foEpPlay { transition: none; } .foEpRow { scroll-behavior: auto; } }

@@ -151,7 +151,7 @@ await session(base, resolve(out), async ({ js, waitFor, shot, navigate, sleep, e
   ok((await text('.foWsBanner.ok')).startsWith('Saved') && !(await visible('.foWsSavebar')), 'one "Saved." and the bar is hidden');
   await sleep(500);
   ok(await js(`(() => { const i = document.querySelector('.foWsDrop[data-slot=poster] img'); return !!i && i.complete && i.naturalWidth === 600 && i.src.startsWith('blob:'); })()`), 'the saved poster is fetched from the authenticated route and loads (shown as a local blob)');
-  ok(await js(`(() => { const i = document.querySelector('.foWsItem img'); return !!i && i.src.startsWith('blob:') && i.complete && i.naturalWidth > 0; })()`), 'the franchise list thumbnail now shows the custom poster');
+  ok(await js(`(() => { const i = document.querySelector('.foWsItem[aria-selected=true] img'); return !!i && i.src.startsWith('blob:') && i.complete && i.naturalWidth > 0; })()`), 'the franchise list thumbnail now shows the custom poster');
   await shot('911-06-saved');
 
   // ---- 7. the route: authenticated, visibility-checked, fixed type, nosniff
@@ -270,12 +270,14 @@ await session(base, resolve(out), async ({ js, waitFor, shot, navigate, sleep, e
 
   // ---- 13. export, delete, import
   const exported = JSON.parse(await js(`ApiClient.ajax({type:'GET', url: ApiClient.getUrl('FranchiseOrganizer/Admin/Export'), dataType:'text'})`));
-  ok(Array.isArray(exported.customArtwork) && exported.customArtwork.length === 2 && exported.customArtwork.every((a) => a.data.length > 100), `the export carries both uploaded images (${exported.customArtwork?.length})`);
+  const own = (a) => a.franchiseId.replace(/-/g, '').toLowerCase() === dashId.replace(/-/g, '').toLowerCase();
+  const mine = (exported.customArtwork || []).filter(own); const others = (exported.customArtwork || []).length - mine.length;
+  ok(mine.length === 2 && mine.every((a) => a.data.length > 100), `the export carries both of this franchise's uploaded images (${mine.length}; ${others} belong to other franchises on the instance)`);
   const doc = await call('GET', `Admin/Franchises/${id}`);
   await call('DELETE', `Admin/Franchises/${id}?deleteCollection=true`, undefined, doc.ETag);
   ok(files().length === 0 && existsSync(join(dataDir, 'deleted', `artwork-${dashId}`)), 'deleting the franchise moves its artwork aside with the document backup');
   const imp = await js(`ApiClient.ajax({type:'POST', url: ApiClient.getUrl('FranchiseOrganizer/Admin/Import'), dataType:'json', contentType:'application/json', data: ${q(JSON.stringify(exported))}})`);
-  ok(imp.Restored.length === 1 && imp.ArtworkRestored === 2 && imp.ArtworkSkipped === 0, `import restores the franchise and both images: ${JSON.stringify({ r: imp.Restored.length, a: imp.ArtworkRestored })}`);
+  ok(imp.Restored.length === 1 && imp.Restored[0].replace(/-/g, '').toLowerCase() === dashId.replace(/-/g, '').toLowerCase() && imp.ArtworkRestored === 2 && imp.ArtworkSkipped === others, `import restores the franchise and both images: ${JSON.stringify({ r: imp.Restored.length, a: imp.ArtworkRestored })}`);
   await sleep(1500);
   const back = await pres();
   ok(back.PosterMode === 'custom' && back.BackdropMode === 'custom' && back.PosterCustom.Available && back.BackdropCustom.Available, 'the restored franchise shows its custom artwork again');

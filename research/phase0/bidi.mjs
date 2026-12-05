@@ -10,6 +10,7 @@ writeFileSync(join(profile, 'user.js'), [
   ['toolkit.telemetry.reportingpolicy.firstRun', false],
   ['app.normandy.enabled', false],
   ['browser.shell.checkDefaultBrowser', false],
+  ...(opts.prefs || []),
 ].map(([k, v]) => `user_pref("${k}", ${v});`).join('\n'));
 
 const firefox = spawn('firefox', ['--headless', '--window-size=1600,1400', '--no-remote', '--profile', profile, '--remote-debugging-port', '9229']);

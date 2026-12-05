@@ -10,6 +10,9 @@ export function h(tag, attrs, ...kids) {
   return e;
 }
 
+// A Material icon (the font Jellyfin Web itself loads), always decorative: the control that holds it carries the accessible name.
+export const icon = (name, extra = '') => h('span', { class: `material-icons foIc ${extra}`.trim(), 'aria-hidden': 'true' }, name);
+
 // "1 viewing order", "2 viewing orders": the count with its correctly inflected noun.
 export const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 
