@@ -5,7 +5,9 @@ using Jellyfin.Plugin.FranchiseOrganizer.Storage;
 using Jellyfin.Plugin.FranchiseOrganizer.Views;
 using MediaBrowser.Common.Api;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Filters;
 
 namespace Jellyfin.Plugin.FranchiseOrganizer.Api;
 
@@ -30,6 +32,42 @@ public record DraftRequest(IReadOnlyList<DraftOperation>? Operations, Guid? View
 /// <param name="Draft">The franchise as it would be after the operations that applied (sources, views, entries, overrides), as the editor reads it.</param>
 /// <param name="Timeline">A page of the timeline of the chosen view of the result, by the same engine users get.</param>
 public record DraftPreview(string ETag, long Revision, bool Stale, bool Valid, IReadOnlyList<DraftProblem> Problems, IReadOnlyList<DraftFailure> Failures, AdminFranchise Draft, Page<TimelineEntryDto>? Timeline);
+
+/// <summary>
+/// Answers 413 for a request whose declared size is over the limit BEFORE the body is read (a body cut off while it is being bound would surface as a 500 in Jellyfin),
+/// and sets the same limit as the hard stop for a body that declares no size.
+/// </summary>
+[AttributeUsage(AttributeTargets.Method)]
+public sealed class BodySizeGuardAttribute : Attribute, IResourceFilter
+{
+    private readonly long _max;
+
+    /// <summary>Initializes a new instance of the <see cref="BodySizeGuardAttribute"/> class.</summary>
+    /// <param name="max">Largest body in bytes.</param>
+    public BodySizeGuardAttribute(long max)
+    {
+        _max = max;
+    }
+
+    /// <inheritdoc />
+    public void OnResourceExecuting(ResourceExecutingContext context)
+    {
+        var request = context.HttpContext.Request;
+        if (request.ContentLength is { } declared && declared > _max)
+        {
+            context.Result = new ObjectResult(new ProblemDetails { Status = StatusCodes.Status413PayloadTooLarge, Detail = $"A draft request is at most {_max / 1024 / 1024} MiB; save, then continue." }) { StatusCode = StatusCodes.Status413PayloadTooLarge };
+            return;
+        }
+
+        var feature = context.HttpContext.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>();
+        if (feature is { IsReadOnly: false }) { feature.MaxRequestBodySize = _max; }
+    }
+
+    /// <inheritdoc />
+    public void OnResourceExecuted(ResourceExecutedContext context)
+    {
+    }
+}
 
 /// <summary>
 /// Draft editing of viewing orders. Preview applies a draft in memory and returns the result, the problems and a page of the resulting timeline; nothing is written,
@@ -78,7 +116,7 @@ public class AdminDraftController : ControllerBase
     /// <param name="request">The draft.</param>
     /// <returns>The preview.</returns>
     [HttpPost("Preview")]
-    [RequestSizeLimit(MaxBody)]
+    [BodySizeGuard(MaxBody)]
     public async Task<ActionResult<DraftPreview>> Preview(Guid id, [FromBody] DraftRequest request)
     {
         var operations = Checked(request);
@@ -121,7 +159,7 @@ public class AdminDraftController : ControllerBase
     /// <param name="ifMatch">ETag from the last read.</param>
     /// <returns>The franchise after the write.</returns>
     [HttpPost]
-    [RequestSizeLimit(MaxBody)]
+    [BodySizeGuard(MaxBody)]
     public async Task<ActionResult<WriteResult>> Save(Guid id, [FromBody] DraftRequest request, [FromHeader(Name = "If-Match")] string? ifMatch = null)
     {
         var operations = Checked(request);
