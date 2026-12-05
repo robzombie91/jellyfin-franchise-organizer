@@ -1,6 +1,6 @@
 // Franchise Organizer administration workspace (Phase 9.1), drawn into a container of the plugin's dashboard page:
 // open({ container, message, onChange }). Left: every franchise (one Summaries request). Right: Overview, Members (read),
-// Viewing orders (the existing editor, until 9.2), Appearance (draft with Save / Cancel) and Advanced (danger zone).
+// Viewing orders (the visual editor of Phase 9.2, orders.js), Appearance (draft with Save / Cancel) and Advanced (danger zone).
 // Every write is one call to the existing Admin API; nothing about ordering or membership is decided here.
 import { h, toast, plural, artworkImage } from './dom.js';
 
@@ -66,6 +66,10 @@ export async function open(ctx) {
   tab = TABS.some((t) => t[0] === saved.tab) ? saved.tab : 'overview';
 
   const isDirty = () => !!draft && JSON.stringify(draft) !== base;
+  // The Appearance draft and the viewing-order draft are separate (each has its own Save); leaving the franchise or the page must respect both.
+  const anyDirty = () => isDirty() || !!ordersEd?.isDirty();
+  let ordersEd = null, ordersFor = null, ordersLoading = null;
+  const dropOrders = () => { ordersEd?.destroy(); ordersEd = null; ordersFor = null; };
   const remember = () => { try { sessionStorage.setItem(KEY, JSON.stringify({ id: selected, tab })); } catch { /* private mode */ } };
   // Announcements go to the workspace's own live region (never to a visible line, so nothing is said twice on screen).
   const live = h('div', { class: 'foWsLive foWsSr', role: 'status', 'aria-live': 'polite' });
@@ -78,6 +82,7 @@ export async function open(ctx) {
   };
   const loadOne = async () => {
     detail = presentation = draft = base = null; dropPreviews();
+    if (ordersEd && (ordersFor !== selected || !ordersEd.isDirty())) { dropOrders(); }
     if (!selected) { return; }
     [detail, presentation] = await Promise.all([api('GET', `${FR}/${selected}`), api('GET', `${FR}/${selected}/Presentation`)]);
     const ids = [...new Set(detail.Sources.map((s) => s.ItemId).filter(Boolean))];
@@ -122,8 +127,9 @@ export async function open(ctx) {
 
   const choose = async (id) => {
     if (id === selected) { navOpen = false; draw(); return; }
-    if (isDirty() && !(await confirmDialog({ title: 'Discard unsaved changes?', text: `You have unsaved changes in “${detail.Name}”. Leave without saving?`, ok: 'Discard and switch' }))) { return; }
+    if (anyDirty() && !(await confirmDialog({ title: 'Discard unsaved changes?', text: `You have unsaved changes in “${detail.Name}”. Leave without saving?`, ok: 'Discard and switch' }))) { return; }
     selected = id; navOpen = false; banner = null; remember();
+    dropOrders();
     await reload();
   };
 
@@ -195,7 +201,7 @@ export async function open(ctx) {
   };
 
   const members = () => h('div', {},
-    h('div', { class: 'foWsBanner' }, h('b', {}, 'Membership'), ' is what belongs to the franchise. A ', h('b', {}, 'viewing order'), ' decides which entries it shows and where. Adding and removing members is done in the Viewing orders tab until the new picker arrives.'),
+    h('div', { class: 'foWsBanner' }, h('b', {}, 'Membership'), ' is what belongs to the franchise. A ', h('b', {}, 'viewing order'), ' decides which entries it shows and where. Members are added and removed in the Viewing orders tab, where the search and the order are side by side.'),
     h('p', { class: 'foHint' }, plural(sources().length, 'member')),
     h('div', { class: 'foWsGrid' }, sources().map((s) => {
       const item = s.ItemId ? names[dash(s.ItemId)] : null;
@@ -204,17 +210,23 @@ export async function open(ctx) {
         h('span', { class: `foWsChip ${s.Status === 'Resolved' ? 'ok' : 'warn'}` }, s.Status === 'Resolved' ? 'in library' : s.Status === 'Missing' ? 'missing' : 'needs approval')));
     })));
 
+  // The visual viewing-order editor (orders.js). One editor per franchise, kept while the user visits other tabs, so its draft, its search and its picker survive.
   const orders = () => {
-    const box = h('div', {}, h('p', {}, `${plural(detail.Views.length, 'viewing order')}: ${detail.Views.map((v) => v.Name).join(', ')}.`));
-    const go = h('button', { type: 'button', class: 'emby-button raised button-submit', onclick: async () => {
-      const slot = h('div', {}); box.append(slot);
-      const link = document.getElementById('foStyle');
-      if (!link) { document.head.append(h('link', { id: 'foStyle', rel: 'stylesheet', href: ApiClient.getUrl('FranchiseOrganizer/Client/franchise.css') })); }
-      try { const editor = await import(ApiClient.getUrl('FranchiseOrganizer/Client/editor.js')); await editor.open({ franchise: { Id: detail.Id }, container: slot, onClose: () => { slot.remove(); reload(); } }); } catch { slot.textContent = 'The editor could not be loaded.'; }
-      go.disabled = true;
-    } }, 'Edit members and viewing orders');
-    box.append(go);
-    return box;
+    const host = h('div', { class: 'foOrdersHost' });
+    const id = selected;
+    if (ordersEd && ordersFor === id) { host.append(ordersEd.el); return host; }
+    host.append(h('p', {}, 'Loading the editor…'));
+    (ordersLoading ||= import('./orders.js')).then((m) => {
+      if (selected !== id || !host.isConnected && ordersEd) { return; }
+      if (!ordersEd || ordersFor !== id) {
+        ordersFor = id;
+        ordersEd = m.createOrdersEditor({ franchiseId: id, detail, names, confirm: confirmDialog, say, explain,
+          notify: () => { const t = container.querySelector('.foWsUnsaved'); if (t) { t.hidden = !anyDirty(); } },
+          onSaved: (saved) => { detail = saved.Franchise; loadList().then(() => draw(true)).catch(() => {}); } });
+      }
+      host.replaceChildren(ordersEd.el);
+    }).catch(() => { ordersLoading = null; host.replaceChildren(h('p', { class: 'foWarn' }, 'The editor could not be loaded.')); });
+    return host;
   };
 
   const appearance = () => {
@@ -340,7 +352,7 @@ export async function open(ctx) {
     }
     return uploading ? 'Uploading…' : null;
   };
-  const bar = () => { if (isDirty() && banner?.kind === 'ok') { banner = null; container.querySelector('.foWsBanner.ok')?.remove(); } const el = container.querySelector('.foWsSavebar'); if (el) { el.hidden = !isDirty(); } const t = container.querySelector('.foWsUnsaved'); if (t) { t.hidden = !isDirty(); } };
+  const bar = () => { if (isDirty() && banner?.kind === 'ok') { banner = null; container.querySelector('.foWsBanner.ok')?.remove(); } const el = container.querySelector('.foWsSavebar'); if (el) { el.hidden = !isDirty(); } const t = container.querySelector('.foWsUnsaved'); if (t) { t.hidden = !anyDirty(); } };
   function draw(keepScroll) {
     if (isDirty() && banner?.kind === 'ok') { banner = null; } // an old "Saved." must never sit beside "Unsaved changes"
     const panelScroll = keepScroll ? container.querySelector('.foWsPanel')?.scrollTop || 0 : 0;
@@ -358,7 +370,7 @@ export async function open(ctx) {
     } else {
       const s = summary(); const body = { overview, members, orders, appearance, advanced }[tab]();
       work = h('main', { class: 'foWsWork' },
-        h('header', { class: 'foWsHead' }, h('h2', {}, s.Name, ' ', h('span', { class: 'foWsChip warn foWsUnsaved', hidden: !isDirty() }, 'unsaved')), h('span', { class: `foWsChip ${s.Status}` }, STATUS[s.Status])),
+        h('header', { class: 'foWsHead' }, h('h2', {}, s.Name, ' ', h('span', { class: 'foWsChip warn foWsUnsaved', hidden: !anyDirty() }, 'unsaved')), h('span', { class: `foWsChip ${s.Status}` }, STATUS[s.Status])),
         h('div', { class: 'foTabs', role: 'tablist' }, TABS.map(([k, t]) => h('button', { type: 'button', class: `foTab ${k === tab ? 'foActive' : ''}`, role: 'tab', id: `foWsTab-${k}`, 'aria-selected': String(k === tab), tabindex: k === tab ? 0 : -1,
           onclick: () => { tab = k; if (banner?.kind === 'ok') { banner = null; } remember(); draw(); },
           onkeydown: (e) => { const i = TABS.findIndex((x) => x[0] === tab); const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (step) { tab = TABS[(i + step + TABS.length) % TABS.length][0]; remember(); draw(); container.querySelector(`#foWsTab-${tab}`).focus(); } } }, t))),
@@ -371,9 +383,9 @@ export async function open(ctx) {
     if (keepScroll) { const p = container.querySelector('.foWsPanel'); if (p) { p.scrollTop = panelScroll; } }
   }
 
-  const leave = (e) => { if (isDirty()) { e.preventDefault(); e.returnValue = ''; } };
+  const leave = (e) => { if (anyDirty()) { e.preventDefault(); e.returnValue = ''; } };
   window.addEventListener('beforeunload', leave);
   container.textContent = 'Loading…';
   await reload();
-  return { reload, isDirty, close: () => window.removeEventListener('beforeunload', leave), toast };
+  return { reload, isDirty: anyDirty, close: () => { window.removeEventListener('beforeunload', leave); dropOrders(); }, toast };
 }
