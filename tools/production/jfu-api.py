@@ -459,7 +459,10 @@ def config_verify(args):
             served[name] = resp.read().decode("utf-8", "replace")
             result(f"client file {name} is served", resp.status == 200, resp.status)
         # The scripts of a build carry markers of what it changed, so a stale or cached older script is noticed.
-        if version_tuple(expected) >= (0, 4, 0, 0):
+        if version_tuple(expected) >= (0, 4, 1, 0):
+            for name, marker in (("library.js", "artworkImage"), ("dom.js", "artworkImage"), ("workspace.js", "Staging"), ("workspace.js", "SettingsProblem"), ("browser.js", "artworkImage"), ("editor.js", "search_")):
+                result(f"served {name} is the 0.4.1.0 script ({marker})", marker in served.get(name, ""))
+        elif version_tuple(expected) >= (0, 4, 0, 0):
             for name, marker in (("library.js", "placementByKey"), ("order.js", "placementByKey"), ("workspace.js", "SettingsProblem"), ("editor.js", "search_")):
                 result(f"served {name} is the 0.4.0.0 script ({marker})", marker in served.get(name, ""))
         elif version_tuple(expected) >= (0, 3, 2, 2):

@@ -1,6 +1,7 @@
-## 0.4.1.0 candidate (Phase 9.1.1 custom artwork) READY for approval (2026-12-04)
-- Branch `phase-9.1.1-custom-artwork`, backend commit 542e419 plus frontend/version/docs commit. xUnit 318/318, web 18/18, browser phase911 95/95 and phase91 70/70. See `RELEASE_0.4.1.md`, DECISIONS D-038. Key finding: Jellyfin 12.4 image URLs need `ApiKey=` (not `api_key`).
-- Not done: merge, artifact, rehearsal 0.4.0.0 -> 0.4.1.0, push, production, Phase 9.3. Production deployment of 0.4.0.0 still pending the user.
+## 0.4.1.0 APPROVED for release preparation; waiting at the PRODUCTION DEPLOYMENT GATE (2026-12-04)
+- Production confirmed read-only: **0.4.0.0 Active** (the user already deployed it), 11 franchises. HANDOFF entries below that say production runs 0.3.2.2 are history.
+- master has 9.1.1 (source `49d90a5`, local only). Review fixes done (token never in URLs, 16 MP, byte-verified reuse, symlinks, headers, delete under gate). xUnit 322/322, web 18/18, browser phase911 all passed + phase91 70/70, **rehearsal 0.4.0.0 -> 0.4.1.0 179/0** (`rehearse_0410.sh`). Artifact `~/jellyfin-unified-prod/artifact-0.4.1.0-49d90a5/` (DLL `76194e09...c6c17`), pinned. See `RELEASE_0.4.1.md`, D-038.
+- NOT done / not authorized: push, publish, production upgrade (user runs sudo), Phase 9.3.
 
 ## 0.4.0.0 APPROVED by the user; waiting at the PRODUCTION DEPLOYMENT GATE (2026-12-04)
 - Phase 9.1 and the 0.4.0.0 candidate approved. Final checks done by Claude (no rebuild, no repeats): artifact copied to `~/jellyfin-unified-prod/artifact-0.4.0.0-e7fe138/`, `sha256sum -c` OK, hashes equal the `V400_*` pins in `tools/production/jfu-server.sh`; `meta.json`, `build.yaml`, csproj and the DLL version string all say 0.4.0.0 (DLL `0.4.0.0+e7fe138...`); no tracked uncommitted changes; all 25 screenshots in `/tmp/phase91-shots` reviewed.
