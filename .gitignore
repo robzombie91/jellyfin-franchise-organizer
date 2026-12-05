@@ -16,3 +16,6 @@ tools/pokemon/plan*/
 tools/pokemon/franchise/snapshot.json
 tools/pokemon/franchise/out/
 tools/pokemon/franchise/snapshot_*.json
+
+# Personal media inventories (file paths, hashes) are never committed
+tools/pokemon/manifest/
