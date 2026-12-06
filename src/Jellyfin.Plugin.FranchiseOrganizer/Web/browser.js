@@ -104,6 +104,13 @@ function mount() {
   return root;
 }
 
+// Jellyfin's router does not know the #/franchise route and titles the browser tab "Page not found" there. While the franchise page is shown the tab carries the franchise's
+// name (set after Jellyfin's own title, which it sets when the route mounts); Jellyfin sets its own title again whenever it navigates to another page.
+function titleTab() {
+  const name = state.franchise?.Name;
+  if (name && root) { document.title = name; }
+}
+
 export async function show(params) {
   state.params = params;
   state.returning = window.navigation?.addEventListener ? navType === 'traverse' : Date.now() - popAt < 3000;
@@ -127,12 +134,14 @@ export async function show(params) {
       state.source = await sourceItem(franchise);
       if (token !== state.token) { return; }
     }
+    titleTab();
     const chosen = effective({ views: state.views, params, saved: state.saved, modes: MODES.map(([m]) => m) });
     const view = chosen.view;
     state.mode = chosen.mode;
     if (!view) { app.replaceChildren(status('empty', 'This franchise has no views.')); return; }
     state.view = view;
     await render(token, view);
+    if (token === state.token) { titleTab(); setTimeout(() => token === state.token && titleTab(), 600); }
   } catch (e) {
     if (token !== state.token) { return; }
     state.franchise = null;

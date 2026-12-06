@@ -2,6 +2,10 @@
 
 Not every development change is a published release. Check the [GitHub Releases](https://github.com/robzombie91/jellyfin-franchise-organizer/releases) page for tagged builds and downloadable artifacts.
 
+## 0.6.1.3
+
+- The browser tab shows the franchise name instead of "Page not found" while you browse a franchise.
+
 ## 0.6.1.2 — 2026-12-05
 
 - The inline episode browser (series and season selectors, sideways episode row, Next Up, remembered season) now also appears above the Timeline and Chronological views. Choosing a season there never changes the timeline below it.
