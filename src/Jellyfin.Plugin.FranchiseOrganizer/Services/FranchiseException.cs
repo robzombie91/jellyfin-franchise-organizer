@@ -16,7 +16,10 @@ public enum FranchiseError
     PreconditionFailed,
 
     /// <summary>The current state forbids the operation, such as BoxSet ownership (409).</summary>
-    Conflict
+    Conflict,
+
+    /// <summary>Too many requests of an expensive kind are running (429).</summary>
+    Busy
 }
 
 /// <summary>An expected refusal, mapped to an HTTP status.</summary>

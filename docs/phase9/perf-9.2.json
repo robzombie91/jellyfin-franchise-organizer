@@ -1,0 +1,72 @@
+{
+  "Alpha Beta": {
+    "openMs": 18,
+    "domNodes": 195,
+    "rowsShown": 4,
+    "requestsOnOpen": 1,
+    "searchMs": 330,
+    "searchResults": 20,
+    "requestsPerSearch": 1,
+    "draftStepMs": 31,
+    "draftStepRequests": 5,
+    "timelinePreviewMs": 464,
+    "timelineRowsFirstPage": 19,
+    "timelineRequests": 1
+  },
+  "Marathon Franchise": {
+    "openMs": 1,
+    "domNodes": 115,
+    "rowsShown": 1,
+    "requestsOnOpen": 0,
+    "searchMs": 330,
+    "searchResults": 20,
+    "requestsPerSearch": 1,
+    "draftStepMs": null,
+    "draftStepRequests": null,
+    "timelinePreviewMs": 617,
+    "timelineRowsFirstPage": 50,
+    "timelineRequests": 1
+  },
+  "Pokémon": {
+    "openMs": 1,
+    "domNodes": 1111,
+    "rowsShown": 38,
+    "requestsOnOpen": 0,
+    "searchMs": 329,
+    "searchResults": 20,
+    "requestsPerSearch": 1,
+    "draftStepMs": 401,
+    "draftStepRequests": 1,
+    "timelinePreviewMs": 1234,
+    "timelineRowsFirstPage": 50,
+    "timelineRequests": 1
+  },
+  "Year Franchise": {
+    "openMs": 1,
+    "domNodes": 141,
+    "rowsShown": 2,
+    "requestsOnOpen": 0,
+    "searchMs": 327,
+    "searchResults": 20,
+    "requestsPerSearch": 1,
+    "draftStepMs": 21,
+    "draftStepRequests": 1,
+    "timelinePreviewMs": 461,
+    "timelineRowsFirstPage": 21,
+    "timelineRequests": 1
+  },
+  "Solo Films": {
+    "openMs": 1,
+    "domNodes": 170,
+    "rowsShown": 3,
+    "requestsOnOpen": 0,
+    "searchMs": 325,
+    "searchResults": 20,
+    "requestsPerSearch": 1,
+    "draftStepMs": 24,
+    "draftStepRequests": 1,
+    "timelinePreviewMs": 445,
+    "timelineRowsFirstPage": 3,
+    "timelineRequests": 1
+  }
+}

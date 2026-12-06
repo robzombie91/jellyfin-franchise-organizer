@@ -336,3 +336,116 @@ a.foOpen { text-decoration: none; }
   .foBackdrop { opacity: .2; filter: blur(5px); background-position: center 15%; mask-image: linear-gradient(#000 0, transparent 70%); -webkit-mask-image: linear-gradient(#000 0, transparent 70%); }
 }
 @media (prefers-reduced-motion: reduce) { .foEpPlay { transition: none; } .foEpRow { scroll-behavior: auto; } }
+
+/* ===== Phase 9.2: the visual viewing-order editor, picker, anchor dialog and drag feedback. Colours come from Jellyfin's theme variables (see the Phase 9.1 block). ===== */
+.foOrders { display: flex; flex-direction: column; gap: .7em; min-width: 0; }
+.foSeqBar { display: flex; flex-direction: column; gap: .5em; border: 1px solid var(--fo-ws-line); border-radius: .4em; padding: .6em .8em; }
+.foSeqRowBar { display: flex; flex-wrap: wrap; gap: .5em .7em; align-items: flex-end; }
+.foField { display: flex; flex-direction: column; gap: .15em; font-size: .9em; }
+.foField > span { color: var(--fo-ws-muted); font-size: .85em; }
+.foOrderSel { min-width: 14em; max-width: 100%; }
+.foOrders .foBtn, .foWsModal .foBtn { min-height: 38px; }
+.foSeqBulk { display: flex; flex-wrap: wrap; gap: .4em; align-items: center; padding: .5em .7em; border: 1px solid var(--fo-ws-accent); border-radius: .4em; background: var(--fo-ws-surface); position: sticky; top: 0; z-index: 4; }
+.foSeqBulk[hidden] { display: none; }
+.foBulkCount { margin-right: .4em; }
+.foSeqHelp { margin: 0; }
+.foSeqList { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .35em; min-height: 2.5em; }
+.foSeqChildren { margin: .4em 0 .1em 2.4em; padding: .3em .4em; border-left: 3px solid var(--fo-ws-line); min-height: 2.8em; }
+.foSeqRow { border: 1px solid var(--fo-ws-line); border-radius: .4em; background: var(--fo-ws-surface); padding: .35em .5em; }
+.foSeqRow.foSeq-group { border-style: dashed; }
+.foSeqMain { display: flex; align-items: center; gap: .55em; min-width: 0; }
+.foSeqText { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .1em; border-radius: .3em; }
+.foSeqText b, .foSeqText small { overflow: hidden; text-overflow: ellipsis; }
+.foSeqText small { color: var(--fo-ws-muted); }
+.foSeqChips { display: flex; flex-wrap: wrap; }
+.foSeqThumb { width: 40px; height: 60px; font-size: 1.1em; }
+.foSeqGroupIcon { width: 40px; display: flex; justify-content: center; color: var(--fo-ws-muted); }
+.foSeqActions { display: flex; flex-wrap: wrap; gap: .1em; justify-content: flex-end; }
+.foSeqBtn { min-width: 40px; min-height: 40px; padding: 0; background: transparent; color: var(--fo-ws-text); border: 1px solid transparent; border-radius: .3em; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.foSeqBtn:hover { border-color: var(--fo-ws-line); }
+.foSeqBtn.foDisabled { opacity: .35; }
+.foSeqBtn.foDanger { color: #d9534f; }
+.foHandle { min-width: 40px; min-height: 44px; padding: 0; cursor: grab; touch-action: none; background: transparent; color: var(--fo-ws-muted); border: 0; display: inline-flex; align-items: center; justify-content: center; }
+.foSeqCheck { width: 20px; height: 20px; flex: none; }
+.foSeqHidden .foSeqThumb, .foSeqHidden .foSeqText b { opacity: .55; }
+.foSeqSel { outline: 2px solid var(--fo-ws-accent); }
+.foSeqEmpty, .foSeqEmptyGroup { color: var(--fo-ws-muted); padding: .6em; border: 1px dashed var(--fo-ws-line); border-radius: .4em; list-style: none; }
+.foChip-anchor { border-color: #6f9bd9; }
+.foChip-manual { border-color: #b98ae0; }
+.foChip-auto { opacity: .75; }
+.foWsChip.foChip-bad { border-color: #d9534f; }
+.foDragging { opacity: .4; }
+.foDropOk { outline: 2px dashed var(--fo-ws-accent); outline-offset: 2px; }
+.foDropNo { outline: 2px dashed #d9534f; outline-offset: 2px; }
+.foInsert { height: 3px; background: var(--jf-palette-primary-main, #00a4dc); border-radius: 2px; z-index: 10001; pointer-events: none; box-shadow: 0 0 0 1px rgba(0,0,0,.25); }
+.foInsertNo { background: #d9534f; }
+.foGhost { z-index: 10002; pointer-events: none; padding: .35em .8em; border-radius: .4em; background: var(--jf-palette-background-paper, #202020); color: var(--jf-palette-text-primary, #fff); border: 1px solid var(--jf-palette-primary-main, #00a4dc); box-shadow: 0 4px 14px rgba(0,0,0,.35); max-width: 60vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.foNoSelect { user-select: none; -webkit-user-select: none; }
+.foSeqMore { align-self: center; }
+.foSeqProblems { display: flex; flex-direction: column; gap: .4em; }
+.foSeqProblems ul { margin: .3em 0 0 1.2em; padding: 0; }
+.foSeqWarnings { border: 1px solid #e0a100; border-radius: .4em; padding: .3em .7em; }
+.foSeqWarnings summary { cursor: pointer; min-height: 36px; display: flex; align-items: center; }
+.foOrdersBar { margin-top: .4em; }
+/* picker */
+.foSeqPickerHost { border: 1px solid var(--fo-ws-line); border-radius: .4em; padding: .6em .8em; }
+.foSeqPickerHost h3 { margin: 0 0 .4em; }
+.foPicker { display: flex; flex-direction: column; gap: .5em; }
+.foPickBar { display: flex; gap: .5em; }
+.foPickQ { flex: 1; min-width: 0; }
+.foPickFilters { display: flex; flex-wrap: wrap; gap: .5em .8em; }
+.foPickFilters label { display: flex; flex-direction: column; font-size: .85em; gap: .1em; }
+.foPickFilters label > span { color: var(--fo-ws-muted); }
+.foPickSeason { width: 6em; }
+.foPickList { list-style: none; margin: 0; padding: 0; max-height: 26em; overflow: auto; display: flex; flex-direction: column; gap: .3em; }
+.foPickRow { display: flex; align-items: center; gap: .6em; padding: .3em .4em; border: 1px solid var(--fo-ws-line); border-radius: .3em; }
+.foPickAdded { opacity: .8; }
+.foPickThumb { width: 40px; height: 60px; font-size: 1.1em; }
+.foPickText { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.foPickText small { color: var(--fo-ws-muted); }
+.foPickActions { display: flex; flex-wrap: wrap; gap: .3em; justify-content: flex-end; }
+.foIsAdded { opacity: .6; }
+.foPickMore { align-self: center; }
+.foPickTarget { margin: 0 0 .4em; }
+.foBusy .foPickList { opacity: .7; }
+/* dialogs */
+.foWsModal > .foDialogWide, .foAnchorModal > .foAnchorBox { max-width: 44em; max-height: 90vh; overflow: auto; }
+.foAnchorBox { background: var(--fo-ws-surface); color: var(--fo-ws-text); border: 1px solid var(--fo-ws-line); border-radius: .5em; padding: 1em 1.2em; width: calc(100% - 2em); }
+.foAnchorSeasons { display: flex; flex-wrap: wrap; gap: .4em; }
+.foAnchorPick { text-align: left; padding: .4em .7em; border: 1px solid var(--fo-ws-line); border-radius: .3em; background: transparent; color: var(--fo-ws-text); cursor: pointer; min-height: 40px; font: inherit; }
+.foAnchorPick.foOn { border-color: var(--fo-ws-accent); box-shadow: inset 0 0 0 1px var(--fo-ws-accent); }
+.foAnchorPick:disabled { opacity: .45; cursor: not-allowed; }
+.foAnchorEpisodes { list-style: none; margin: .3em 0; padding: 0; max-height: 14em; overflow: auto; display: flex; flex-direction: column; gap: .25em; }
+.foAnchorEpisodes .foAnchorPick { width: 100%; }
+.foPlace { border: 1px solid var(--fo-ws-line); border-radius: .4em; margin: .6em 0; display: flex; gap: 1.2em; flex-wrap: wrap; }
+.foContext { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .2em; }
+.foContext li { padding: .3em .6em; border-radius: .3em; border: 1px solid var(--fo-ws-line); }
+.foContextAnchor { border-color: var(--fo-ws-accent) !important; }
+.foContextInserted { background: rgba(0,164,220,.18); border-color: var(--fo-ws-accent) !important; display: flex; flex-direction: column; }
+.foDetailSeasons { display: flex; flex-direction: column; gap: .3em; }
+.foFormRow { display: flex; flex-wrap: wrap; gap: .5em .8em; align-items: flex-end; margin: .3em 0; }
+/* timeline preview */
+.foSeqPreview { border: 1px solid var(--fo-ws-line); border-radius: .4em; padding: .3em .8em .8em; }
+.foSeqPreview > summary { cursor: pointer; min-height: 40px; display: flex; align-items: center; font-weight: 600; }
+.foTlList { list-style: none; margin: .4em 0; padding: 0; max-height: 28em; overflow: auto; display: flex; flex-direction: column; gap: .2em; }
+.foTl { display: flex; gap: .6em; padding: .25em .5em; border-radius: .3em; border: 1px solid transparent; }
+.foTlNum { min-width: 3em; text-align: right; color: var(--fo-ws-muted); }
+.foTlName { display: flex; flex-direction: column; min-width: 0; }
+.foTlName small { color: var(--fo-ws-muted); }
+.foTlOther { background: rgba(185,138,224,.12); }
+.foTlPlaced { background: rgba(0,164,220,.15); border-color: var(--fo-ws-accent); }
+@media (max-width: 700px) {
+  .foSeqMain { flex-wrap: wrap; }
+  .foSeqText { flex-basis: 55%; }
+  .foSeqActions { width: 100%; justify-content: flex-start; }
+  .foOrderSel { min-width: 0; width: 100%; }
+  .foSeqChildren { margin-left: .8em; }
+  .foPickRow { flex-wrap: wrap; }
+  .foPickActions { width: 100%; justify-content: flex-start; }
+  .foPickBar { flex-wrap: wrap; }
+}
+@media (pointer: coarse) { .foSeqBtn { min-width: 44px; min-height: 44px; } .foSeqCheck { width: 26px; height: 26px; } .foAnchorPick { min-height: 44px; } }
+.foOrdersHost { min-width: 0; }
+.foReset { margin-left: .8em; color: color-mix(in srgb, var(--fo-accent) 40%, var(--fo-fg)); }
+
+.foOrders [hidden], .foPicker [hidden], .foSeqMore[hidden], .foWsModal [hidden] { display: none !important; }

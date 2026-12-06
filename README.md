@@ -1,28 +1,46 @@
 # Jellyfin Franchise Organizer
 
-A personal-use Jellyfin **12.4** plugin, in early development. It presents existing TV series, movies and specials as unified **franchises**, with virtual seasons, categories, timelines and custom viewing orders. It never moves, duplicates or modifies the underlying media or metadata. Playback, watched state and resume all use Jellyfin's original items.
+**Organize television series, movies, specials, and other existing Jellyfin items as one browsable franchise.**
 
-## Build
-Requires Docker only. The .NET 10 SDK image is pinned by digest.
-```
-./build.sh            # restore (locked), build, test, package into dist/FranchiseOrganizer/
-LOCKED=0 ./build.sh   # after an intentional dependency change, to update packages.lock.json
-```
-Test instance commands are in `TEST_PLAN.md`.
 
-## Documents
-| File | Purpose |
-|---|---|
-| `PROJECT_BRIEF.md` | The original requirements |
-| `FEASIBILITY.md` | Verified findings with source and runtime evidence |
-| `ARCHITECTURE.md` | The recommended architecture and alternatives |
-| `DECISIONS.md` | Decision records |
-| `ROADMAP.md` | Phases and approval gates |
-| `TEST_PLAN.md` | Acceptance and regression tests |
-| `HANDOFF.md` | Current state and next task |
-| `PRODUCTION_INSTALL.md` | Production installation, verification and rollback |
-| `REVIEW_OPUS.md` | Scope for the targeted review before production |
-| `CODE_REVIEW.md` | Review findings and remediation plan |
-| `CLAUDE.md` | Standing instructions for Claude sessions |
-| `research/phase0/` | Isolated test harness, Phase 0 probes and scale results |
-| `src/`, `tests/` | Plugin and xUnit tests |
+
+The script restores dependencies using the repository's lock files, builds the plugin, runs the automated test suite, and packages the plugin under `dist/`.
+
+To intentionally update locked dependencies:
+
+```bash
+LOCKED=0 ./build.sh
+```
+
+Review dependency changes before committing updated lock files. Do not use a production Jellyfin server as a test environment.
+
+## Installation
+
+See [INSTALL.md](INSTALL.md). Only install a tagged release with published artifacts and checksums. The source branch may be newer than the latest release.
+
+## Documentation
+
+- [Installation](INSTALL.md)
+- [FAQ](FAQ.md)
+- [Changelog](CHANGELOG.md)
+- [Contributing](CONTRIBUTING.md)
+- [Security policy](SECURITY.md)
+- [Roadmap](ROADMAP.md)
+- [Architecture overview](ARCHITECTURE.md)
+
+## Reporting bugs and requesting features
+
+Use [GitHub Issues](https://github.com/robzombie91/jellyfin-franchise-organizer/issues). Include:
+
+- Jellyfin Server version
+- Franchise Organizer version
+- Client and browser, if relevant
+- A concise description of what you did and what happened
+- Expected behavior
+- Relevant redacted log or browser-console output
+
+Do not include API keys, access tokens, passwords, private media paths, personal library exports, or unredacted server configuration.
+
+## License
+
+This project is distributed under the license in [LICENSE](LICENSE).

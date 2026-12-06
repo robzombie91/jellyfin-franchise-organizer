@@ -1,7 +1,22 @@
 // The unified franchise browser: a page of our own (#/franchise?id=...) drawn over Jellyfin Web's content area, using
 // Jellyfin's own item data, images and watched state. All ordering comes from the plugin's API; nothing is computed here.
 const PAGE = 50;
-const state = { params: null, franchise: null, views: null, source: null, next: null, nextFor: null, browser: null, token: 0 };
+// The user's saved choice of viewing order and mode (server side, per user and franchise). Written only when the user chooses; see prefs.js.
+// The server refuses a write or a reset that is based on an old revision with 409 and the current state in the body; prefs.js adopts that state and does not retry.
+const prefsRequest = (method, path, body) => ApiClient.ajax({ type: method, url: ApiClient.getUrl(path), dataType: 'json', contentType: 'application/json', data: body === undefined ? undefined : JSON.stringify(body) })
+  .catch(async (e) => {
+    if (e?.status !== 409) { throw e; }
+    let current = null;
+    try { current = await e.json(); } catch { /* prefs.js asks the server instead */ }
+    throw Object.assign(new Error('The saved view was changed elsewhere.'), { status: 409, state: current });
+  });
+// Another window or device saved a choice first: what is saved is now what the server says. What is on screen is left as the user chose it; the next visit shows the saved choice.
+const prefsClient = createPrefs(prefsRequest, { onConflict: (id, current) => {
+  if (state.franchise?.Id !== id) { return; }
+  state.saved = current && (current.viewId || current.mode) ? { viewId: current.viewId, mode: current.mode, stale: current.stale } : null;
+  toast('Your saved view was changed in another window or on another device, and that choice was kept. Choose again to replace it.');
+} });
+const state = { saved: null, mode: 'flat', params: null, franchise: null, views: null, source: null, next: null, nextFor: null, browser: null, token: 0 };
 // Only a return (Back/Forward, which is how the player and an item page give the page back) restores the remembered season and scroll; any new navigation, also to a
 // link or a hash written by script, opens the Next Up season. popstate cannot tell them apart (a link click and a hash write fire it too), so the Navigation API's
 // navigation type is used; a browser without it falls back to "a popstate just happened".
@@ -15,9 +30,10 @@ let placeTimer = 0;
 const api = (path, params) => ApiClient.ajax({ type: 'GET', url: ApiClient.getUrl('FranchiseOrganizer/' + path, params), dataType: 'json' });
 const TICKS = 10000000;
 
-import { h, toast, icon, plural, artworkImage, loads } from './dom.js';
+import { h, toast, icon, plural, artworkImage, loads, formatDay } from './dom.js';
 import { createEpisodeBrowser } from './episodes.js';
 import { readState, writeState, isStandalone, episodeNumber } from './seasons.js';
+import { createPrefs, effective } from './prefs.js';
 export { h, toast };
 
 // ---- hash state: the hash is the single source of truth, so Back and reload work
@@ -81,14 +97,22 @@ export async function show(params) {
   try {
     if (!state.franchise || state.franchise.Id !== id) {
       app.replaceChildren(status('loading', 'Loading franchise…'));
-      const [franchise, views] = await Promise.all([api('Franchises/' + id), api(`Franchises/${id}/Views`)]);
+      const [franchise, views, saved] = await Promise.all([api('Franchises/' + id), api(`Franchises/${id}/Views`), prefsClient.load(id)]);
       if (token !== state.token) { return; }
       state.franchise = franchise;
       state.views = views;
+      state.saved = saved;
+      if (saved?.stale) { // the saved order was deleted: clear what is left of it, keep the saved mode
+        const mode = saved.mode;
+        state.saved = mode ? { viewId: null, mode, stale: false } : null;
+        prefsClient.reset(id).then((r) => r.ok && mode && prefsClient.save(id, { mode }));
+      }
       state.source = await sourceItem(franchise);
       if (token !== state.token) { return; }
     }
-    const view = state.views.find((v) => v.Id === params.get('view')) || state.views[0];
+    const chosen = effective({ views: state.views, params, saved: state.saved, modes: MODES.map(([m]) => m) });
+    const view = chosen.view;
+    state.mode = chosen.mode;
     if (!view) { app.replaceChildren(status('empty', 'This franchise has no views.')); return; }
     state.view = view;
     await render(token, view);
@@ -98,6 +122,25 @@ export async function show(params) {
     const gone = e?.status === 404 || e?.status === 403;
     app.replaceChildren(status('error', gone ? 'This franchise is not available to you.' : 'The franchise could not be loaded.', () => show(params)));
   }
+}
+
+// "Reset saved view": the user's own choice for this franchise is forgotten and the franchise's default is shown.
+async function resetSaved() {
+  const id = state.franchise?.Id;
+  if (!id) { return; }
+  const result = await prefsClient.reset(id);
+  if (result.conflict) { // someone else chose after this page last read it: nothing was reset; show what is saved now
+    state.saved = result.state && (result.state.viewId || result.state.mode) ? { viewId: result.state.viewId, mode: result.state.mode, stale: result.state.stale } : null;
+    toast('Your saved view was changed in another window or on another device, so it was not reset. Reset again to forget the current choice.');
+    show(state.params);
+    return;
+  }
+  if (!result.ok) { toast('Your saved view could not be reset.'); return; }
+  state.saved = null;
+  const before = location.hash;
+  go({ view: null, mode: null, node: null, season: null, from: null });
+  if (location.hash === before) { show(state.params); }
+  toast('Saved view reset. Showing the default view.');
 }
 
 function status(kind, text, retry) {
@@ -148,7 +191,12 @@ function header(view, mode) {
   const src = state.source || {};
   const poster = src.customPoster || (src.poster ? ApiClient.getImageUrl(src.poster.Id, { type: 'Primary', maxHeight: 600, tag: src.poster.ImageTags.Primary, quality: 90 }) : null);
   const backdrop = src.customBackdrop || (src.backdrop ? ApiClient.getImageUrl(src.backdrop.Id, { type: 'Backdrop', maxWidth: 1600, tag: src.backdrop.BackdropImageTags[0], quality: 80 }) : null);
-  const choose = (changes) => go({ ...changes, node: null, season: null, from: null });
+  // A choice made by the user is remembered (and only that: what the page picks by itself is not).
+  const choose = (changes) => {
+    const fresh = { ...(changes.view ? { viewId: changes.view } : {}), ...(changes.mode ? { mode: changes.mode } : {}) };
+    if (Object.keys(fresh).length) { state.saved = { viewId: null, mode: null, ...(state.saved || {}), ...fresh }; prefsClient.save(state.franchise.Id, fresh); }
+    go({ ...changes, node: null, season: null, from: null });
+  };
   const overview = src.overview ? h('p', { class: 'overview foOverview foClamp', id: 'foOverview' }, src.overview) : null;
   const more = overview && src.overview.length > 260 ? h('button', { type: 'button', class: 'foLink emby-button', 'aria-expanded': 'false', 'aria-controls': 'foOverview',
     onclick: (e) => { const open = overview.classList.toggle('foClamp') === false; e.target.textContent = open ? 'Show less' : 'Show more'; e.target.setAttribute('aria-expanded', String(open)); } }, 'Show more') : null;
@@ -165,14 +213,15 @@ function header(view, mode) {
           MODES.map(([m, label]) => h('button', { type: 'button', class: 'foMode emby-button' + (m === mode ? ' foOn' : ''), 'aria-pressed': String(m === mode), onclick: () => m !== mode && choose({ mode: m }) }, label)),
           state.views.length > 1 ? h('label', { class: 'foSelect' }, h('span', {}, 'View'),
             h('select', { class: 'emby-select-withcolor foSelectBox', 'aria-label': 'View', onchange: (e) => choose({ view: e.target.value }) },
-              state.views.map((v) => h('option', { value: v.Id, selected: v.Id === view.Id }, v.Name)))) : null),
+              state.views.map((v) => h('option', { value: v.Id, selected: v.Id === view.Id }, v.Name)))) : null,
+          state.saved ? h('button', { type: 'button', class: 'foLink emby-button foReset', title: 'Forget the view and mode you chose for this franchise and show its default', onclick: resetSaved }, 'Reset saved view') : null),
         overview, more)));
 }
 
 async function render(token, view) {
   remember(); // before the old content goes: the season and scroll positions of the page being left
   const p = state.params;
-  const mode = MODES.some(([m]) => m === p.get('mode')) ? p.get('mode') : 'flat';
+  const mode = state.mode;
   const app = root;
   const body = h('div', { class: 'foBody' });
   const head = header(view, mode);
@@ -466,7 +515,7 @@ async function renderTimeline(token, body, view, order) {
 
 function timelineRow(e) {
   const item = e.Item;
-  const when = e.Date ? new Date(e.Date).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : null;
+  const when = formatDay(e.Date);
   const source = { Inherited: 'date taken from neighbouring episodes', Override: 'date set by an administrator', None: '' }[e.DateSource];
   const row = h('div', { class: 'foRow', 'data-index': e.Index },
     h('div', { class: 'foIndex' }, e.Index + 1),
@@ -480,7 +529,7 @@ function timelineRow(e) {
 
 // Plays an entry and queues the next ones in the same timeline.
 async function playFrom(entry, again) {
-  const order = state.params.get('mode') === 'chronological' ? 'chronological' : 'manual';
+  const order = state.mode === 'chronological' ? 'chronological' : 'manual';
   try {
     const page = await api(`Franchises/${state.franchise.Id}/Views/${state.view.Id}/Timeline`, { order, startIndex: entry.Index, limit: 50 });
     if (!page.Items?.length) { throw new Error('the timeline returned nothing'); }
@@ -504,7 +553,7 @@ function nextFor(view, order) {
 export async function refreshNext(fresh) {
   const slot = document.getElementById('foNext');
   if (!slot || !state.franchise || !state.view) { return; }
-  const order = state.params.get('mode') === 'chronological' ? 'chronological' : 'manual';
+  const order = state.mode === 'chronological' ? 'chronological' : 'manual';
   if (fresh) { state.nextFor = null; }
   const token = state.token;
   try {
