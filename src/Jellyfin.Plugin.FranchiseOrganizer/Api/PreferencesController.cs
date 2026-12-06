@@ -12,13 +12,17 @@ namespace Jellyfin.Plugin.FranchiseOrganizer.Api;
 /// <param name="Updated">When it was saved.</param>
 /// <param name="Stale">True if a viewing order was saved but no longer exists (deleted); it is ignored until the user chooses again or resets.</param>
 /// <param name="Rev">Revision of the saved choice, counted by the server. A write or a reset must name the revision it is based on (ifRev).</param>
-public record PreferenceDto(Guid? ViewId, string? Mode, DateTime? Updated, bool Stale, long Rev = 0);
+/// <param name="Layouts">The layout ("list" or "grid") saved for each viewing mode; a mode that is not listed uses the default. Null when none is saved.</param>
+/// <param name="Entries">The entry the inline episode browser showed last, per viewing mode. Null when none is saved.</param>
+public record PreferenceDto(Guid? ViewId, string? Mode, DateTime? Updated, bool Stale, long Rev = 0, Dictionary<string, string>? Layouts = null, Dictionary<string, string>? Entries = null);
 
 /// <summary>Request to save a choice. A field left out keeps its saved value.</summary>
 /// <param name="ViewId">Viewing order.</param>
 /// <param name="Mode">flat, grouped, manual or chronological.</param>
+/// <param name="Layouts">Layout per viewing mode to change ("list" or "grid"); modes not named keep their saved layout.</param>
+/// <param name="Entries">Inline browser entry per viewing mode to change; modes not named keep theirs.</param>
 /// <param name="IfRev">The revision the client last saw (from a read or from its own last write). Required. When it is not the current one, nothing is written and the answer is 409 with the current state.</param>
-public record PreferenceRequest(Guid? ViewId, string? Mode, long? IfRev = null);
+public record PreferenceRequest(Guid? ViewId, string? Mode, long? IfRev = null, Dictionary<string, string>? Layouts = null, Dictionary<string, string>? Entries = null);
 
 /// <summary>
 /// The signed-in user's own viewing preferences. The user is taken from the authentication context only, never from the request, so nobody can
@@ -65,8 +69,8 @@ public class PreferencesController : ControllerBase
         var views = await _browser.ViewsAsync(user, franchiseId).ConfigureAwait(false);
         var ifRev = request.IfRev ?? throw new FranchiseException(FranchiseError.PreconditionRequired, "Send ifRev: the revision this choice is based on (from the last read).");
         if (request.ViewId is { } view && views.All(v => v.Id != view)) { throw new FranchiseException(FranchiseError.Invalid, "That viewing order does not exist."); }
-        if (request.ViewId is null && request.Mode is null) { throw new FranchiseException(FranchiseError.Invalid, "Send a viewId, a mode or both."); }
-        return Answer(_store.Set(user, franchiseId, request.ViewId, request.Mode, ifRev, DateTime.UtcNow), views);
+        if (request.ViewId is null && request.Mode is null && request.Layouts is not { Count: > 0 } && request.Entries is not { Count: > 0 }) { throw new FranchiseException(FranchiseError.Invalid, "Send a viewId, a mode, layouts or any of them."); }
+        return Answer(_store.Set(user, franchiseId, request.ViewId, request.Mode, ifRev, DateTime.UtcNow, request.Layouts, request.Entries), views);
     }
 
     /// <summary>Forgets the user's choice ("Reset saved view"), if it is based on the current revision.</summary>
@@ -92,7 +96,7 @@ public class PreferencesController : ControllerBase
     {
         if (saved is null || !saved.HasChoice) { return new PreferenceDto(null, null, null, false, saved?.Rev ?? 0); }
         var exists = saved.ViewId is { } id && views.Any(v => v.Id == id);
-        return new PreferenceDto(exists ? saved.ViewId : null, saved.Mode, saved.Updated, saved.ViewId is not null && !exists, saved.Rev);
+        return new PreferenceDto(exists ? saved.ViewId : null, saved.Mode, saved.Updated, saved.ViewId is not null && !exists, saved.Rev, saved.Layouts is { Count: > 0 } ? saved.Layouts : null, saved.Entries is { Count: > 0 } ? saved.Entries : null);
     }
 
     private Guid User_() => ApiRequest.UserId(User) ?? throw new FranchiseException(FranchiseError.Invalid, "Preferences belong to a signed-in user; an API key has none.");

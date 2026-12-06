@@ -282,7 +282,7 @@ a.foOpen { text-decoration: none; }
 .foChip.foOn { background: var(--fo-accent); color: #fff; }
 .foSeasonSelect { background: rgba(128,128,128,.18); color: inherit; border: 1px solid var(--fo-line); border-radius: .4em; padding: .45em .7em; font: inherit; max-width: 100%; min-width: 12em; }
 .foSeasonSelect option { color: #000; }
-.foChips ~ .foSeasonSelect { display: none; }
+.foChips:not([hidden]) ~ .foSeasonSelect { display: none; }
 .foRowWrap { position: relative; }
 .foEpRow { display: flex; gap: .9em; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding: 0 .5em; padding: .3em .1em 1em; scrollbar-width: thin; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
 .foEpRow:focus { outline: none; }
@@ -316,7 +316,7 @@ a.foOpen { text-decoration: none; }
 @media (hover: none), (max-width: 640px) { .foScrollBar { display: none; } }
 @media (max-width: 640px) {
   .foChips { display: none; }
-  .foChips ~ .foSeasonSelect { display: block; width: 100%; }
+  .foChips:not([hidden]) ~ .foSeasonSelect, .foSeasonSelect { display: block; width: 100%; }
   .foEp { flex-basis: 70%; max-width: 15em; }
   .foModes { gap: .3em; }
   .foMode { padding: .3em .8em; }
@@ -449,3 +449,67 @@ a.foOpen { text-decoration: none; }
 .foReset { margin-left: .8em; color: color-mix(in srgb, var(--fo-accent) 40%, var(--fo-fg)); }
 
 .foOrders [hidden], .foPicker [hidden], .foSeqMore[hidden], .foWsModal [hidden] { display: none !important; }
+
+/* ===== Phase 9.2.1 (0.6.1.0): layouts (List / Grid), By series browser, one Play control. Colours come from the theme (--fo-bg, --fo-fg, --fo-accent). ===== */
+.foApp { --fo-hit: 44px; --fo-chip: 32px; }
+
+/* Play: the same control on cards, inline cards and list rows. A 44 x 44 target holding a 32 px chip drawn in the theme's own colours (not black) and a 22 px play_arrow, centred. */
+.foPlay, .foEpPlay { width: var(--fo-hit); height: var(--fo-hit); min-width: 0; padding: 0; margin: 0; border: 0; border-radius: 50%; background: transparent; color: var(--fo-fg, #fff); cursor: pointer;
+  display: flex; align-items: center; justify-content: center; opacity: 1; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+.foPlay::before, .foEpPlay::before { content: ''; position: absolute; inset: calc((var(--fo-hit) - var(--fo-chip)) / 2); border-radius: 50%; box-sizing: border-box;
+  background: color-mix(in srgb, var(--fo-bg, #101010) 84%, transparent); border: 1px solid color-mix(in srgb, var(--fo-fg, #eee) 40%, transparent); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); transition: background .15s, transform .1s; }
+.foPlay .material-icons, .foEpPlay .material-icons { position: relative; z-index: 1; display: block; width: 22px; height: 22px; margin: 0; font-size: 22px; line-height: 22px; vertical-align: baseline; }
+.foPlay:hover::before, .foEpPlay:hover::before { background: color-mix(in srgb, var(--fo-accent) 32%, var(--fo-bg, #101010)); }
+.foPlay:active::before, .foEpPlay:active::before { transform: scale(.9); background: color-mix(in srgb, var(--fo-accent) 48%, var(--fo-bg, #101010)); }
+.foApp .foPlay:focus-visible, .foApp .foEpPlay:focus-visible, .foApp .foLayoutBtn:focus-visible { outline: 2px solid var(--fo-accent); outline-offset: 1px; opacity: 1; }
+/* On a card the control sits at the bottom-right of the artwork, clear of the watched mark and count (top-right), the kind tag (top-left) and the progress bar (the bottom edge). */
+.foCell { container-type: inline-size; }
+.foCell > .foPlay, .foCell:has(.foBadge) > .foPlay { position: absolute; right: .1em; top: calc(150cqw - var(--fo-hit) - .25em); }
+.foCellWide > .foPlay, .foCellWide:has(.foBadge) > .foPlay { top: calc(56.25cqw - var(--fo-hit) - .25em); }
+.foEp > .foEpPlay { position: absolute; right: .1em; top: calc(56.25cqw - var(--fo-hit) - .25em); }
+.foRow .foPlay, .foEpisode .foPlay, .foEpList .foEpPlay { position: relative; top: auto; right: auto; opacity: 1; }
+
+/* List and Grid control: two icon buttons, the chosen one filled. */
+.foLayoutControl { display: inline-flex; border: 1px solid var(--fo-line); border-radius: .5em; overflow: hidden; flex: 0 0 auto; }
+.foLayoutBtn { margin: 0; min-width: 2.6em; min-height: 2.4em; padding: 0 .5em; border: 0; border-radius: 0; background: transparent; color: inherit; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.foLayoutBtn + .foLayoutBtn { border-left: 1px solid var(--fo-line); }
+.foLayoutBtn:hover { background: rgba(128,128,128,.25); }
+.foLayoutBtn.foOn { background: color-mix(in srgb, var(--fo-accent) 72%, #000); color: #fff; }
+.foLayoutBtn .material-icons { font-size: 22px; }
+.foNoteRow { display: flex; align-items: center; justify-content: space-between; gap: 1em; margin-bottom: .5em; }
+.foNoteRow .foNote { margin: 0; }
+/* touch devices (tablets included, which a narrow desktop window cannot tell apart) and small screens: 44 px targets */
+@media (pointer: coarse), (max-width: 1024px) { .foLayoutBtn { min-width: 44px; min-height: 44px; } }
+
+/* The inline browser: series selector (By series), season controls of the shown series, tools at the right; wraps on narrow screens. */
+.foBrowserHead { flex-wrap: wrap; }
+.foSeasonControls { display: flex; align-items: center; min-width: 0; flex: 1 1 auto; }
+.foSeasonControls[hidden], .foChips[hidden] { display: none; }
+.foBrowserTools { margin-left: auto; display: flex; align-items: center; gap: .6em; flex: 0 0 auto; }
+.foSeriesSelect { background: rgba(128,128,128,.18); color: inherit; border: 1px solid var(--fo-line); border-radius: .4em; padding: .45em .7em; font: inherit; max-width: 100%; min-width: 12em; }
+.foSeriesSelect option { color: #000; }
+@media (pointer: coarse), (max-width: 640px) { .foSeriesSelect { min-height: 44px; } }
+@media (max-width: 640px) { .foSeriesSelect, .foSeasonControls { flex: 1 1 100%; width: 100%; } .foBrowserTools { margin-left: 0; width: 100%; justify-content: flex-end; } }
+.foLayout-list .foScrollBar { display: none; }
+/* List layout of the inline browser: the same cards as rows (thumbnail, text, Play), one per line, loaded as the end nears. */
+.foEpRow.foEpList { flex-direction: column; gap: 0; overflow: visible; scroll-snap-type: none; padding: .2em 0 1em; }
+.foEpRow.foEpList .foEp { flex: 0 0 auto; max-width: none; container-type: normal; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .6em; padding: .5em 0; border-bottom: 1px solid rgba(128,128,128,.15); }
+.foEpList .foEpLink { display: grid; grid-template-columns: 11em minmax(0, 1fr); gap: 1em; align-items: center; }
+.foEpList .foEpText { padding: 0; }
+.foEpList .foEpTitle { white-space: normal; }
+.foEpList .foEpSentinel { flex: 0 0 1px; height: 1px; }
+@media (max-width: 640px) { .foEpList .foEpLink { grid-template-columns: 7em minmax(0, 1fr); gap: .6em; } }
+
+/* Timeline and Chronological in Grid layout: the same entries, wrapped. */
+.foList.foListGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 1.2em 1em; }
+@media (max-width: 640px) { .foList.foListGrid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 1em .6em; } }
+.foKindPill { display: inline-block; padding: 0 .45em; border-radius: .3em; background: color-mix(in srgb, var(--fo-accent) 25%, transparent); font-size: .9em; }
+@media (prefers-reduced-motion: reduce) { .foPlay::before, .foEpPlay::before { transition: none; } }
+
+/* 0.6.1.1: Carousel in the timelines and on the shelf of a movie-only franchise; List on that shelf */
+.foScrollBar[hidden] { display: none; }
+.foList.foListCarousel { display: flex; flex-direction: row; gap: 1em; overflow-x: auto; scroll-snap-type: x proximity; padding-bottom: .5em; -webkit-overflow-scrolling: touch; }
+.foList.foListCarousel > .foCell { flex: 0 0 min(260px, 72vw); scroll-snap-align: start; }
+.foGrid.foShelfCarousel { display: flex; gap: 1em; overflow-x: auto; scroll-snap-type: x proximity; padding-bottom: .5em; -webkit-overflow-scrolling: touch; }
+.foGrid.foShelfCarousel > .foCell { flex: 0 0 min(150px, 40vw); scroll-snap-align: start; }
+.foNoteRow .foSectionTitle { margin: 0; }

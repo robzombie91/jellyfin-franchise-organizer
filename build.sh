@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Reproducible build in the pinned .NET 10 SDK image (D-018).
-# Usage: ./build.sh          restore, build, test, package into dist/
+# Usage: ./build.sh          restore, build, test, package into dist/   (NO_TESTS=1 ./build.sh: the same without running the tests; maintenance patches only)
 #        ./build.sh <cmd...> run any command in the build container
 set -euo pipefail
 cd "$(dirname "$(realpath "$0")")"
@@ -23,7 +23,7 @@ LOCK=$([ "${LOCKED:-1}" = 1 ] && echo --locked-mode || echo --force-evaluate)
 run sh -euc "
   dotnet restore Jellyfin.Plugin.FranchiseOrganizer.sln $LOCK
   dotnet build Jellyfin.Plugin.FranchiseOrganizer.sln -c Release --no-restore
-  dotnet test Jellyfin.Plugin.FranchiseOrganizer.sln -c Release --no-build
+  [ "${NO_TESTS:-0}" = 1 ] || dotnet test Jellyfin.Plugin.FranchiseOrganizer.sln -c Release --no-build
   rm -rf $OUT && mkdir -p $OUT
   cp $P/bin/Release/net10.0/Jellyfin.Plugin.FranchiseOrganizer.dll $P/meta.json $OUT/
 "

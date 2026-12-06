@@ -12,12 +12,17 @@ namespace Jellyfin.Plugin.FranchiseOrganizer.Storage;
 /// <param name="Updated">When the choice was last changed (server time; informational only, never used to decide which write wins).</param>
 /// <param name="Rev">Revision of this entry, counted by the server: every accepted change (including a reset) raises it by one. A write names the revision it was based on and is
 /// refused when that is no longer the current one, so a delayed or stale request can never replace a newer accepted choice, whatever the clocks of the devices say.
-/// A reset keeps the entry as an empty one (ViewId and Mode null) so that the revision survives it. Files from before revisions have none (0): they load unchanged.</param>
-public sealed record ViewingPreference(Guid? ViewId, string? Mode, DateTime Updated, long Rev = 0)
+/// A reset keeps the entry as an empty one (no choice at all) so that the revision survives it. Files from before revisions have none (0): they load unchanged.</param>
+/// <param name="Layouts">Optional (0.6.1.0): the layout, "list" or "grid", the user chose for each viewing mode (key = mode). Absent in files written by 0.6.0.0 and left out of the
+/// file while empty, so a file without layout choices is byte-for-byte what 0.6.0.0 writes. A mode with no entry shows the default layout.</param>
+/// <param name="Entries">Optional (0.6.1.0): the entry the inline episode browser last showed for each viewing mode (key = mode; value = the browser's entry key, node ID and season). Same rules as Layouts.</param>
+public sealed record ViewingPreference(Guid? ViewId, string? Mode, DateTime Updated, long Rev = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Dictionary<string, string>? Layouts = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Dictionary<string, string>? Entries = null)
 {
     /// <summary>Gets a value indicating whether the entry holds a choice (an empty one is what a reset leaves).</summary>
     [JsonIgnore]
-    public bool HasChoice => ViewId is not null || Mode is not null;
+    public bool HasChoice => ViewId is not null || Mode is not null || Layouts is { Count: > 0 } || Entries is { Count: > 0 };
 }
 
 /// <summary>The outcome of a write.</summary>
@@ -41,6 +46,9 @@ public sealed class UserPreferenceStore
 
     /// <summary>The presentation modes a preference may hold.</summary>
     public static readonly IReadOnlyList<string> Modes = ["flat", "grouped", "manual", "chronological"];
+
+    /// <summary>The layouts a mode may be shown in.</summary>
+    public static readonly IReadOnlyList<string> LayoutNames = ["list", "grid", "carousel"];
 
     private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, WriteIndented = true };
     private readonly string _folder;
@@ -94,9 +102,21 @@ public sealed class UserPreferenceStore
     /// <param name="mode">New mode, or null to keep.</param>
     /// <param name="ifRev">The revision the caller last saw.</param>
     /// <param name="now">Current time.</param>
+    /// <param name="layouts">Layout choices to change (mode to "list" or "grid"); modes not named keep theirs.</param>
+    /// <param name="entries">Inline browser entries to change (mode to entry key); modes not named keep theirs.</param>
     /// <returns>Whether it was applied, and the authoritative state.</returns>
-    public PreferenceWrite Set(Guid user, Guid franchise, Guid? viewId, string? mode, long ifRev, DateTime now)
+    public PreferenceWrite Set(Guid user, Guid franchise, Guid? viewId, string? mode, long ifRev, DateTime now, IReadOnlyDictionary<string, string>? layouts = null, IReadOnlyDictionary<string, string>? entries = null)
     {
+        foreach (var (m, k) in entries ?? new Dictionary<string, string>())
+        {
+            if (!ValidMode(m) || string.IsNullOrWhiteSpace(k) || k.Length > 80 || k.Any(char.IsControl)) { throw new FranchiseException(FranchiseError.Invalid, "entries must map a viewing mode to an entry key of at most 80 characters."); }
+        }
+
+        foreach (var (m, l) in layouts ?? new Dictionary<string, string>())
+        {
+            if (!ValidMode(m) || !LayoutNames.Contains(l)) { throw new FranchiseException(FranchiseError.Invalid, "layouts must map flat, grouped, manual or chronological to list, grid or carousel."); }
+        }
+
         if (mode is not null && !ValidMode(mode)) { throw new FranchiseException(FranchiseError.Invalid, "mode must be flat, grouped, manual or chronological."); }
         if (viewId == Guid.Empty) { throw new FranchiseException(FranchiseError.Invalid, "viewId is not valid."); }
         lock (_gate)
@@ -106,8 +126,12 @@ public sealed class UserPreferenceStore
             var key = franchise.ToString("N");
             var old = file.Franchises.GetValueOrDefault(key) ?? new ViewingPreference(null, null, default, 0);
             if (ifRev != old.Rev) { return new PreferenceWrite(false, old); }
-            var next = new ViewingPreference(viewId ?? old.ViewId, mode ?? old.Mode, now, old.Rev + 1);
-            if (old.ViewId == next.ViewId && old.Mode == next.Mode) { return new PreferenceWrite(true, old); }
+            var merged = old.Layouts is null ? new Dictionary<string, string>() : new Dictionary<string, string>(old.Layouts);
+            foreach (var (m, l) in layouts ?? new Dictionary<string, string>()) { merged[m] = l; }
+            var shown = old.Entries is null ? new Dictionary<string, string>() : new Dictionary<string, string>(old.Entries);
+            foreach (var (m, k) in entries ?? new Dictionary<string, string>()) { shown[m] = k; }
+            var next = new ViewingPreference(viewId ?? old.ViewId, mode ?? old.Mode, now, old.Rev + 1, merged.Count > 0 ? merged : null, shown.Count > 0 ? shown : null);
+            if (old.ViewId == next.ViewId && old.Mode == next.Mode && SameLayouts(old.Layouts, next.Layouts) && SameLayouts(old.Entries, next.Entries)) { return new PreferenceWrite(true, old); }
             file.Franchises[key] = next;
             Trim(file);
             Save(user, file);
@@ -137,6 +161,9 @@ public sealed class UserPreferenceStore
             return new PreferenceWrite(true, next);
         }
     }
+
+    private static bool SameLayouts(Dictionary<string, string>? a, Dictionary<string, string>? b) =>
+        (a?.Count ?? 0) == (b?.Count ?? 0) && (a is null || a.All(kv => b!.TryGetValue(kv.Key, out var v) && v == kv.Value));
 
     // Beyond the limit the least valuable entries go first: empty ones (left by resets), then the least recently changed.
     private static void Trim(File file)

@@ -1,0 +1,35 @@
+{
+  "note": "perf921.mjs, median of 3 runs per cell, isolated instance (Firefox, desktop viewport 1400x1000), same data on each build. readyMs = from setting the address to the first cards on screen (timed inside the page). dom = elements under .foApp. plugin = requests to FranchiseOrganizer/. images = Images/ requests (0: the synthetic fixtures' thumbnails are loaded lazily and are outside the first screen).",
+  "builds": {
+    "0.5.0.0": {
+      "Alpha Beta flat": {"readyMs": 186, "dom": 162, "requests": 15, "plugin": 6, "kb": 100},
+      "Alpha Beta manual": {"readyMs": 134, "dom": 225, "requests": 10, "plugin": 5, "kb": 13},
+      "Alpha Beta chronological": {"readyMs": 133, "dom": 225, "requests": 10, "plugin": 5, "kb": 13},
+      "Pokémon flat": {"readyMs": 551, "dom": 1116, "requests": 11, "plugin": 6, "kb": 44},
+      "Pokémon manual": {"readyMs": 384, "dom": 483, "requests": 10, "plugin": 5, "kb": 28},
+      "Pokémon chronological": {"readyMs": 384, "dom": 483, "requests": 10, "plugin": 5, "kb": 28}
+    },
+    "0.6.0.0": {
+      "Alpha Beta flat": {"readyMs": 185, "dom": 162, "requests": 16, "plugin": 7, "kb": 105},
+      "Alpha Beta manual": {"readyMs": 135, "dom": 225, "requests": 11, "plugin": 6, "kb": 13},
+      "Alpha Beta chronological": {"readyMs": 133, "dom": 225, "requests": 11, "plugin": 6, "kb": 13},
+      "Alpha Beta grouped": {"readyMs": 118, "dom": 57, "requests": 15, "plugin": 6, "kb": 95},
+      "Pokémon flat": {"readyMs": 535, "dom": 1116, "requests": 12, "plugin": 7, "kb": 45},
+      "Pokémon manual": {"readyMs": 401, "dom": 483, "requests": 11, "plugin": 6, "kb": 29},
+      "Pokémon chronological": {"readyMs": 401, "dom": 483, "requests": 11, "plugin": 6, "kb": 29},
+      "Pokémon grouped": {"readyMs": 384, "dom": 359, "requests": 11, "plugin": 6, "kb": 35}
+    },
+    "0.6.1.0 (development build)": {
+      "Alpha Beta flat": {"readyMs": 184, "dom": 169, "requests": 16, "plugin": 7, "kb": 110},
+      "Alpha Beta manual": {"readyMs": 137, "dom": 231, "requests": 11, "plugin": 6, "kb": 13},
+      "Alpha Beta chronological": {"readyMs": 134, "dom": 231, "requests": 11, "plugin": 6, "kb": 13},
+      "Alpha Beta grouped": {"readyMs": 169, "dom": 138, "requests": 17, "plugin": 8, "kb": 112},
+      "Pokémon flat": {"readyMs": 535, "dom": 1124, "requests": 12, "plugin": 7, "kb": 45},
+      "Pokémon manual": {"readyMs": 400, "dom": 489, "requests": 11, "plugin": 6, "kb": 29},
+      "Pokémon chronological": {"readyMs": 385, "dom": 489, "requests": 11, "plugin": 6, "kb": 29},
+      "Pokémon grouped": {"readyMs": 545, "dom": 948, "requests": 13, "plugin": 8, "kb": 60},
+      "layout switch (Pokémon timeline, 50 entries drawn)": {"medianMs": 9, "maxMs": 14, "plugin requests": 0, "domAfterEachSwitch": [439, 489]},
+      "leak check (4 visits of Pokémon Seasons, layout switched each time): body element count": [1393, 1393, 1393, 1393]
+    }
+  }
+}

@@ -1,18 +1,27 @@
-// The signed-in user's saved view of a franchise (Phase 9.2): which viewing order and which presentation mode. Kept on the server (per user, per franchise), so it follows
+// The signed-in user's saved view of a franchise (Phase 9.2): which viewing order and which presentation mode. Since 0.6.1.0 also, per viewing mode, the layout (list or grid)
+// and the entry the inline episode browser showed (both optional maps keyed by mode; a server or file without them reads as none). Kept on the server (per user, per franchise), so it follows
 // the user across sessions and devices. Saved only when the user chooses something; what the page picks by itself (a default, a fallback) is never written.
 //
 // Concurrency is the server's. Every saved choice carries a revision counted by the server; a write or a reset names the revision it is based on (ifRev) and is refused with
 // 409 and the current state when that is not the current one. No clock is compared, so tabs and devices with different clocks behave the same. Within a page, writes of one
 // franchise go out one at a time and a change made while one is on its way is merged into the next. After a 409 the client adopts the server's state, drops what it still
 // had waiting and does NOT retry: the choice that was accepted first stays, and the user can choose again (that write then carries the current revision).
+// One exception (0.6.1.0), which keeps that rule: a refused write that holds only per-mode layouts and entries is sent once more on top of the current revision when the
+// server's values for exactly those modes are still the ones this page last knew. Then nobody has chosen otherwise for them, and the refusal was caused by an unrelated
+// field (another tab remembering its season, say); a newer choice of the same field is never overwritten.
 // Tested on its own (tests/web/prefs.test.mjs).
 
 export function createPrefs(request, hooks = {}) {
-  const state = new Map(); // franchise -> { flying: Promise|null, pending: {viewId?, mode?}|null, rev: number|null }
-  const of = (id) => { let s = state.get(id); if (!s) { s = { flying: null, pending: null, rev: null }; state.set(id, s); } return s; };
+  const state = new Map(); // franchise -> { flying: Promise|null, pending: {viewId?, mode?, layouts?, entries?}|null, rev: number|null, known: {layouts, entries}, retries }
+  const of = (id) => { let s = state.get(id); if (!s) { s = { flying: null, pending: null, rev: null, known: { layouts: {}, entries: {} }, retries: 0 }; state.set(id, s); } return s; };
   const path = (id) => `FranchiseOrganizer/Preferences/${id}`;
-  const shape = (p) => (p ? { viewId: p.ViewId || null, mode: p.Mode || null, stale: !!p.Stale, rev: p.Rev || 0 } : null);
-  const adopt = (s, p) => { if (p && typeof p.Rev === 'number') { s.rev = p.Rev; } };
+  const shape = (p) => (p ? { viewId: p.ViewId || null, mode: p.Mode || null, stale: !!p.Stale, rev: p.Rev || 0, ...(p.Layouts ? { layouts: p.Layouts } : {}), ...(p.Entries ? { entries: p.Entries } : {}) } : null);
+  const adopt = (s, p) => { if (p && typeof p.Rev === 'number') { s.rev = p.Rev; s.known = { layouts: { ...(p.Layouts || {}) }, entries: { ...(p.Entries || {}) } }; } };
+  const MAPS = ['layouts', 'entries'];
+  const mapsOnly = (c) => !c.viewId && !c.mode && MAPS.some((k) => c[k] && Object.keys(c[k]).length);
+  // Nobody changed the modes this write touches since this page last knew them.
+  const untouched = (c, known, current) => MAPS.every((k) => Object.keys(c[k] || {}).every((m) => (known[k][m] ?? null) === ((current?.[k === 'layouts' ? 'Layouts' : 'Entries'] || {})[m] ?? null)));
+  const merge = (older, newer) => { const out = { ...(older || {}) }; for (const [k, v] of Object.entries(newer || {})) { out[k] = MAPS.includes(k) ? { ...(out[k] || {}), ...v } : v; } return out; };
   // The server's current state after a refusal (it is in the 409 body; if that could not be read, ask).
   const authoritative = async (id, e) => e?.state ?? await request('GET', path(id)).catch(() => null);
 
@@ -21,13 +30,21 @@ export function createPrefs(request, hooks = {}) {
     const change = s.pending; s.pending = null;
     s.flying = (async () => {
       try {
-        const r = await request('PUT', path(id), { ViewId: change.viewId ?? null, Mode: change.mode ?? null, IfRev: s.rev ?? 0 });
+        const r = await request('PUT', path(id), { ViewId: change.viewId ?? null, Mode: change.mode ?? null, Layouts: change.layouts ?? null, Entries: change.entries ?? null, IfRev: s.rev ?? 0 });
         adopt(s, r);
+        s.retries = 0;
         return r;
       } catch (e) {
         if (e?.status === 409) {
           const current = await authoritative(id, e);
+          const known = s.known;
           adopt(s, current);
+          if (current && mapsOnly(change) && untouched(change, known, current) && s.retries < 2) {
+            s.retries++;
+            s.pending = merge(change, s.pending); // what the user chose after this write is newer and wins
+            return null;
+          }
+          s.retries = 0;
           s.pending = null;   // what was still waiting was chosen against a revision that is gone: it is not applied on top of someone else's newer choice
           hooks.onConflict?.(id, shape(current));
         }
@@ -44,15 +61,17 @@ export function createPrefs(request, hooks = {}) {
       try {
         const p = await request('GET', path(id));
         if (!s.flying) { adopt(s, p); }
-        if (!p || (!p.ViewId && !p.Mode && !p.Stale)) { return null; }
+        if (!p || (!p.ViewId && !p.Mode && !p.Stale && !p.Layouts && !p.Entries)) { return null; }
         return shape(p);
       } catch { return null; }
     },
     revision: (id) => of(id).rev,
-    // Remembers a choice. Either field may be given; the other keeps its saved value.
+    // Remembers a choice. Any field may be given; the others keep their saved value. layouts and entries are maps by mode and merge with what is waiting (the newest value of a mode wins).
     save(id, change) {
       const s = of(id);
-      s.pending = { ...(s.pending || {}), ...Object.fromEntries(Object.entries(change).filter(([, v]) => v)) };
+      const next = { ...(s.pending || {}) };
+      for (const [k, v] of Object.entries(change)) { if (v) { next[k] = k === 'layouts' || k === 'entries' ? { ...(next[k] || {}), ...v } : v; } }
+      s.pending = next;
       return (s.flying || Promise.resolve()).then(() => flush(id, s));
     },
     // "Reset saved view": forgets both. Anything still waiting to be written is dropped first. { ok, conflict, state }: after a conflict nothing was reset and state is what is saved now.

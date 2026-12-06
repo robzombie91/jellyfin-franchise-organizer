@@ -1,4 +1,4 @@
-// The inline episode browser of the franchise page: a season selector and one horizontally scrolling row of episode cards, drawn from the flat sections the page
+// The inline episode browser of the franchise page (Seasons and, since 0.6.1.0, By series): selectors and either one horizontally scrolling row of episode cards (layout "grid") or a vertical list (layout "list"), drawn from the flat sections the page
 // already fetched. Selecting a season loads that season's episodes only (bounded requests, cached); nothing else on the page is redrawn.
 // Everything it starts (observers, in-flight loads) is stopped by destroy(). Playback always uses the original item ids.
 import { h, icon } from './dom.js';
@@ -22,6 +22,18 @@ export function createEpisodeBrowser(ctx) {
   const entries = ctx.sections.filter((s) => isSeason(s) || isStandalone(s) || isGroup(s));
   if (!entries.some(isSeason)) { return null; } // movies (and groups) only: the page shows its shelves instead
   const multi = seriesCount(ctx.sections) > 1;
+  const bySeries = ctx.mode === 'grouped';  // By series: a series selector first, then the seasons of that series only
+  let layout = ctx.layout === 'list' ? 'list' : 'grid';
+  const seriesId = (s) => (isSeason(s) ? 'n' + dash(s.NodeId) : entryKey(s));
+  const seriesList = [];
+  if (bySeries) {
+    for (const s of entries) {
+      let g = seriesList.find((x) => x.id === seriesId(s));
+      if (!g) { g = { id: seriesId(s), entries: [], label: isSeason(s) ? (s.Item?.SeriesName || s.Name || s.Item?.Name || 'Series') : entryLabel(s, false) }; seriesList.push(g); }
+      g.entries.push(s);
+    }
+  }
+  let shownSeries = null;
   const uid = `foBrowser${++instances}`;
   let nextEntry = ctx.next || null;
   const nextId = () => (nextEntry?.Item ? dash(nextEntry.Item.Id) : null);
@@ -30,12 +42,23 @@ export function createEpisodeBrowser(ctx) {
   let readied = false, current = null, generation = 0, observer = null, lazy = null, scrollQueued = false, destroyed = false, refreshing = false;
   const hostKey = () => { const hit = hostEntry(entries, nextEntry); return hit ? entryKey(hit) : null; };
 
-  const select = h('select', { class: 'emby-select-withcolor foSeasonSelect', 'aria-label': 'Season', onchange: (e) => choose(e.target.value) },
-    entries.map((s) => h('option', { value: entryKey(s) }, entryLabel(s, multi))));
-  const chips = entries.length <= 14 ? h('div', { class: 'foChips', role: 'tablist', 'aria-label': 'Seasons and entries' }, entries.map((s, n) => chip(s, n))) : null;
+  const select = h('select', { class: 'emby-select-withcolor foSeasonSelect', 'aria-label': bySeries ? 'Season of the series' : 'Season', onchange: (e) => choose(e.target.value) });
+  const chips = h('div', { class: 'foChips', role: 'tablist', 'aria-label': bySeries ? 'Seasons of the series' : 'Seasons and entries' });
+  const controls = h('div', { class: 'foSeasonControls' }, chips, select);
+  const seriesSelect = bySeries ? h('select', { class: 'emby-select-withcolor foSeriesSelect', 'aria-label': 'Series', onchange: (e) => { const g = seriesList.find((x) => x.id === e.target.value); const k = g && chooseDefault(g.entries, nextEntry, null); if (k) { choose(k); } } },
+    seriesList.map((g) => h('option', { value: g.id }, g.label))) : null;
+  if (seriesSelect) { seriesSelect.hidden = seriesList.length < 2; }
+  // The season controls list the entries of the shown series (all entries in Seasons mode). More than 14 entries: a select instead of chips.
+  function fillSeasons(list) {
+    select.replaceChildren(...list.map((s) => h('option', { value: entryKey(s) }, entryLabel(s, multi && !bySeries))));
+    chips.hidden = list.length > 14;   // many entries: the select only (no chips are built)
+    chips.replaceChildren(...(chips.hidden ? [] : list.map((s, n) => chip(s, n))));
+    controls.hidden = bySeries && list.length < 2;
+    panel.setAttribute('role', chips.hidden ? 'group' : 'tabpanel');
+  }
   function chip(s, n) {
     return h('button', { type: 'button', role: 'tab', id: `${uid}-tab${n}`, 'aria-controls': `${uid}-panel`, class: 'foChip' + (isSeason(s) ? '' : ' foChipItem'), 'data-key': entryKey(s), 'aria-selected': 'false', tabindex: '-1',
-      onclick: () => choose(entryKey(s)), onkeydown: chipKeys }, isSeason(s) ? null : icon(isGroup(s) ? 'folder' : 'movie'), entryLabel(s, multi));
+      onclick: () => choose(entryKey(s)), onkeydown: chipKeys }, isSeason(s) ? null : icon(isGroup(s) ? 'folder' : 'movie'), entryLabel(s, multi && !bySeries));
   }
   function chipKeys(e) {
     const all = [...chips.children]; const i = all.indexOf(e.currentTarget);
@@ -50,9 +73,11 @@ export function createEpisodeBrowser(ctx) {
   const prev = h('button', { type: 'button', class: 'foScroll foScrollPrev emby-button', 'aria-label': 'Scroll episodes left', onclick: () => by(-1) }, icon('chevron_left'));
   const nextBtn = h('button', { type: 'button', class: 'foScroll foScrollNext emby-button', 'aria-label': 'Scroll episodes right', onclick: () => by(1) }, icon('chevron_right'));
   const foot = h('div', { class: 'foBrowserFoot foHint', 'aria-live': 'polite' });
-  const panel = h('div', { class: 'foRowWrap', id: `${uid}-panel`, role: chips ? 'tabpanel' : 'group', ...(chips ? {} : { 'aria-label': 'Episodes of the selected season' }) }, row, note);
-  const root = h('section', { class: 'foBrowser', 'aria-label': 'Episodes' },
-    h('div', { class: 'foBrowserHead' }, chips, select, h('div', { class: 'foScrollBar' }, prev, nextBtn)), panel, foot);
+  const panel = h('div', { class: 'foRowWrap', id: `${uid}-panel`, role: 'tabpanel', 'aria-label': 'Episodes of the selected season' }, row, note);
+  const root = h('section', { class: 'foBrowser' + (layout === 'list' ? ' foLayout-list' : ''), 'aria-label': 'Episodes' },
+    h('div', { class: 'foBrowserHead' }, seriesSelect, controls, h('div', { class: 'foBrowserTools' }, ctx.layoutControl || null, h('div', { class: 'foScrollBar' }, prev, nextBtn))), panel, foot);
+  row.classList.toggle('foEpList', layout === 'list');
+  if (!bySeries) { fillSeasons(entries); }
 
   const reduce = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const by = (dir) => row.scrollBy({ left: dir * Math.max(200, row.clientWidth * 0.85), behavior: reduce() ? 'auto' : 'smooth' });
@@ -64,7 +89,7 @@ export function createEpisodeBrowser(ctx) {
   row.addEventListener('scroll', () => { ctx.onScroll?.(row.scrollLeft); if (!scrollQueued) { scrollQueued = true; requestAnimationFrame(updateArrows); } }, { passive: true });
   function rowKeys(e) {
     const links = [...row.querySelectorAll('.foEpLink')]; const i = links.indexOf(document.activeElement);
-    const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: links.length - 1 }[e.key];
+    const to = { ArrowRight: i + 1, ArrowLeft: i - 1, ...(layout === 'list' ? { ArrowDown: i + 1, ArrowUp: i - 1 } : {}), Home: 0, End: links.length - 1 }[e.key];
     if (to === undefined || i < 0) { return; }
     e.preventDefault(); links[Math.max(0, Math.min(links.length - 1, to))]?.focus();
   }
@@ -133,14 +158,14 @@ export function createEpisodeBrowser(ctx) {
     row.append(...added);
     row.hidden = !c.items.length;
     // Thumbnails load only when their card is within a screen of the row's visible part (and once): a 50-card page costs a handful of image requests, not fifty.
-    lazy ??= new IntersectionObserver((hits) => { for (const x of hits) { if (x.isIntersecting) { const img = x.target; img.src = img.dataset.src; lazy.unobserve(img); } } }, { root: row, rootMargin: '0px 480px 0px 480px' });
+    lazy ??= new IntersectionObserver((hits) => { for (const x of hits) { if (x.isIntersecting) { const img = x.target; img.src = img.dataset.src; lazy.unobserve(img); } } }, { root: layout === 'list' ? null : row, rootMargin: layout === 'list' ? '480px 0px 480px 0px' : '0px 480px 0px 480px' });
     for (const img of row.querySelectorAll('img[data-src]:not([src])')) { lazy.observe(img); }
     say(c.items.length ? '' : 'Nothing in this entry is available to you.');
     if (c.items.length < c.total) {
       const s = h('div', { class: 'foEpSentinel', role: 'listitem', 'aria-hidden': 'true' });
       row.append(s);
       observer?.disconnect();
-      observer = new IntersectionObserver((hits) => { if (hits.some((x) => x.isIntersecting) && key === current) { fill(key); } }, { root: row, rootMargin: '0px 600px 0px 600px' });
+      observer = new IntersectionObserver((hits) => { if (hits.some((x) => x.isIntersecting) && key === current) { fill(key); } }, { root: layout === 'list' ? null : row, rootMargin: layout === 'list' ? '600px 0px 600px 0px' : '0px 600px 0px 600px' });
       observer.observe(s);
     } else { observer?.disconnect(); }
     const shown = c.items.length;
@@ -164,6 +189,11 @@ export function createEpisodeBrowser(ctx) {
     current = key;
     observer?.disconnect();
     lazy?.disconnect(); lazy = null; // the old season's cards are gone; their pending thumbnails are dropped
+    if (bySeries) {
+      const g = seriesList.find((x) => x.entries.some((s) => entryKey(s) === key));
+      if (g && g.id !== shownSeries) { shownSeries = g.id; fillSeasons(g.entries); }
+      if (g) { seriesSelect.value = g.id; }
+    }
     for (const o of select.options) { o.selected = o.value === key; }
     chips?.querySelectorAll('.foChip').forEach((b) => { const on = b.dataset.key === key; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; b.classList.toggle('foOn', on); if (on) { panel.setAttribute('aria-labelledby', b.id); } });
     chips?.querySelector('.foChip.foOn')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
@@ -188,6 +218,9 @@ export function createEpisodeBrowser(ctx) {
       }
       // Returning to a position beyond what is loaded: load the pages that make it reachable, then scroll.
       for (let guard = 0; restoreLeft && row.scrollWidth < restoreLeft + row.clientWidth && c.items.length < c.total && guard < 40; guard++) { if (!(await more(key, c.items.length + REQUEST)) || g !== generation) { break; } paint(key); }
+      // The list layout returns to the page's own vertical position: enough pages are loaded for it to be reachable (the page applies it afterwards).
+      const scroller = ctx.scroller?.();
+      for (let guard = 0; layout === 'list' && !readied && ctx.wantTop && scroller && scroller.scrollHeight < ctx.wantTop + scroller.clientHeight && c.items.length < c.total && guard < 40; guard++) { if (!(await more(key, c.items.length + REQUEST)) || g !== generation) { break; } paint(key); }
       if (g !== generation || destroyed) { return; }
       if (restoreLeft) { row.scrollLeft = restoreLeft; } else if (target) { row.scrollLeft = Math.max(0, target.offsetLeft - row.clientWidth / 2 + target.clientWidth / 2 - row.offsetLeft); }
       updateArrows();
@@ -247,11 +280,41 @@ export function createEpisodeBrowser(ctx) {
     ctx.play(queue.map((i) => i.Id), p !== null ? first.UserData.PlaybackPositionTicks : 0);
   }
 
+  // List or grid, without a request: the cards that are there stay (same items, same order, same ids); only their arrangement and the observers change.
+  function firstVisibleId() {
+    const cards = [...row.querySelectorAll('.foEp')];
+    const box = row.getBoundingClientRect(); const top = ctx.scroller?.()?.getBoundingClientRect().top ?? 0;
+    const hit = cards.find((el) => { const r = el.getBoundingClientRect(); return layout === 'list' ? r.bottom > top + 1 : r.right > box.left + 1; });
+    return hit?.dataset.id || null;
+  }
+  // The first card the user can see stays where it is on the screen (the page is moved by exactly the distance it moved), so switching at the top of the page moves nothing.
+  function setLayout(next) {
+    next = next === 'list' ? 'list' : 'grid';
+    if (next === layout || destroyed) { return; }
+    const card = (id) => (id ? [...row.querySelectorAll('.foEp')].find((x) => x.dataset.id === id) : null);
+    const anchor = firstVisibleId();
+    const before = card(anchor)?.getBoundingClientRect().top;
+    layout = next;
+    root.classList.toggle('foLayout-list', layout === 'list');
+    row.classList.toggle('foEpList', layout === 'list');
+    observer?.disconnect(); lazy?.disconnect(); lazy = null;
+    const c = current ? cache.get(current) : null;
+    if (!c || !c.items.length) { return; } // still loading (or nothing there): show() paints in the new layout when the cards arrive
+    paint(current);
+    const el = card(anchor);
+    if (layout === 'list') { row.scrollLeft = 0; } else if (el) { row.scrollLeft = Math.max(0, el.offsetLeft - row.offsetLeft); }
+    const scroller = ctx.scroller?.();
+    if (el && scroller && before !== undefined) { scroller.scrollTop += el.getBoundingClientRect().top - before; }
+    updateArrows();
+  }
+
   const start = chooseDefault(entries, nextEntry, ctx.saved?.key);
   show(start, ctx.saved && ctx.saved.key === start ? ctx.saved.left : 0);
   return {
     el: root,
     key: () => current,
+    setLayout,
+    layout: () => layout,
     left: () => row.scrollLeft,
     refresh,
     // The Next Up entry's section is opened and its card focused (the hero's "Next up" button). An entry this browser does not list opens its own page.
