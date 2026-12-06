@@ -36,10 +36,14 @@ Do not use a checksum copied from another version.
 
 ## Install from the Jellyfin plugin catalog
 
-Use this method only after the project has published a matching version in its plugin repository manifest.
+Use this method when the repository manifest lists a version that matches your Jellyfin Server.
 
 1. In Jellyfin, open **Dashboard → Plugins → Repositories**.
-2. Add the repository URL shown in the project's current README or release notes.
+2. Add this repository URL:
+
+   ```
+   https://raw.githubusercontent.com/robzombie91/jellyfin-franchise-organizer/main/manifest.json
+   ```
 3. Open the plugin catalog and locate **Franchise Organizer**.
 4. Confirm the displayed version and compatibility before installing.
 5. Install the plugin and restart Jellyfin.

@@ -2,9 +2,58 @@
 
 **Organize television series, movies, specials, and other existing Jellyfin items as one browsable franchise.**
 
+Franchise Organizer is a Jellyfin server plugin that presents media you already have as a single franchise: all the series, films and specials of a universe in one place, in the order you want to watch them. It is non-destructive. It never moves, renames, copies or rewrites your media files, NFOs or metadata, and playback always uses your original library items.
 
+> **Status:** beta software, developed for personal use and shared as is. It has been tested on a disposable Docker Jellyfin instance with synthetic media and on the author's own server. It targets Jellyfin **12.4.x** only.
 
-The script restores dependencies using the repository's lock files, builds the plugin, runs the automated test suite, and packages the plugin under `dist/`.
+## What it does
+
+- **One franchise, many sources.** Combine series, movies, specials, OVAs and other items into a franchise. Franchises appear as cards in your library listings (optionally hiding the originals) and have their own page.
+- **Four ways to browse**, switchable on the franchise page:
+  - **Seasons**: every season of every series.
+  - **By series**: each series, with its seasons.
+  - **Timeline**: the viewing order you set, with films and specials placed between episodes.
+  - **Chronological**: everything in release-date order.
+- **Inline episode browser** on the franchise page: a series and season selector with a horizontally scrolling row of episodes, with watched marks, resume progress and Play buttons. Your series and season are remembered.
+- **List, Grid and Carousel layouts** for the main content of every mode, remembered per user, franchise and mode.
+- **Play, Resume and Next Up** across the whole franchise, with the following episodes queued in viewing order.
+- **Visual viewing-order editor** in the Jellyfin dashboard: drag and drop, groups, hiding episodes or seasons, placing a film or special at an exact point between episodes, several viewing orders per franchise, and a draft with preview, undo and redo before you save.
+- **Custom artwork** for a franchise (poster, backdrop and library card).
+- **Per-user preferences.** Each user's chosen mode, viewing order and layouts are kept on the server. Users only see what their Jellyfin permissions allow.
+- **Native collections.** Franchises are projected as ordinary Jellyfin collections, kept in step with your library as files are added, renamed or removed.
+
+## Requirements
+
+- Jellyfin Server **12.4.x** (plugin ABI `12.4.0.0`).
+- The **File Transformation** plugin, installed from its own official repository, to show the franchise experience in Jellyfin's normal web interface. Without it, the server features and a standalone page still work, but the integrated web experience will not appear.
+
+## Install from the Jellyfin plugin catalog
+
+1. In Jellyfin, open **Dashboard → Plugins → Repositories → Add**.
+2. Enter a name (for example `Franchise Organizer`) and this repository URL:
+
+   ```
+   https://raw.githubusercontent.com/robzombie91/jellyfin-franchise-organizer/main/manifest.json
+   ```
+3. Open **Dashboard → Plugins → Catalog**, find **Franchise Organizer** and install the latest version.
+4. Restart Jellyfin, then hard-refresh your browser once.
+
+Back up your Jellyfin data first, and read [INSTALL.md](INSTALL.md) for manual installation, upgrading, uninstalling and checksums.
+
+## Known limitations
+
+- Tested in Firefox and on the author's server only. It has not been tested on the Jellyfin mobile apps; a user report says some icons render incorrectly there.
+- Very large franchises load their timeline in pages of 50 entries.
+- If two copies of an episode exist in your library, Jellyfin lists them as two episodes and so does the franchise. The plugin does not hide duplicates, because items from different series legitimately share season and episode numbers. Remove or hide the extra copy.
+- Downgrading is only safe between versions whose release notes say so.
+
+## Building from source
+
+Requires Docker. The build runs in a pinned .NET 10 SDK image, restores dependencies from the repository's lock files, builds the plugin, runs the automated test suite and packages the plugin under `dist/`:
+
+```bash
+./build.sh
+```
 
 To intentionally update locked dependencies:
 
@@ -13,10 +62,6 @@ LOCKED=0 ./build.sh
 ```
 
 Review dependency changes before committing updated lock files. Do not use a production Jellyfin server as a test environment.
-
-## Installation
-
-See [INSTALL.md](INSTALL.md). Only install a tagged release with published artifacts and checksums. The source branch may be newer than the latest release.
 
 ## Documentation
 

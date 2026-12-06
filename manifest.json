@@ -2,11 +2,19 @@
   {
     "guid": "c0f4c2a7-5d0e-4a53-9a63-1f6b7a9d2e48",
     "name": "Franchise Organizer",
-    "description": "Presents existing media as unified franchises without modifying it: virtual seasons, categories, timelines, custom viewing orders and optional franchise cards in library listings. Early beta; needs the File Transformation plugin for the web UI.",
+    "description": "Presents existing media as unified franchises without modifying it: virtual seasons, categories, timelines, custom viewing orders and optional franchise cards in library listings. Beta; needs the File Transformation plugin for the web UI.",
     "overview": "Present existing media as unified franchises",
     "owner": "robzombie91",
     "category": "General",
     "versions": [
+      {
+        "version": "0.6.1.2",
+        "changelog": "0.6.1.2: the inline episode browser (series and season selectors, sideways episode row) also in Timeline and Chronological. 0.6.1.x: List, Grid and Carousel layouts in every viewing mode, the inline episode browser in By series, remembered layouts and seasons. 0.6.0: visual viewing-order editor and saved viewing preferences. 0.5.0: franchise detail page and inline episode browser.",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://github.com/robzombie91/jellyfin-franchise-organizer/releases/download/v0.6.1.2/FranchiseOrganizer_0.6.1.2.zip",
+        "checksum": "082FA840BBA777050B6A39A281F43124",
+        "timestamp": "2026-12-05T21:45:00Z"
+      },
       {
         "version": "0.3.2.2",
         "changelog": "Early beta. Franchise cards placed by Jellyfin's SortName order (ascending and descending, paged libraries); originals hidden on every page; movie-only franchises; editor keeps its search.",
