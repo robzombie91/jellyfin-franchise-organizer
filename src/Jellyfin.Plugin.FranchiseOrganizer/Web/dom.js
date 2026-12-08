@@ -19,18 +19,48 @@ export const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many
 // The administrator's uploaded poster or backdrop of a franchise (served only to signed-in users who can see the franchise). The request carries the user's token in
 // an Authorization header, never in a URL (a URL ends up in proxy logs and browser history), and the answer is shown through a local blob URL. The version changes
 // with the image content, so a replaced image is fetched anew. Resolves to a blob URL, or null if there is no such image or it cannot be fetched.
-const blobs = new Map();
-export async function artworkImage(franchiseId, slot, version) {
+// Since 0.7.0.0 the cache is bounded without ever revoking a blob URL that is still on screen: beyond CAP entries, the least recently used ones that no element of the page
+// shows are revoked; one that is shown stays until it is not (the next sweep, on a later fetch or a page change). Concurrent requests for one image share one fetch.
+const CAP = 40;
+const FRESH = 15000;       // ms: a URL just handed out is not revoked yet (its caller may still be decoding it before it is shown)
+const blobs = new Map();   // key -> { url, at }, least recently used first
+const flying = new Map();  // key -> Promise of a blob URL
+function shownUrls() {
+  const out = new Set();
+  if (typeof document === 'undefined') { return out; }
+  for (const img of document.querySelectorAll('img[src^="blob:"]')) { out.add(img.getAttribute('src')); }
+  for (const el of document.querySelectorAll('[style*="blob:"]')) { for (const m of el.getAttribute('style').matchAll(/blob:[^"')\s]+/g)) { out.add(m[0]); } }
+  return out;
+}
+// Revokes cached blob URLs that nothing shows, oldest first, until at most `keep` remain (0: every unshown one). Returns how many were revoked.
+export function sweepArtwork(keep = CAP) {
+  if (blobs.size <= keep) { return 0; }
+  const shown = shownUrls(); let revoked = 0;
+  const now = Date.now();
+  for (const [key, { url, at }] of blobs) {
+    if (blobs.size <= keep) { break; }
+    if (shown.has(url) || now - at < FRESH) { continue; }
+    URL.revokeObjectURL(url); blobs.delete(key); revoked++;
+  }
+  return revoked;
+}
+export const artworkCacheSize = () => blobs.size;
+export function artworkImage(franchiseId, slot, version) {
   const key = `${franchiseId}/${slot}/${version}`;
-  if (blobs.has(key)) { return blobs.get(key); }
-  try {
-    const res = await fetch(ApiClient.getUrl(`FranchiseOrganizer/Artwork/${franchiseId}/${slot}`, { v: version }), { headers: { Authorization: `MediaBrowser Token="${ApiClient.accessToken()}"` }, referrerPolicy: 'no-referrer' });
-    if (!res.ok) { return null; }
-    const url = URL.createObjectURL(await res.blob());
-    blobs.set(key, url);
-    if (blobs.size > 40) { const oldest = blobs.keys().next().value; URL.revokeObjectURL(blobs.get(oldest)); blobs.delete(oldest); }
-    return url;
-  } catch { return null; }
+  if (blobs.has(key)) { const { url } = blobs.get(key); blobs.delete(key); blobs.set(key, { url, at: Date.now() }); return Promise.resolve(url); } // now the most recently used
+  if (flying.has(key)) { return flying.get(key); }
+  const p = (async () => {
+    try {
+      const res = await fetch(ApiClient.getUrl(`FranchiseOrganizer/Artwork/${franchiseId}/${slot}`, { v: version }), { headers: { Authorization: `MediaBrowser Token="${ApiClient.accessToken()}"` }, referrerPolicy: 'no-referrer' });
+      if (!res.ok) { return null; }
+      const url = URL.createObjectURL(await res.blob());
+      blobs.set(key, { url, at: Date.now() });
+      sweepArtwork();
+      return url;
+    } catch { return null; } finally { flying.delete(key); }
+  })();
+  flying.set(key, p);
+  return p;
 }
 
 // Resolves to the url if the image decodes, else null (the caller then uses the automatic artwork).

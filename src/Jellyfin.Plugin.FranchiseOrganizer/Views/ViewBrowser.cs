@@ -64,6 +64,24 @@ public record SectionDto(Guid NodeId, int? SeasonNumber, SectionKind Kind, strin
 public record TimelineEntryDto(int Index, Guid NodeId, int? SeasonNumber, int? Episode, EntryKind Kind, EntryCategory? Category, DateTime? Date, DateSource DateSource, BaseItemDto? Item, string? Revision = null,
     Guid? SectionNodeId = null, int? SectionIndex = null);
 
+/// <summary>One entry of a timeline outline: enough to search and jump, without user data or artwork.</summary>
+/// <param name="Index">Position in the user's timeline (the same index as a timeline page).</param>
+/// <param name="ItemId">Original Jellyfin item.</param>
+/// <param name="Name">Item name.</param>
+/// <param name="Series">Series of an episode.</param>
+/// <param name="Season">Season number of an episode (negative for an unnumbered season).</param>
+/// <param name="Episode">Episode number.</param>
+/// <param name="Kind">Episode, or the entry's category (Movie, Special, ...) or item kind.</param>
+/// <param name="Section">The label of the section that lists it (custom display names included).</param>
+/// <param name="SectionNodeId">The node of that section: tells apart equal season numbers of different series.</param>
+public record OutlineEntry(int Index, Guid ItemId, string Name, string? Series, int? Season, int? Episode, string Kind, string? Section, Guid SectionNodeId);
+
+/// <summary>The whole timeline of one view and order as one user sees it, in order (Phase 9.4.1B navigation).</summary>
+/// <param name="Entries">Entries.</param>
+/// <param name="Total">Entry count (equals a timeline page's TotalRecordCount).</param>
+/// <param name="Revision">The revision the indexes belong to (D-034).</param>
+public record TimelineOutline(IReadOnlyList<OutlineEntry> Entries, int Total, string Revision);
+
 /// <summary>
 /// Turns a franchise view into an ordered list of sections for one user, in grouped or flat presentation,
 /// and lists what is in a section. Hierarchy of the library is not used for placement; only visibility is.
@@ -72,6 +90,14 @@ public sealed class ViewBrowser
 {
     private const int SeasonPage = 200;
     private readonly TimelineEngine _engine = new();
+
+    // Phase 9.4.1B: the user's visible timeline of a STORED view, reused by pages, flat section counts, the outline and Next Up. The key holds everything the list
+    // depends on: user, franchise, document revision, view, order and the library's index revision for that user (item changes and the user's access settings).
+    // Bounded (MaxCachedTimelines; the oldest goes first) and short-lived (CachedTimelineAge), so a missed library event never serves a stale list for long.
+    // Drafts never use it (their document is not stored under its revision). Entries carry no playback state.
+    private const int MaxCachedTimelines = 32;
+    private static readonly TimeSpan CachedTimelineAge = TimeSpan.FromMinutes(5);
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTime At, IReadOnlyList<TimelineEntry> Entries)> _timelines = new();
 
     private readonly FranchiseStore _store;
     private readonly ReferenceResolver _resolver;
@@ -92,8 +118,9 @@ public sealed class ViewBrowser
     /// <param name="user">User.</param>
     /// <param name="franchiseId">Franchise.</param>
     /// <returns>Views.</returns>
-    public async Task<IReadOnlyList<ViewSummary>> ViewsAsync(Guid user, Guid franchiseId)
-        => (await LoadAsync(user, franchiseId).ConfigureAwait(false)).Views.Select((v, i) => new ViewSummary(v.Id, v.Name, v.Presentation, i == 0)).ToList();
+    /// <param name="includeHidden">True to include orders an administrator hid from users (default false).</param>
+    public async Task<IReadOnlyList<ViewSummary>> ViewsAsync(Guid user, Guid franchiseId, bool includeHidden = false)
+        => (await LoadAsync(user, franchiseId).ConfigureAwait(false)).Views.Select((v, i) => (v, i)).Where(x => includeHidden || !x.v.Hidden).Select(x => new ViewSummary(x.v.Id, x.v.Name, x.v.Presentation, x.i == 0)).ToList();
 
     /// <summary>Lists the sections of a view.</summary>
     /// <param name="user">User.</param>
@@ -189,6 +216,32 @@ public sealed class ViewBrowser
         return new Page<TimelineEntryDto>(Dtos(user, doc, view, entries, startIndex, limit).Where(d => d.Item is not null).ToList(), entries.Count, startIndex, revision);
     }
 
+    /// <summary>
+    /// The whole timeline as a compact outline for search and jump: the same entries, order, indexes and visibility as the timeline pages (built by the same engine, filtered
+    /// to what the user can see before anything is numbered). Names only: no user data, no artwork. Nothing is written.
+    /// </summary>
+    /// <param name="user">User.</param>
+    /// <param name="franchiseId">Franchise.</param>
+    /// <param name="viewId">View.</param>
+    /// <param name="order">Order; the view's default if null.</param>
+    /// <returns>The outline.</returns>
+    public async Task<TimelineOutline> OutlineAsync(Guid user, Guid franchiseId, Guid viewId, TimelineOrder? order)
+    {
+        var (doc, view, entries, revision) = await EntriesAsync(user, franchiseId, viewId, order, null).ConfigureAwait(false);
+        var labels = _library.Labels(user, entries.Select(e => e.ItemId).Distinct().ToList());
+        var sections = new Dictionary<(Guid, int?), string?>();
+        foreach (var s in Build(user, doc, view, true)) { sections.TryAdd((s.NodeId, s.SeasonNumber), s.Name); }
+        var categories = view.All().OfType<ItemNode>().ToDictionary(n => n.Id, n => n.Category);
+        string? SectionOf(TimelineEntry e) => sections.GetValueOrDefault((e.SectionNodeId, e.SeasonKey)) ?? sections.GetValueOrDefault((e.SectionNodeId, null)) ?? sections.GetValueOrDefault((e.NodeId, null));
+        var list = entries.Select((e, i) =>
+        {
+            var label = labels.GetValueOrDefault(e.ItemId);
+            var kind = e.Kind == EntryKind.Episode ? "Episode" : categories.TryGetValue(e.NodeId, out var c) ? c.ToString() : label?.Type ?? "Item";
+            return new OutlineEntry(i, e.ItemId, label?.Name ?? string.Empty, label?.SeriesName, e.Kind == EntryKind.Episode ? e.SeasonKey : null, e.Kind == EntryKind.Episode ? e.Episode : null, kind, SectionOf(e), e.SectionNodeId);
+        }).ToList();
+        return new TimelineOutline(list, list.Count, revision);
+    }
+
     /// <summary>The first entry the user has not played, in timeline order.</summary>
     /// <param name="user">User.</param>
     /// <param name="franchiseId">Franchise.</param>
@@ -222,7 +275,23 @@ public sealed class ViewBrowser
         var revision = CheckedRevision(user, doc, ifRevision);
         var chosen = order ?? (view.Ordering == ViewOrdering.Chronological ? TimelineOrder.Chronological : TimelineOrder.Manual);
         // Only entries the user can see now: Index and TotalRecordCount describe what they can reach (a cached episode index can lag a permission change).
-        return (doc, view, VisibleEntries(user, new ViewContext(view, Source(user, doc, view)), chosen), revision);
+        return (doc, view, StoredEntries(user, doc, view, chosen), revision);
+    }
+
+    /// <summary>Gets how many visible timelines are cached now (tests).</summary>
+    public int CachedTimelines => _timelines.Count;
+
+    // A stored view's visible timeline, from the cache when nothing it depends on has changed.
+    private IReadOnlyList<TimelineEntry> StoredEntries(Guid user, FranchiseDocument doc, FranchiseView view, TimelineOrder order)
+    {
+        var key = string.Join('|', user.ToString("N"), doc.Id.ToString("N"), doc.Revision.ToString(System.Globalization.CultureInfo.InvariantCulture), view.Id.ToString("N"), order, _library.IndexRevision(user));
+        var now = DateTime.UtcNow;
+        if (_timelines.TryGetValue(key, out var hit) && now - hit.At < CachedTimelineAge) { return hit.Entries; }
+        var built = VisibleEntries(user, new ViewContext(view, Source(user, doc, view)), order);
+        foreach (var old in _timelines.Where(x => now - x.Value.At >= CachedTimelineAge).Select(x => x.Key).ToList()) { _timelines.TryRemove(old, out _); }
+        while (_timelines.Count >= MaxCachedTimelines && _timelines.OrderBy(x => x.Value.At).Select(x => x.Key).FirstOrDefault() is { } oldest) { _timelines.TryRemove(oldest, out _); }
+        _timelines[key] = (now, built);
+        return built;
     }
 
     // The timeline's entries limited to what the user can see now. Every listing that pages must filter BEFORE it pages, or a page shortens and the next one repeats or skips entries.
@@ -283,6 +352,18 @@ public sealed class ViewBrowser
     /// <param name="view">View.</param>
     /// <returns>The context.</returns>
     public ViewContext ContextFor(Guid user, FranchiseDocument doc, FranchiseView view) => new(view, Source(user, doc, view));
+
+    /// <summary>Every visible entry of a view of a document (stored or a draft), uncached, with the context that built it. Read-only (date diagnostics, Phase 9.4.2).</summary>
+    /// <param name="user">User.</param>
+    /// <param name="doc">Document.</param>
+    /// <param name="view">View of that document.</param>
+    /// <param name="order">Order.</param>
+    /// <returns>Entries and context.</returns>
+    public (IReadOnlyList<TimelineEntry> Entries, ViewContext Context) EntriesOf(Guid user, FranchiseDocument doc, FranchiseView view, TimelineOrder order)
+    {
+        var ctx = ContextFor(user, doc, view);
+        return (VisibleEntries(user, ctx, order), ctx);
+    }
 
     /// <summary>
     /// A page of the timeline of a document that is NOT stored (a draft), built by the same engine and filtered to what the user can see before it pages, exactly as a saved view's timeline.
@@ -374,7 +455,7 @@ public sealed class ViewBrowser
         Dictionary<(Guid Node, int? Season), (int All, int Episodes)>? counts = null;
         (int All, int Episodes) CountOf(Guid node, int? season)
         {
-            counts ??= VisibleEntries(user, ctx, TimelineOrder.Manual).Where(e => e.Kind == EntryKind.Episode || e.SectionNodeId != e.NodeId)
+            counts ??= StoredEntries(user, doc, view, TimelineOrder.Manual).Where(e => e.Kind == EntryKind.Episode || e.SectionNodeId != e.NodeId)
                 .GroupBy(e => (e.SectionNodeId, e.SeasonKey)).ToDictionary(g => (g.Key.SectionNodeId, g.Key.SeasonKey), g => (g.Count(), g.Count(e => e.Kind == EntryKind.Episode)));
             return counts.GetValueOrDefault((node, season));
         }

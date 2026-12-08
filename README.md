@@ -18,6 +18,10 @@ Franchise Organizer is a Jellyfin server plugin that presents media you already 
 - **List, Grid and Carousel layouts** for the main content of every mode, remembered per user, franchise and mode.
 - **Play, Resume and Next Up** across the whole franchise, with the following episodes queued in viewing order.
 - **Visual viewing-order editor** in the Jellyfin dashboard: drag and drop, groups, hiding episodes or seasons, placing a film or special at an exact point between episodes, several viewing orders per franchise, and a draft with preview, undo and redo before you save.
+- **Franchise cards that follow your library's sort, filters and letter picker** (Name, Date added, Release date, Date episode added), on every page of the listing.
+- **Timeline navigation:** timelines load more as you scroll, with a bar to search the viewing order and jump to a series, season, position or Next Up.
+- **Date diagnostics** for administrators: advisory warnings for the Chronological order and bulk date corrections, kept in the franchise only (Jellyfin's metadata is never changed).
+- **Visibility controls:** administrators can hide viewing modes or individual viewing orders from users and choose a default mode.
 - **Custom artwork** for a franchise (poster, backdrop and library card).
 - **Per-user preferences.** Each user's chosen mode, viewing order and layouts are kept on the server. Users only see what their Jellyfin permissions allow.
 - **Native collections.** Franchises are projected as ordinary Jellyfin collections, kept in step with your library as files are added, renamed or removed.
@@ -43,7 +47,7 @@ Back up your Jellyfin data first, and read [INSTALL.md](INSTALL.md) for manual i
 ## Known limitations
 
 - Tested in Firefox and on the author's server only. It has not been tested on the Jellyfin mobile apps; a user report says some icons render incorrectly there.
-- Very large franchises load their timeline in pages of 50 entries.
+- In library listings, sorts that have no single meaning for a franchise (Random, ratings, runtime, play count, date played) show its card once, first on the first page.
 - If two copies of an episode exist in your library, Jellyfin lists them as two episodes and so does the franchise. The plugin does not hide duplicates, because items from different series legitimately share season and episode numbers. Remove or hide the extra copy.
 - Downgrading is only safe between versions whose release notes say so.
 

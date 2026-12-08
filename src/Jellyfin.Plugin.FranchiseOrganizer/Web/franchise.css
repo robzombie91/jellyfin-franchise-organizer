@@ -513,3 +513,112 @@ a.foOpen { text-decoration: none; }
 .foGrid.foShelfCarousel { display: flex; gap: 1em; overflow-x: auto; scroll-snap-type: x proximity; padding-bottom: .5em; -webkit-overflow-scrolling: touch; }
 .foGrid.foShelfCarousel > .foCell { flex: 0 0 min(150px, 40vw); scroll-snap-align: start; }
 .foNoteRow .foSectionTitle { margin: 0; }
+
+/* ---- Phase 9.4.1B: timeline navigation bar (search, series, season, position, Next Up, beginning), loading state and jump highlight */
+.foTlNav { display: flex; flex-wrap: wrap; align-items: center; gap: .5em; margin: .25em 0 1em; }
+.foTlFind { position: relative; flex: 1 1 18em; min-width: 12em; }
+.foTlSearch { width: 100%; box-sizing: border-box; }
+.foTlSeries, .foTlSeason { flex: 0 1 14em; min-width: 8em; max-width: 22em; }
+.foTlGo { display: inline-flex; gap: .3em; align-items: center; }
+.foTlPos { width: 6em; }
+.foTlBtn { display: inline-flex; align-items: center; gap: .3em; margin: 0; padding: .45em .9em; }
+.foTlBtn .material-icons { font-size: 1.2em; }
+.foTlCount { opacity: .7; font-size: .9em; margin-left: auto; white-space: nowrap; }
+.foTlResults { position: absolute; z-index: 20; left: 0; right: 0; top: calc(100% + .25em); margin: 0; padding: .3em; list-style: none; max-height: 22em; overflow-y: auto;
+  background: var(--fo-bg, #181818); color: var(--fo-fg, inherit); border: 1px solid rgba(128,128,128,.45); border-radius: .4em; box-shadow: 0 .4em 1.2em rgba(0,0,0,.35); }
+.foTlResult { display: block; width: 100%; text-align: left; padding: .5em .6em; border: 0; border-radius: .3em; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.foTlResult:hover, .foTlResult:focus { background: rgba(128,128,128,.22); outline: none; }
+.foTlResult:focus-visible { outline: 2px solid currentColor; }
+.foTlResults .foHint { padding: .4em .6em; }
+.foLoading { opacity: .75; }
+.foFlash { animation: foFlash 2s ease-out 1; border-radius: .4em; }
+@keyframes foFlash { 0%, 35% { box-shadow: 0 0 0 3px rgba(0,164,220,.95); background-color: rgba(0,164,220,.18); } 100% { box-shadow: 0 0 0 3px rgba(0,164,220,0); } }
+@media (prefers-reduced-motion: reduce) { .foFlash { animation: none; box-shadow: 0 0 0 3px rgba(0,164,220,.95); } }
+@media (max-width: 640px) {
+  .foTlNav { gap: .4em; }
+  .foTlFind { flex-basis: 100%; }
+  .foTlSeries, .foTlSeason { flex: 1 1 45%; max-width: none; }
+  .foTlCount { flex-basis: 100%; margin-left: 0; }
+}
+
+/* ---- Phase 9.4.1B: the inline episode browser's wrapping Grid (List and Carousel above); cards keep their 16:9 thumbnails and play button */
+.foLayout-grid .foScrollBar { display: none; }
+.foEpRow.foEpGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(14em, 1fr)); gap: 1.1em .9em; overflow: visible; scroll-snap-type: none; padding: .3em .1em 1em; }
+.foEpRow.foEpGrid .foEp { flex: none; width: auto; max-width: none; }
+.foEpRow.foEpGrid .foEpSentinel { grid-column: 1 / -1; height: 1px; }
+@media (max-width: 640px) { .foEpRow.foEpGrid { grid-template-columns: repeat(auto-fill, minmax(10.5em, 1fr)); gap: .9em .6em; } }
+
+/* ---- Phase 9.4.1B (backlog 9.4.4 item): posters keep 2:3 and thumbnails 16:9. A poster in a 16:9 frame is shown whole (contain), never stretched or cropped. */
+.foImage.foPosterFit { background-size: contain; background-color: color-mix(in srgb, var(--fo-fg, #fff) 9%, transparent); }
+.foEpImage.foPosterFit img { object-fit: contain; }
+.foEpImage.foPosterFit { background: color-mix(in srgb, var(--fo-fg, #fff) 9%, transparent); }
+/* Layout changes never move what is above or beside the cards: the carousel arrows keep their place (invisible) in List and Grid on wide screens. */
+@media (hover: hover) and (min-width: 641px) { .foLayout-list .foScrollBar, .foLayout-grid .foScrollBar { display: flex; visibility: hidden; } }
+@media (max-width: 640px) { .foNoteRow { flex-wrap: wrap; } .foNoteRow > .foNote { flex: 1 1 100%; } }
+/* 0.7.0.1: films and series are native 2:3 portrait cards beside 16:9 episode cards (Grid and Carousel); cards align to the top of their row. List keeps its thumbnails. */
+.foList.foListGrid { align-items: start; }
+.foList.foListCarousel { align-items: flex-start; }
+.foList.foListCarousel > .foCell.foCellPoster { flex: 0 0 min(150px, 40vw); }
+.foEpRow:not(.foEpList) { align-items: flex-start; }
+.foEpRow.foEpGrid { align-items: start; }
+.foEpRow:not(.foEpList) .foEp.foEpPoster .foEpImage { aspect-ratio: 2 / 3; }
+.foEpRow:not(.foEpList):not(.foEpGrid) > .foEp.foEpPoster { flex: 0 0 9em; }
+.foEpRow:not(.foEpList) > .foEp.foEpPoster > .foEpPlay { top: calc(150cqw - var(--fo-hit) - .25em); }
+.foEpRow:not(.foEpList) .foEp.foEpPoster .foEpImage.foPosterFit img { object-fit: cover; }
+
+/* Phase 9.4.2: date diagnostics and corrections (Dates tab of the workspace). Theme variables only; the table becomes cards on narrow screens. */
+.foDates { display: flex; flex-direction: column; gap: .7em; }
+.foDtView { display: inline-flex; align-items: center; gap: .5em; }
+.foDtCards { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5em, 1fr)); gap: .5em; }
+.foDtCard { display: flex; flex-direction: column; align-items: flex-start; gap: .1em; padding: .55em .75em; min-height: 44px; border: 1px solid var(--fo-ws-line); border-radius: .4em;
+  background: var(--fo-ws-surface); color: var(--fo-ws-text); font: inherit; text-align: left; cursor: pointer; }
+.foDtCard.static { cursor: default; }
+.foDtCard b { font-size: 1.35em; line-height: 1.2; }
+.foDtCard span { color: var(--fo-ws-muted); font-size: .85em; }
+.foDtCard.warn b { color: #e0a100; }
+.foDtCard.accent b { color: var(--fo-ws-accent); }
+.foDtCard.on { border-color: var(--fo-ws-accent); box-shadow: inset 0 0 0 1px var(--fo-ws-accent); }
+.foDtControls, .foDtBulk, .foDtPager { display: flex; flex-wrap: wrap; gap: .5em; align-items: center; }
+.foDtControls .foInput { min-height: 40px; }
+.foDtControls input[type="search"] { flex: 1 1 16em; min-width: 12em; }
+.foDtBulk { padding: .5em; border: 1px solid var(--fo-ws-line); border-radius: .4em; background: var(--fo-ws-surface); }
+.foDtBulk .emby-button { min-height: 40px; margin: 0; }
+.foDtSet { display: inline-flex; gap: .3em; align-items: center; }
+.foDtDate { min-height: 40px; color-scheme: light dark; }
+.foDtSep { width: 1px; align-self: stretch; background: var(--fo-ws-line); }
+.foDtPager { justify-content: center; }
+.foDtTableWrap { overflow-x: auto; }
+.foDtTable { width: 100%; border-collapse: collapse; font-size: .92em; }
+.foDtTable th { text-align: left; font-weight: 600; color: var(--fo-ws-muted); padding: .4em .5em; border-bottom: 1px solid var(--fo-ws-line); white-space: nowrap; }
+.foDtTable td { padding: .45em .5em; border-bottom: 1px solid var(--fo-ws-line); vertical-align: top; }
+.foDtTable tr.on td { background: color-mix(in srgb, var(--fo-ws-accent) 12%, transparent); }
+.foDtTable tr.foDtChanged td:first-child { box-shadow: inset 3px 0 0 var(--fo-ws-accent); }
+.foDtTable input[type="checkbox"] { width: 1.2em; height: 1.2em; margin: .1em; }
+.foDtPick { width: 2em; }
+.foDtPos { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.foDtEntry b { display: block; }
+.foDtEntry small, .foDtFile small, .foDtWas { display: block; color: var(--fo-ws-muted); }
+.foDtFile small { max-width: 22em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.foDtSuggest { color: var(--fo-ws-accent); font-weight: 600; }
+.foDtBad { color: #d9534f; }
+.foDtNone { color: var(--fo-ws-muted); }
+.foDtNotes summary { display: inline-flex; gap: .5em; cursor: pointer; list-style: none; min-height: 32px; align-items: center; }
+.foDtNotes summary::-webkit-details-marker { display: none; }
+.foDtNotes ul { margin: .3em 0 0; padding-left: 1.1em; max-width: 32em; }
+.foDtNotes li.review { color: var(--fo-ws-muted); }
+.foDtWarn, .foDtReview { display: inline-flex; align-items: center; gap: .1em; }
+.foDtWarn .foWsIcon { color: #e0a100; font-size: 1.1em; }
+.foDtReview .foWsIcon { font-size: 1.1em; }
+@media (max-width: 760px) {
+  .foDtTable thead { display: none; }
+  .foDtTable, .foDtTable tbody, .foDtTable tr, .foDtTable td { display: block; }
+  .foDtTable tr { position: relative; padding: .5em .5em .5em 2.6em; border-bottom: 1px solid var(--fo-ws-line); }
+  .foDtTable td { border: 0; padding: .15em 0; }
+  .foDtTable td.foDtPick { position: absolute; left: .4em; top: .55em; padding: 0; }
+  .foDtTable td[data-label]:not(.foDtEntry)::before { content: attr(data-label) ': '; color: var(--fo-ws-muted); }
+  .foDtTable tr.foDtChanged td:first-child { box-shadow: none; }
+  .foDtTable tr.foDtChanged { box-shadow: inset 3px 0 0 var(--fo-ws-accent); }
+  .foDtFile small { max-width: 100%; white-space: normal; word-break: break-all; }
+  .foDtSep { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .foDtCard { transition: none; } }

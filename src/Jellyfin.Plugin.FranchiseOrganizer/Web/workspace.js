@@ -1,12 +1,12 @@
 // Franchise Organizer administration workspace (Phase 9.1), drawn into a container of the plugin's dashboard page:
 // open({ container, message, onChange }). Left: every franchise (one Summaries request). Right: Overview, Members (read),
-// Viewing orders (the visual editor of Phase 9.2, orders.js), Appearance (draft with Save / Cancel) and Advanced (danger zone).
+// Viewing orders (the visual editor of Phase 9.2, orders.js), Dates (date diagnostics and corrections of Phase 9.4.2, dates.js), Appearance (draft with Save / Cancel) and Advanced (danger zone).
 // Every write is one call to the existing Admin API; nothing about ordering or membership is decided here.
 import { h, toast, plural, artworkImage } from './dom.js';
 
 const ADMIN = 'FranchiseOrganizer/Admin/';
 const FR = ADMIN + 'Franchises';
-const TABS = [['overview', 'Overview'], ['members', 'Members'], ['orders', 'Viewing orders'], ['appearance', 'Appearance'], ['advanced', 'Advanced']];
+const TABS = [['overview', 'Overview'], ['members', 'Members'], ['orders', 'Viewing orders'], ['dates', 'Dates'], ['appearance', 'Appearance'], ['advanced', 'Advanced']];
 const dash = (id) => (id || '').replace(/-/g, '').toLowerCase();
 const STATUS = { ok: 'In sync', warn: 'Needs attention', bad: 'Source missing' };
 const KEY = 'foWorkspace';
@@ -67,9 +67,12 @@ export async function open(ctx) {
 
   const isDirty = () => !!draft && JSON.stringify(draft) !== base;
   // The Appearance draft and the viewing-order draft are separate (each has its own Save); leaving the franchise or the page must respect both.
-  const anyDirty = () => isDirty() || !!ordersEd?.isDirty();
+  const anyDirty = () => isDirty() || !!ordersEd?.isDirty() || !!datesEd?.isDirty();
   let ordersEd = null, ordersFor = null, ordersLoading = null;
   const dropOrders = () => { ordersEd?.destroy(); ordersEd = null; ordersFor = null; };
+  // The date editor (Phase 9.4.2) has its own draft and Save, like the viewing-order editor; it is kept while the administrator visits other tabs.
+  let datesEd = null, datesFor = null, datesLoading = null;
+  const dropDates = () => { datesEd?.destroy(); datesEd = null; datesFor = null; };
   const remember = () => { try { sessionStorage.setItem(KEY, JSON.stringify({ id: selected, tab })); } catch { /* private mode */ } };
   // Announcements go to the workspace's own live region (never to a visible line, so nothing is said twice on screen).
   const live = h('div', { class: 'foWsLive foWsSr', role: 'status', 'aria-live': 'polite' });
@@ -83,6 +86,7 @@ export async function open(ctx) {
   const loadOne = async () => {
     detail = presentation = draft = base = null; dropPreviews();
     if (ordersEd && (ordersFor !== selected || !ordersEd.isDirty())) { dropOrders(); }
+    if (datesEd && (datesFor !== selected || !datesEd.isDirty())) { dropDates(); }
     if (!selected) { return; }
     [detail, presentation] = await Promise.all([api('GET', `${FR}/${selected}`), api('GET', `${FR}/${selected}/Presentation`)]);
     const ids = [...new Set(detail.Sources.map((s) => s.ItemId).filter(Boolean))];
@@ -98,7 +102,7 @@ export async function open(ctx) {
     showInLibrary: p.ShowInLibrary, hideOriginals: p.HideOriginals, description: p.Description || '', sortName: p.SortName || '',
     posterMode: p.PosterMode || 'auto', poster: p.PosterItemId ? dash(p.PosterItemId) : '', posterUpload: '',
     backdropMode: p.BackdropMode || 'auto', backdrop: p.BackdropItemId ? dash(p.BackdropItemId) : '', backdropUpload: '',
-    libs: (p.DisplayLibraryIds || []).map(dash) });
+    libs: (p.DisplayLibraryIds || []).map(dash), hiddenModes: [...(p.HiddenModes || [])], defaultMode: p.DefaultMode || '' });
   // Another administrator (or tab) changed the presentation settings first: fetch the latest, keep every field I changed, take the server's value for the rest.
   const reapply = async () => {
     try {
@@ -129,7 +133,7 @@ export async function open(ctx) {
     if (id === selected) { navOpen = false; draw(); return; }
     if (anyDirty() && !(await confirmDialog({ title: 'Discard unsaved changes?', text: `You have unsaved changes in “${detail.Name}”. Leave without saving?`, ok: 'Discard and switch' }))) { return; }
     selected = id; navOpen = false; banner = null; remember();
-    dropOrders();
+    dropOrders(); dropDates();
     await reload();
   };
 
@@ -141,6 +145,7 @@ export async function open(ctx) {
     const body = { ShowInLibrary: d.showInLibrary, HideOriginals: d.hideOriginals && d.showInLibrary };
     if (changed('description')) { body.Description = d.description.trim(); }
     if (changed('sortName')) { body.SortName = d.sortName.trim(); }
+    if (changed('hiddenModes') || changed('defaultMode')) { body.HiddenModes = d.hiddenModes; body.DefaultMode = d.defaultMode; }
     if (changed('libs')) { body.DisplayLibraryIds = libs.filter((l) => d.libs.includes(dash(l.ItemId))).map((l) => l.ItemId); }
     // Each slot is its own choice: automatic, a franchise member, or an uploaded image (the staging token, or "custom" alone to keep the stored one).
     for (const slot of ['poster', 'backdrop']) {
@@ -222,10 +227,28 @@ export async function open(ctx) {
         ordersFor = id;
         ordersEd = m.createOrdersEditor({ franchiseId: id, detail, names, confirm: confirmDialog, say, explain,
           notify: () => { const t = container.querySelector('.foWsUnsaved'); if (t) { t.hidden = !anyDirty(); } },
-          onSaved: (saved) => { detail = saved.Franchise; loadList().then(() => draw(true)).catch(() => {}); } });
+          onSaved: (saved) => { detail = saved.Franchise; if (datesEd && !datesEd.isDirty()) { dropDates(); } loadList().then(() => draw(true)).catch(() => {}); } });
       }
       host.replaceChildren(ordersEd.el);
     }).catch(() => { ordersLoading = null; host.replaceChildren(h('p', { class: 'foWarn' }, 'The editor could not be loaded.')); });
+    return host;
+  };
+
+  const dates = () => {
+    const host = h('div', { class: 'foOrdersHost' });
+    const id = selected;
+    if (datesEd && datesFor === id) { host.append(datesEd.el); return host; }
+    host.append(h('p', { role: 'status' }, 'Loading the date diagnostics…'));
+    (datesLoading ||= import('./dates.js')).then((m) => {
+      if (selected !== id) { return; }
+      if (!datesEd || datesFor !== id) {
+        datesFor = id;
+        datesEd = m.createDatesEditor({ franchiseId: id, detail, confirm: confirmDialog, explain,
+          notify: () => { const t = container.querySelector('.foWsUnsaved'); if (t) { t.hidden = !anyDirty(); } },
+          onSaved: (saved) => { detail = saved.Franchise; if (ordersEd && !ordersEd.isDirty()) { dropOrders(); } loadList().then(() => draw(true)).catch(() => {}); } });
+      }
+      host.replaceChildren(datesEd.el);
+    }).catch(() => { datesLoading = null; host.replaceChildren(h('p', { class: 'foWarn', role: 'alert' }, 'The date diagnostics could not be loaded.')); });
     return host;
   };
 
@@ -302,7 +325,32 @@ export async function open(ctx) {
         mode === 'member' ? picks(slot, kind) : null,
         mode === 'custom' ? zone : null);
     };
+    // Viewing modes: which of the franchise page's four modes users can choose. At least one stays enabled and the default is always an enabled mode. Presentation only:
+    // it changes what the page offers, not who can see the franchise or play its items.
+    const MODE_LIST = [['flat', 'Seasons'], ['grouped', 'By series'], ['manual', 'Timeline'], ['chronological', 'Chronological']];
+    const enabled = MODE_LIST.filter(([m]) => !d.hiddenModes.includes(m));
+    const setMode = (m, on) => {
+      const hidden = MODE_LIST.map(([k]) => k).filter((k) => (k === m ? !on : d.hiddenModes.includes(k)));
+      if (hidden.length >= MODE_LIST.length) { return; }
+      d.hiddenModes = hidden;
+      if (d.defaultMode && hidden.includes(d.defaultMode)) { d.defaultMode = ''; }
+      touch();
+    };
+    const modesCard = h('div', { class: 'foWsCard foModesCard' }, h('h3', {}, 'Viewing mode visibility'),
+      h('p', { class: 'foHint' }, 'Choose which ways of browsing users see on this franchise’s page. Hidden modes are only left out of the page: nothing is deleted, remembered choices and layouts are kept, and a mode you show again works as before. This is not an access setting.'),
+      h('div', { class: 'foWsModesList', role: 'group', 'aria-label': 'Viewing modes shown to users' }, MODE_LIST.map(([m, label]) => {
+        const on = !d.hiddenModes.includes(m);
+        return h('label', { class: 'foWsRow' }, h('input', { type: 'checkbox', 'data-mode': m, checked: on, disabled: on && enabled.length === 1, onchange: (e) => setMode(m, e.target.checked) }),
+          ` ${label}`, on ? null : h('span', { class: 'foWsChip warn foHiddenChip' }, 'Hidden'));
+      })),
+      enabled.length === 1 ? h('p', { class: 'foHint' }, 'At least one mode must stay enabled.') : null,
+      h('div', { class: 'foFormRow' }, h('label', { for: 'foWsDefaultMode' }, 'Default mode '),
+        h('select', { id: 'foWsDefaultMode', class: 'foInput', onchange: (e) => { d.defaultMode = e.target.value; touch(); } },
+          h('option', { value: '', selected: !d.defaultMode }, 'Automatic (Seasons when shown)'),
+          enabled.map(([m, label]) => h('option', { value: m, selected: d.defaultMode === m }, label)))),
+      h('p', { class: 'foHint' }, 'Shown to users who have not chosen a mode yet, or whose remembered mode is hidden.'));
     return h('div', {},
+      modesCard,
       h('div', { class: 'foWsCard' }, h('h3', {}, 'Description'),
         h('textarea', { class: 'foInput foDescription', rows: 3, maxlength: 4000, 'aria-label': 'Description', oninput: (e) => { d.description = e.target.value; bar(); } }, d.description),
         h('p', { class: 'foHint' }, 'Left empty, the first member’s own description is shown. Stored in this plugin only.')),
@@ -368,7 +416,7 @@ export async function open(ctx) {
     if (!detail) {
       work = h('main', { class: 'foWsWork' }, bannerEl(banner, 'status'), h('p', {}, list.length ? 'Select a franchise.' : 'No franchises yet. Create one below.'));
     } else {
-      const s = summary(); const body = { overview, members, orders, appearance, advanced }[tab]();
+      const s = summary(); const body = { overview, members, orders, dates, appearance, advanced }[tab]();
       work = h('main', { class: 'foWsWork' },
         h('header', { class: 'foWsHead' }, h('h2', {}, s.Name, ' ', h('span', { class: 'foWsChip warn foWsUnsaved', hidden: !anyDirty() }, 'unsaved')), h('span', { class: `foWsChip ${s.Status}` }, STATUS[s.Status])),
         h('div', { class: 'foTabs', role: 'tablist' }, TABS.map(([k, t]) => h('button', { type: 'button', class: `foTab ${k === tab ? 'foActive' : ''}`, role: 'tab', id: `foWsTab-${k}`, 'aria-selected': String(k === tab), tabindex: k === tab ? 0 : -1,
@@ -387,5 +435,5 @@ export async function open(ctx) {
   window.addEventListener('beforeunload', leave);
   container.textContent = 'Loading…';
   await reload();
-  return { reload, isDirty: anyDirty, close: () => { window.removeEventListener('beforeunload', leave); dropOrders(); }, toast };
+  return { reload, isDirty: anyDirty, close: () => { window.removeEventListener('beforeunload', leave); dropOrders(); dropDates(); }, toast };
 }

@@ -454,14 +454,23 @@ export function createOrdersEditor({ franchiseId, detail, names: seedNames, conf
     const docu = doc(); const v = view();
     const had = toolbar.contains(document.activeElement) ? [...toolbar.querySelectorAll('button, select')].indexOf(document.activeElement) : -1;
     const sel = h('select', { class: 'foInput foOrderSel', 'aria-label': 'Viewing order', onchange: (e) => { viewId = e.target.value; shown = SHOWN; selected = new Set(); rows.clear(); timeline.items = []; paintToolbar(); paintList(); loadTimeline(true); announce(`Editing ${view().Name}.`); } },
-      docu.Views.map((o, i) => h('option', { value: o.Id, selected: o.Id === v.Id }, `${o.Name}${i === 0 ? ' (default)' : ''}`)));
+      docu.Views.map((o, i) => h('option', { value: o.Id, selected: o.Id === v.Id }, `${o.Name}${i === 0 ? ' (default)' : ''}${o.Hidden ? ' (hidden)' : ''}`)));
     const pres = h('select', { class: 'foInput', 'aria-label': 'Default presentation of this order', onchange: (e) => act(`Presentation of ${v.Name}`, [{ Op: 'updateView', ViewId: v.Id, Presentation: e.target.value }], 'Presentation changed.') }, ['Grouped', 'Flat'].map((p) => h('option', { value: p, selected: v.Presentation === p }, p === 'Flat' ? 'Flat seasons' : 'Grouped by series')));
     const ord = h('select', { class: 'foInput', 'aria-label': 'Default timeline order of this order', onchange: (e) => act(`Timeline order of ${v.Name}`, [{ Op: 'updateView', ViewId: v.Id, Ordering: e.target.value }], 'Timeline order changed.') }, ['Manual', 'Chronological'].map((p) => h('option', { value: p, selected: v.Ordering === p }, p)));
     const b = (t, ic, fn, extra = {}) => h('button', { type: 'button', class: 'emby-button raised foBtn', onclick: fn, ...extra }, icon(ic), ' ', t);
     toolbar.replaceChildren(
       h('div', { class: 'foSeqRowBar' }, h('label', { class: 'foField foOrderField' }, h('span', {}, 'Viewing order'), sel),
         b('New order', 'add', () => newOrder(false)), b('Duplicate', 'content_copy', () => newOrder(true)), b('Rename', 'edit', renameOrder), b('Delete', 'delete', deleteOrder, { disabled: docu.Views.length < 2, title: docu.Views.length < 2 ? 'The last viewing order cannot be deleted' : undefined }),
-        docu.Views[0].Id === v.Id ? h('span', { class: 'foWsChip ok' }, 'Default for users') : b('Make default', 'star', () => act(`Make ${v.Name} the default`, [{ Op: 'setDefaultView', ViewId: v.Id }], `${v.Name} is now the default viewing order.`))),
+        docu.Views[0].Id === v.Id ? h('span', { class: 'foWsChip ok' }, 'Default for users') : b('Make default', 'star', () => act(`Make ${v.Name} the default`, [{ Op: 'setDefaultView', ViewId: v.Id }], `${v.Name} is now the default viewing order.`),
+          v.Hidden ? { disabled: true, title: 'A hidden order cannot be the default. Show it to users first.' } : {}),
+        v.Hidden ? h('span', { class: 'foWsChip warn foHiddenChip', title: 'Users do not see this order in the viewing-order selector. You can still edit and preview it.' }, 'Hidden from users') : null,
+        (() => {
+          const isDefault = docu.Views[0].Id === v.Id; const lastVisible = !v.Hidden && docu.Views.filter((o) => !o.Hidden).length < 2;
+          const why = v.Hidden ? undefined : isDefault ? 'This is the default order. Make another visible order the default first, then hide this one.' : lastVisible ? 'At least one viewing order must stay visible.' : undefined;
+          return b(v.Hidden ? 'Show to users' : 'Hide from users', v.Hidden ? 'visibility' : 'visibility_off',
+            () => act(`${v.Hidden ? 'Show' : 'Hide'} ${v.Name}`, [{ Op: 'updateView', ViewId: v.Id, Hidden: !v.Hidden }], v.Hidden ? `${v.Name} is shown to users again.` : `${v.Name} is hidden from users. It is kept, and you can still edit it.`),
+            { disabled: !!why, title: why || (v.Hidden ? 'Offer this order to users again' : 'Leave this order out of the users’ viewing-order selector (nothing is deleted)') });
+        })()),
       h('div', { class: 'foSeqRowBar' }, h('label', { class: 'foField' }, h('span', {}, 'Shown as'), pres), h('label', { class: 'foField' }, h('span', {}, 'Timeline order'), ord), h('span', { style: 'flex:1' }),
         b('Undo', 'undo', () => draft.undo().then(() => announce(`Undone.`)), { disabled: !draft.canUndo(), title: draft.canUndo() ? `Undo: ${draft.undoLabel()} (Ctrl+Z)` : 'Nothing to undo' }),
         b('Redo', 'redo', () => draft.redo().then(() => announce('Redone.')), { disabled: !draft.canRedo(), title: draft.canRedo() ? `Redo: ${draft.redoLabel()} (Ctrl+Shift+Z)` : 'Nothing to redo' }),

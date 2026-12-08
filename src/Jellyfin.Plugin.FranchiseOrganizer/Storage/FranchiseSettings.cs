@@ -76,6 +76,15 @@ public sealed class FranchiseSettings
     /// <returns>Franchise IDs.</returns>
     public IReadOnlySet<Guid> HiddenOriginals() => Read(s => s.Hide.ToHashSet());
 
+    /// <summary>The viewing modes of the franchise page that are valid names, in display order.</summary>
+    public static readonly IReadOnlyList<string> ModeNames = ["flat", "grouped", "manual", "chronological"];
+
+    /// <summary>Gets the modes an administrator hid for a franchise and the default mode they chose (Phase 9.4.1). Nothing hidden and no default unless set.</summary>
+    /// <param name="franchiseId">Franchise.</param>
+    /// <returns>The hidden modes (in display order) and the chosen default, or null for none.</returns>
+    public (IReadOnlyList<string> Hidden, string? Default) ModesOf(Guid franchiseId)
+        => Read(s => s.Modes.TryGetValue(franchiseId, out var m) ? (ModeNames.Where(n => m.Hidden.Contains(n)).ToList(), m.Default) : ([], null));
+
     /// <summary>Whether a franchise hides its originals. Off unless set.</summary>
     /// <param name="franchiseId">Franchise.</param>
     /// <returns>True if on.</returns>
@@ -178,6 +187,7 @@ public sealed class FranchiseSettings
         changed |= s.Display.Remove(franchiseId);
         changed |= s.SortNames.Remove(franchiseId);
         changed |= s.Artwork.Remove(franchiseId);
+        changed |= s.Modes.Remove(franchiseId);
         return changed;
     });
 
@@ -202,6 +212,7 @@ public sealed class FranchiseSettings
         var description = change.Description is null ? null : NormalizeDescription(change.Description);
         var sortName = change.SortName is null ? null : NormalizeSortName(change.SortName);
         var libraries = change.DisplayLibraries is null ? null : NormalizeLibraries(change.DisplayLibraries);
+        var modes = NormalizeModes(change.HiddenModes, change.DefaultMode);
         lock (_gate)
         {
             var state = Load();
@@ -220,6 +231,7 @@ public sealed class FranchiseSettings
                 if (sortName is not null) { changed |= SetText(s.SortNames, franchiseId, sortName); }
                 if (libraries is not null) { changed |= SetLibraries(s, franchiseId, libraries); }
                 if (change.Artwork is { } art) { changed |= SetArt(s, franchiseId, art); }
+                if (change.HiddenModes is not null || change.DefaultMode is not null) { changed |= SetModes(s, franchiseId, modes, change.HiddenModes is not null, change.DefaultMode is not null); }
                 return changed;
             });
             return VersionOf(_state!, franchiseId);
@@ -237,6 +249,31 @@ public sealed class FranchiseSettings
         text = text?.Trim() ?? string.Empty;
         if (text.Length > MaxSortName) { throw new FranchiseException(FranchiseError.Invalid, $"A sort name is at most {MaxSortName} characters."); }
         return text.Any(char.IsControl) ? throw new FranchiseException(FranchiseError.Invalid, "A sort name cannot contain control characters (line breaks, tabs and the like).") : text;
+    }
+
+    // Hidden modes are a set of valid names; the default (empty = no choice) must be a valid, enabled mode, and at least one mode must stay enabled. Null parts are "leave as it is" and are checked by SetModes against what is stored.
+    private static (List<string>? Hidden, string? Default) NormalizeModes(IReadOnlyList<string>? hidden, string? defaultMode)
+    {
+        var names = hidden?.Select(x => x?.Trim() ?? string.Empty).Distinct().ToList();
+        if (names?.FirstOrDefault(x => !ModeNames.Contains(x)) is { } bad) { throw new FranchiseException(FranchiseError.Invalid, $"\"{bad}\" is not a viewing mode."); }
+        if (names is not null && ModeNames.All(names.Contains)) { throw new FranchiseException(FranchiseError.Invalid, "At least one viewing mode must stay enabled."); }
+        var chosen = defaultMode?.Trim();
+        if (!string.IsNullOrEmpty(chosen) && !ModeNames.Contains(chosen)) { throw new FranchiseException(FranchiseError.Invalid, $"\"{chosen}\" is not a viewing mode."); }
+        if (!string.IsNullOrEmpty(chosen) && names is not null && names.Contains(chosen)) { throw new FranchiseException(FranchiseError.Invalid, "The default viewing mode cannot be a hidden mode."); }
+        return (names, chosen);
+    }
+
+    private static bool SetModes(State s, Guid id, (List<string>? Hidden, string? Default) change, bool hiddenGiven, bool defaultGiven)
+    {
+        var old = s.Modes.GetValueOrDefault(id) ?? new ModeVisibility([], null);
+        var hidden = hiddenGiven ? change.Hidden! : old.Hidden;
+        var chosen = defaultGiven ? (string.IsNullOrEmpty(change.Default) ? null : change.Default) : old.Default;
+        if (chosen is not null && hidden.Contains(chosen)) { throw new FranchiseException(FranchiseError.Invalid, "The default viewing mode cannot be a hidden mode."); }
+        var next = new ModeVisibility(ModeNames.Where(hidden.Contains).ToList(), chosen);
+        if (next.Hidden.SequenceEqual(old.Hidden) && next.Default == old.Default) { return false; }
+        if (next.Hidden.Count == 0 && next.Default is null) { return s.Modes.Remove(id); }
+        s.Modes[id] = next;
+        return true;
     }
 
     private static List<Library.DisplayLibrary> NormalizeLibraries(IEnumerable<Library.DisplayLibrary> libraries)
@@ -270,7 +307,8 @@ public sealed class FranchiseSettings
     {
         var art = s.Artwork.GetValueOrDefault(id);
         var libraries = s.Display.TryGetValue(id, out var l) ? string.Join(",", l.Select(x => $"{x.Id:N}|{x.Name}|{string.Join("/", x.Locations ?? [])}")) : string.Empty;
-        var canonical = $"h={s.Hide.Contains(id)};n={s.NotInLibrary.Contains(id)};d={s.Descriptions.GetValueOrDefault(id)};s={s.SortNames.GetValueOrDefault(id)};l={libraries};p={art?.PosterSourceId:N};b={art?.BackdropSourceId:N}" + (art?.PosterCustom is null && art?.BackdropCustom is null ? string.Empty : $";pc={art?.PosterCustom?.Sha256};bc={art?.BackdropCustom?.Sha256}");
+        var modes = s.Modes.GetValueOrDefault(id);
+        var canonical = (modes is null ? string.Empty : $"m={string.Join("|", modes.Hidden)}/{modes.Default};") + $"h={s.Hide.Contains(id)};n={s.NotInLibrary.Contains(id)};d={s.Descriptions.GetValueOrDefault(id)};s={s.SortNames.GetValueOrDefault(id)};l={libraries};p={art?.PosterSourceId:N};b={art?.BackdropSourceId:N}" + (art?.PosterCustom is null && art?.BackdropCustom is null ? string.Empty : $";pc={art?.PosterCustom?.Sha256};bc={art?.BackdropCustom?.Sha256}");
         return "\"" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)), 0, 8).ToLowerInvariant() + "\"";
     }
 
@@ -364,6 +402,9 @@ public sealed class FranchiseSettings
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public Dictionary<Guid, FranchiseArtwork>? Artwork { get; set; }
 
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public Dictionary<Guid, ModeVisibility>? Modes { get; set; }
+
         [JsonExtensionData]
         public Dictionary<string, JsonElement>? Extra { get; set; }
     }
@@ -382,6 +423,8 @@ public sealed class FranchiseSettings
 
         public Dictionary<Guid, FranchiseArtwork> Artwork { get; init; } = [];
 
+        public Dictionary<Guid, ModeVisibility> Modes { get; init; } = [];
+
         public Dictionary<string, JsonElement>? Extra { get; init; }
 
         public static State From(Content c) => new()
@@ -392,6 +435,7 @@ public sealed class FranchiseSettings
             Display = c.DisplayLibraries ?? [],
             SortNames = c.SortNames ?? [],
             Artwork = c.Artwork ?? [],
+            Modes = c.Modes ?? [],
             Extra = c.Extra,
         };
 
@@ -403,6 +447,7 @@ public sealed class FranchiseSettings
             Display = Display.ToDictionary(kv => kv.Key, kv => kv.Value.ToList()),
             SortNames = new Dictionary<Guid, string>(SortNames),
             Artwork = new Dictionary<Guid, FranchiseArtwork>(Artwork),
+            Modes = new Dictionary<Guid, ModeVisibility>(Modes),
             Extra = Extra is null ? null : new Dictionary<string, JsonElement>(Extra),
         };
 
@@ -414,6 +459,7 @@ public sealed class FranchiseSettings
             DisplayLibraries = Display.Count == 0 ? null : Display,
             SortNames = SortNames.Count == 0 ? null : SortNames,
             Artwork = Artwork.Count == 0 ? null : Artwork,
+            Modes = Modes.Count == 0 ? null : Modes,
             Extra = Extra is { Count: > 0 } ? Extra : null,
         };
     }
@@ -430,6 +476,11 @@ public sealed class FranchiseSettings
 /// <param name="BackdropCustom">An uploaded backdrop (same rules).</param>
 public sealed record FranchiseArtwork(Guid? PosterSourceId, Guid? BackdropSourceId, CustomImage? PosterCustom = null, CustomImage? BackdropCustom = null);
 
+/// <summary>An administrator's choice of which viewing modes users see (Phase 9.4.1).</summary>
+/// <param name="Hidden">Modes hidden from the franchise page (flat, grouped, manual, chronological).</param>
+/// <param name="Default">The mode shown when a user has no valid remembered one, or null for the automatic choice.</param>
+public sealed record ModeVisibility(IReadOnlyList<string> Hidden, string? Default);
+
 /// <summary>A presentation change; every field is optional (null leaves it as it is).</summary>
 /// <param name="ShowInLibrary">Card on or off.</param>
 /// <param name="HideOriginals">Hiding on or off.</param>
@@ -437,4 +488,6 @@ public sealed record FranchiseArtwork(Guid? PosterSourceId, Guid? BackdropSource
 /// <param name="SortName">Sort name (empty clears).</param>
 /// <param name="DisplayLibraries">Display libraries (empty = automatic).</param>
 /// <param name="Artwork">Artwork choice (both null = automatic).</param>
-public sealed record PresentationChange(bool? ShowInLibrary = null, bool? HideOriginals = null, string? Description = null, string? SortName = null, IReadOnlyList<Library.DisplayLibrary>? DisplayLibraries = null, FranchiseArtwork? Artwork = null);
+/// <param name="HiddenModes">Viewing modes hidden from users (empty shows all; null leaves it as it is).</param>
+/// <param name="DefaultMode">Default viewing mode (empty clears it; null leaves it as it is).</param>
+public sealed record PresentationChange(bool? ShowInLibrary = null, bool? HideOriginals = null, string? Description = null, string? SortName = null, IReadOnlyList<Library.DisplayLibrary>? DisplayLibraries = null, FranchiseArtwork? Artwork = null, IReadOnlyList<string>? HiddenModes = null, string? DefaultMode = null);

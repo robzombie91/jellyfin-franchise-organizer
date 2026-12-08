@@ -185,7 +185,7 @@ public sealed class DraftService
             case "createview":
                 return _editor.CreateView(doc, new CreateViewRequest(op.Name, op.Presentation, op.CopyFromViewId, op.Ordering, op.ViewId));
             case "updateview":
-                return _editor.UpdateView(doc, View(), new UpdateViewRequest(op.Name, op.Presentation, op.Ordering));
+                return _editor.UpdateView(doc, View(), new UpdateViewRequest(op.Name, op.Presentation, op.Ordering, op.Hidden));
             case "deleteview":
                 return _editor.DeleteView(doc, View());
             case "setdefaultview":

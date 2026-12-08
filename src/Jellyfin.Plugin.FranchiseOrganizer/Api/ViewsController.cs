@@ -71,6 +71,15 @@ public class ViewsController : ControllerBase
         return ApiRequest.UserId(User) is not { } user ? Forbid() : await _browser.TimelineAsync(user, id, viewId, Order(order), startIndex, limit, ifRevision).ConfigureAwait(false);
     }
 
+    /// <summary>The whole timeline as a compact outline (names, numbers, sections), for search and jump in the franchise page. Same entries, order and visibility as the timeline pages.</summary>
+    /// <param name="id">Franchise.</param>
+    /// <param name="viewId">View.</param>
+    /// <param name="order">manual or chronological; the view's default if omitted.</param>
+    /// <returns>The outline.</returns>
+    [HttpGet("{viewId}/Timeline/Outline")]
+    public async Task<ActionResult<TimelineOutline>> Outline(Guid id, Guid viewId, [FromQuery] string? order = null)
+        => ApiRequest.UserId(User) is not { } user ? Forbid() : await _browser.OutlineAsync(user, id, viewId, Order(order)).ConfigureAwait(false);
+
     /// <summary>The first entry the user has not played, in timeline order, with its place in the timeline.</summary>
     /// <param name="id">Franchise.</param>
     /// <param name="viewId">View.</param>

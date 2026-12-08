@@ -26,7 +26,7 @@ public sealed class ControllerAccessTests : IDisposable
         }
     };
 
-    private FranchisesController Browse(Guid? user) => new(_w.Store, _w.Resolver, _w.Users) { ControllerContext = Context(user) };
+    private FranchisesController Browse(Guid? user) => new(_w.Store, _w.Resolver, _w.Users, _w.Settings) { ControllerContext = Context(user) };
 
     [Fact]
     public void EveryModifyingActionRequiresElevation()

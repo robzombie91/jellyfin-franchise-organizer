@@ -309,4 +309,19 @@ public sealed class LibraryEntriesTests : IDisposable
         _w.Users.LibraryInfos = [new LibraryInfo(Anime, "Anime", ["/media/tv"]), new LibraryInfo(Movies, "Movies", ["/media/movies"])];
         Assert.Equal(new[] { Anime, Movies }.Order(), (await Sut().ForUserAsync(User)).Franchises.Single().LibraryIds.Order()); // automatic again
     }
+
+    [Fact]
+    public async Task MembersForSortingAreAlwaysListedButOnlyTheOnesTheUserCanSee()
+    {
+        var (f, a, b, _) = await Franchise();
+        var entry = (await Sut().ForUserAsync(User)).Franchises.Single();
+        Assert.False(entry.HideOriginals);
+        Assert.Empty(entry.MemberIds);                                  // hiding is off: nothing to hide
+        Assert.Equal(new[] { a.Id, b.Id }, entry.Members);              // but the card can still be sorted and filtered by its members
+
+        _w.Users.Visible.Remove(b.Id);
+        _w.Users.LibraryChanges++;
+        Assert.Equal(new[] { a.Id }, (await Sut().ForUserAsync(User)).Franchises.Single().Members);   // a member the user cannot see is never listed
+        _ = f;
+    }
 }

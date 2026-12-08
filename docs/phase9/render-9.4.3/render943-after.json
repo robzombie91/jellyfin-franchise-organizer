@@ -1,0 +1,1055 @@
+{
+ "runs": [
+  {
+   "label": "admin disabled",
+   "rows": [
+    {
+     "kind": "cold",
+     "lib": "Movies",
+     "timeline": [
+      [
+       7,
+       "no grid"
+      ],
+      [
+       387,
+       41,
+       0,
+       0
+      ]
+     ],
+     "firstMs": 387,
+     "flash": 0,
+     "changes": 0,
+     "final": "cadcc05e1cf891d04bd618e53a854cc4,1c310a0375a64167af3371df24602c47,9170cf0fb627eeedce6cd81811f80833,eb46a88a757c5eed2bf350dd7ecd8b1b,0a428be771a21ec53acc8c7e34bbe384,96f9eeea3157520dec5e7728df184d8a,0b606e3837e8a354d5ad1befaa5a41f7,5bec5bf351f6e6c981dbe2a71282f206,4d16186fd93121fe946db6d8002882cc,b17962fa71291e026aafd64b1e8e650d,a0774d7f771d9f0ea8bdd72057af4e27,3ee0c1aabc3a27923e009a52d792c158,f163d344134a532e006eb03972f493b6,56894aa98b074ecac14328ada93fbe5b,4b9ba745bb2f2356c36152bb9dd4614c,9ffb3e188223209656d0cf177682eba2,c7b420568a0ab39183e8a056861754d1,044ef317290c984cc60fd976457e3e47,26d5d365f630a8aa4d371ee2825a0d19,81055dbc9932c66b31089dfa7c3b03c8,f38b9725a3dca7f486e0334e8db92fc1,5221f2c888a379508b9ffdd2d2b88e08,806b870e0c6a1c9115df6eefde6b2fae,f490b9bf1114627f5502d6e3dbe2aaf8,23f62a9c18fc2ab0a250916d3c9391d0,0691c5c066271c8612b93db6433bbc01,698d25411d5193313823ae67ea34a9a1,d6d181aed5c1f3bd2f5164e0eacf487a,dd7e727eae9379352ea26d846839f2b4,592976c02aa19413cba14df23904bb79,1dd5486345ba3a377fd8b705519d8d9b,349e3aa68f9b10e9ae2ee469984a1f61,f4a1cb19ff25477db727036d5bfcf80a,509b5bd6223ba6efcaf63542436ff2f9,82070ef879f7707070ec401addc62abd,c56eee6d1f093993cf57de9ae616bf07,e7b82e75f694c8daacb2b940162e79b6,872ef7fa81a28624bff7a9a0aaa273b5,9890095bf2e72dd88f5ba2be19afceb0,45c742d08a6586f81760261004f6605c,c6b9a17484c4c6b9dcbe3c704f1ccc9a",
+     "heldMs": 0,
+     "fo": 0,
+     "empty": false
+    },
+    {
+     "kind": "cold",
+     "lib": "Movies",
+     "timeline": [
+      [
+       14,
+       "no grid"
+      ],
+      [
+       347,
+       41,
+       0,
+       0
+      ]
+     ],
+     "firstMs": 347,
+     "flash": 0,
+     "changes": 0,
+     "final": "cadcc05e1cf891d04bd618e53a854cc4,1c310a0375a64167af3371df24602c47,9170cf0fb627eeedce6cd81811f80833,eb46a88a757c5eed2bf350dd7ecd8b1b,0a428be771a21ec53acc8c7e34bbe384,96f9eeea3157520dec5e7728df184d8a,0b606e3837e8a354d5ad1befaa5a41f7,5bec5bf351f6e6c981dbe2a71282f206,4d16186fd93121fe946db6d8002882cc,b17962fa71291e026aafd64b1e8e650d,a0774d7f771d9f0ea8bdd72057af4e27,3ee0c1aabc3a27923e009a52d792c158,f163d344134a532e006eb03972f493b6,56894aa98b074ecac14328ada93fbe5b,4b9ba745bb2f2356c36152bb9dd4614c,9ffb3e188223209656d0cf177682eba2,c7b420568a0ab39183e8a056861754d1,044ef317290c984cc60fd976457e3e47,26d5d365f630a8aa4d371ee2825a0d19,81055dbc9932c66b31089dfa7c3b03c8,f38b9725a3dca7f486e0334e8db92fc1,5221f2c888a379508b9ffdd2d2b88e08,806b870e0c6a1c9115df6eefde6b2fae,f490b9bf1114627f5502d6e3dbe2aaf8,23f62a9c18fc2ab0a250916d3c9391d0,0691c5c066271c8612b93db6433bbc01,698d25411d5193313823ae67ea34a9a1,d6d181aed5c1f3bd2f5164e0eacf487a,dd7e727eae9379352ea26d846839f2b4,592976c02aa19413cba14df23904bb79,1dd5486345ba3a377fd8b705519d8d9b,349e3aa68f9b10e9ae2ee469984a1f61,f4a1cb19ff25477db727036d5bfcf80a,509b5bd6223ba6efcaf63542436ff2f9,82070ef879f7707070ec401addc62abd,c56eee6d1f093993cf57de9ae616bf07,e7b82e75f694c8daacb2b940162e79b6,872ef7fa81a28624bff7a9a0aaa273b5,9890095bf2e72dd88f5ba2be19afceb0,45c742d08a6586f81760261004f6605c,c6b9a17484c4c6b9dcbe3c704f1ccc9a",
+     "heldMs": 0,
+     "fo": 0,
+     "empty": false
+    },
+    {
+     "kind": "cold",
+     "lib": "Movies",
+     "timeline": [
+      [
+       4,
+       "no grid"
+      ],
+      [
+       323,
+       41,
+       0,
+       0
+      ]
+     ],
+     "firstMs": 323,
+     "flash": 0,
+     "changes": 0,
+     "final": "cadcc05e1cf891d04bd618e53a854cc4,1c310a0375a64167af3371df24602c47,9170cf0fb627eeedce6cd81811f80833,eb46a88a757c5eed2bf350dd7ecd8b1b,0a428be771a21ec53acc8c7e34bbe384,96f9eeea3157520dec5e7728df184d8a,0b606e3837e8a354d5ad1befaa5a41f7,5bec5bf351f6e6c981dbe2a71282f206,4d16186fd93121fe946db6d8002882cc,b17962fa71291e026aafd64b1e8e650d,a0774d7f771d9f0ea8bdd72057af4e27,3ee0c1aabc3a27923e009a52d792c158,f163d344134a532e006eb03972f493b6,56894aa98b074ecac14328ada93fbe5b,4b9ba745bb2f2356c36152bb9dd4614c,9ffb3e188223209656d0cf177682eba2,c7b420568a0ab39183e8a056861754d1,044ef317290c984cc60fd976457e3e47,26d5d365f630a8aa4d371ee2825a0d19,81055dbc9932c66b31089dfa7c3b03c8,f38b9725a3dca7f486e0334e8db92fc1,5221f2c888a379508b9ffdd2d2b88e08,806b870e0c6a1c9115df6eefde6b2fae,f490b9bf1114627f5502d6e3dbe2aaf8,23f62a9c18fc2ab0a250916d3c9391d0,0691c5c066271c8612b93db6433bbc01,698d25411d5193313823ae67ea34a9a1,d6d181aed5c1f3bd2f5164e0eacf487a,dd7e727eae9379352ea26d846839f2b4,592976c02aa19413cba14df23904bb79,1dd5486345ba3a377fd8b705519d8d9b,349e3aa68f9b10e9ae2ee469984a1f61,f4a1cb19ff25477db727036d5bfcf80a,509b5bd6223ba6efcaf63542436ff2f9,82070ef879f7707070ec401addc62abd,c56eee6d1f093993cf57de9ae616bf07,e7b82e75f694c8daacb2b940162e79b6,872ef7fa81a28624bff7a9a0aaa273b5,9890095bf2e72dd88f5ba2be19afceb0,45c742d08a6586f81760261004f6605c,c6b9a17484c4c6b9dcbe3c704f1ccc9a",
+     "heldMs": 0,
+     "fo": 0,
+     "empty": false
+    },
+    {
+     "kind": "warm",
+     "lib": "Movies",
+     "timeline": [
+      [
+       65,
+       41,
+       0,
+       0
+      ]
+     ],
+     "firstMs": 65,
+     "flash": 0,
+     "changes": 0,
+     "final": "cadcc05e1cf891d04bd618e53a854cc4,1c310a0375a64167af3371df24602c47,9170cf0fb627eeedce6cd81811f80833,eb46a88a757c5eed2bf350dd7ecd8b1b,0a428be771a21ec53acc8c7e34bbe384,96f9eeea3157520dec5e7728df184d8a,0b606e3837e8a354d5ad1befaa5a41f7,5bec5bf351f6e6c981dbe2a71282f206,4d16186fd93121fe946db6d8002882cc,b17962fa71291e026aafd64b1e8e650d,a0774d7f771d9f0ea8bdd72057af4e27,3ee0c1aabc3a27923e009a52d792c158,f163d344134a532e006eb03972f493b6,56894aa98b074ecac14328ada93fbe5b,4b9ba745bb2f2356c36152bb9dd4614c,9ffb3e188223209656d0cf177682eba2,c7b420568a0ab39183e8a056861754d1,044ef317290c984cc60fd976457e3e47,26d5d365f630a8aa4d371ee2825a0d19,81055dbc9932c66b31089dfa7c3b03c8,f38b9725a3dca7f486e0334e8db92fc1,5221f2c888a379508b9ffdd2d2b88e08,806b870e0c6a1c9115df6eefde6b2fae,f490b9bf1114627f5502d6e3dbe2aaf8,23f62a9c18fc2ab0a250916d3c9391d0,0691c5c066271c8612b93db6433bbc01,698d25411d5193313823ae67ea34a9a1,d6d181aed5c1f3bd2f5164e0eacf487a,dd7e727eae9379352ea26d846839f2b4,592976c02aa19413cba14df23904bb79,1dd5486345ba3a377fd8b705519d8d9b,349e3aa68f9b10e9ae2ee469984a1f61,f4a1cb19ff25477db727036d5bfcf80a,509b5bd6223ba6efcaf63542436ff2f9,82070ef879f7707070ec401addc62abd,c56eee6d1f093993cf57de9ae616bf07,e7b82e75f694c8daacb2b940162e79b6,872ef7fa81a28624bff7a9a0aaa273b5,9890095bf2e72dd88f5ba2be19afceb0,45c742d08a6586f81760261004f6605c,c6b9a17484c4c6b9dcbe3c704f1ccc9a",
+     "heldMs": 0,
+     "fo": 0,
+     "empty": false
+    },
+    {
+     "kind": "warm",
+     "lib": "Movies",
+     "timeline": [
+      [
+       62,
+       41,
+       0,
+       0
+      ]
+     ],
+     "firstMs": 62,
+     "flash": 0,
+     "changes": 0,
+     "final": "cadcc05e1cf891d04bd618e53a854cc4,1c310a0375a64167af3371df24602c47,9170cf0fb627eeedce6cd81811f80833,eb46a88a757c5eed2bf350dd7ecd8b1b,0a428be771a21ec53acc8c7e34bbe384,96f9eeea3157520dec5e7728df184d8a,0b606e3837e8a354d5ad1befaa5a41f7,5bec5bf351f6e6c981dbe2a71282f206,4d16186fd93121fe946db6d8002882cc,b17962fa71291e026aafd64b1e8e650d,a0774d7f771d9f0ea8bdd72057af4e27,3ee0c1aabc3a27923e009a52d792c158,f163d344134a532e006eb03972f493b6,56894aa98b074ecac14328ada93fbe5b,4b9ba745bb2f2356c36152bb9dd4614c,9ffb3e188223209656d0cf177682eba2,c7b420568a0ab39183e8a056861754d1,044ef317290c984cc60fd976457e3e47,26d5d365f630a8aa4d371ee2825a0d19,81055dbc9932c66b31089dfa7c3b03c8,f38b9725a3dca7f486e0334e8db92fc1,5221f2c888a379508b9ffdd2d2b88e08,806b870e0c6a1c9115df6eefde6b2fae,f490b9bf1114627f5502d6e3dbe2aaf8,23f62a9c18fc2ab0a250916d3c9391d0,0691c5c066271c8612b93db6433bbc01,698d25411d5193313823ae67ea34a9a1,d6d181aed5c1f3bd2f5164e0eacf487a,dd7e727eae9379352ea26d846839f2b4,592976c02aa19413cba14df23904bb79,1dd5486345ba3a377fd8b705519d8d9b,349e3aa68f9b10e9ae2ee469984a1f61,f4a1cb19ff25477db727036d5bfcf80a,509b5bd6223ba6efcaf63542436ff2f9,82070ef879f7707070ec401addc62abd,c56eee6d1f093993cf57de9ae616bf07,e7b82e75f694c8daacb2b940162e79b6,872ef7fa81a28624bff7a9a0aaa273b5,9890095bf2e72dd88f5ba2be19afceb0,45c742d08a6586f81760261004f6605c,c6b9a17484c4c6b9dcbe3c704f1ccc9a",
+     "heldMs": 0,
+     "fo": 0,
+     "empty": false
+    },
+    {
+     "kind": "warm",
+     "lib": "Movies",
+     "timeline": [
+      [
+       51,
+       41,
+       0,
+       0
+      ]
+     ],
+     "firstMs": 51,
+     "flash": 0,
+     "changes": 0,
+     "final": "cadcc05e1cf891d04bd618e53a854cc4,1c310a0375a64167af3371df24602c47,9170cf0fb627eeedce6cd81811f80833,eb46a88a757c5eed2bf350dd7ecd8b1b,0a428be771a21ec53acc8c7e34bbe384,96f9eeea3157520dec5e7728df184d8a,0b606e3837e8a354d5ad1befaa5a41f7,5bec5bf351f6e6c981dbe2a71282f206,4d16186fd93121fe946db6d8002882cc,b17962fa71291e026aafd64b1e8e650d,a0774d7f771d9f0ea8bdd72057af4e27,3ee0c1aabc3a27923e009a52d792c158,f163d344134a532e006eb03972f493b6,56894aa98b074ecac14328ada93fbe5b,4b9ba745bb2f2356c36152bb9dd4614c,9ffb3e188223209656d0cf177682eba2,c7b420568a0ab39183e8a056861754d1,044ef317290c984cc60fd976457e3e47,26d5d365f630a8aa4d371ee2825a0d19,81055dbc9932c66b31089dfa7c3b03c8,f38b9725a3dca7f486e0334e8db92fc1,5221f2c888a379508b9ffdd2d2b88e08,806b870e0c6a1c9115df6eefde6b2fae,f490b9bf1114627f5502d6e3dbe2aaf8,23f62a9c18fc2ab0a250916d3c9391d0,0691c5c066271c8612b93db6433bbc01,698d25411d5193313823ae67ea34a9a1,d6d181aed5c1f3bd2f5164e0eacf487a,dd7e727eae9379352ea26d846839f2b4,592976c02aa19413cba14df23904bb79,1dd5486345ba3a377fd8b705519d8d9b,349e3aa68f9b10e9ae2ee469984a1f61,f4a1cb19ff25477db727036d5bfcf80a,509b5bd6223ba6efcaf63542436ff2f9,82070ef879f7707070ec401addc62abd,c56eee6d1f093993cf57de9ae616bf07,e7b82e75f694c8daacb2b940162e79b6,872ef7fa81a28624bff7a9a0aaa273b5,9890095bf2e72dd88f5ba2be19afceb0,45c742d08a6586f81760261004f6605c,c6b9a17484c4c6b9dcbe3c704f1ccc9a",
+     "heldMs": 0,
+     "fo": 0,
+     "empty": false
+    },
+    {
+     "kind": "cold",
+     "lib": "Anime",
+     "timeline": [
+      [
+       3,
+       "no grid"
+      ],
+      [
+       341,
+       14,
+       0,
+       0
+      ]
+     ],
+     "firstMs": 341,
+     "flash": 0,
+     "changes": 0,
+     "final": "91b457ec28f152a4e22816e7c765b19c,05128834836f14b58f72f6c45c68bf50,a68932c562affc7b36746916dd32d794,0c23a2f7c84a079669f26c5a529d34f4,5b09fedb24799a893b340bdda971f7e8,8c9c30c933d5743a706d643ba9d0b1b9,e637fe3f8686a77d2671b03d7d789f59,ab2123a004c8bda57a24194bd2e74699,0db1531af18be183e51a91da3af02f5b,e4c6049c4cf748201a8e8ceeb213ec68,7eb69a2036afd5548051a9a541ad227e,78db6bf07b5879ef2757e07680f0b322,161dc45fd75443789b2acf6e9da9175d,e354cc28e5ea0d04396387eb421e5228",
+     "heldMs": 0,
+     "fo": 0,
+     "empty": false
+    },
+    {
+     "kind": "cold",
+     "lib": "Anime",
+     "timeline": [
+      [
+       7,
+       "no grid"
+      ],
+      [
+       306,
+       14,
+       0,
+       0
+      ]
+     ],
+     "firstMs": 306,
+     "flash": 0,
+     "changes": 0,
+     "final": "91b457ec28f152a4e22816e7c765b19c,05128834836f14b58f72f6c45c68bf50,a68932c562affc7b36746916dd32d794,0c23a2f7c84a079669f26c5a529d34f4,5b09fedb24799a893b340bdda971f7e8,8c9c30c933d5743a706d643ba9d0b1b9,e637fe3f8686a77d2671b03d7d789f59,ab2123a004c8bda57a24194bd2e74699,0db1531af18be183e51a91da3af02f5b,e4c6049c4cf748201a8e8ceeb213ec68,7eb69a2036afd5548051a9a541ad227e,78db6bf07b5879ef2757e07680f0b322,161dc45fd75443789b2acf6e9da9175d,e354cc28e5ea0d04396387eb421e5228",
+     "heldMs": 0,
+     "fo": 0,
+     "empty": false
+    },
+    {
+     "kind": "cold",
+     "lib": "Anime",
+     "timeline": [
+      [
+       11,
+       "no grid"
+      ],
+      [
+       285,
+       14,
+       0,
+       0
+      ]
+     ],
+     "firstMs": 285,
+     "flash": 0,
+     "changes": 0,
+     "final": "91b457ec28f152a4e22816e7c765b19c,05128834836f14b58f72f6c45c68bf50,a68932c562affc7b36746916dd32d794,0c23a2f7c84a079669f26c5a529d34f4,5b09fedb24799a893b340bdda971f7e8,8c9c30c933d5743a706d643ba9d0b1b9,e637fe3f8686a77d2671b03d7d789f59,ab2123a004c8bda57a24194bd2e74699,0db1531af18be183e51a91da3af02f5b,e4c6049c4cf748201a8e8ceeb213ec68,7eb69a2036afd5548051a9a541ad227e,78db6bf07b5879ef2757e07680f0b322,161dc45fd75443789b2acf6e9da9175d,e354cc28e5ea0d04396387eb421e5228",
+     "heldMs": 0,
+     "fo": 0,
+     "empty": false
+    },
+    {
+     "kind": "warm",
+     "lib": "Anime",
+     "timeline": [
+      [
+       42,
+       14,
+       0,
+       0
+      ]
+     ],
+     "firstMs": 42,
+     "flash": 0,
+     "changes": 0,
+     "final": "91b457ec28f152a4e22816e7c765b19c,05128834836f14b58f72f6c45c68bf50,a68932c562affc7b36746916dd32d794,0c23a2f7c84a079669f26c5a529d34f4,5b09fedb24799a893b340bdda971f7e8,8c9c30c933d5743a706d643ba9d0b1b9,e637fe3f8686a77d2671b03d7d789f59,ab2123a004c8bda57a24194bd2e74699,0db1531af18be183e51a91da3af02f5b,e4c6049c4cf748201a8e8ceeb213ec68,7eb69a2036afd5548051a9a541ad227e,78db6bf07b5879ef2757e07680f0b322,161dc45fd75443789b2acf6e9da9175d,e354cc28e5ea0d04396387eb421e5228",
+     "heldMs": 0,
+     "fo": 0,
+     "empty": false
+    },
+    {
+     "kind": "warm",
+     "lib": "Anime",
+     "timeline": [
+      [
+       29,
+       14,
+       0,
+       0
+      ]
+     ],
+     "firstMs": 29,
+     "flash": 0,
+     "changes": 0,
+     "final": "91b457ec28f152a4e22816e7c765b19c,05128834836f14b58f72f6c45c68bf50,a68932c562affc7b36746916dd32d794,0c23a2f7c84a079669f26c5a529d34f4,5b09fedb24799a893b340bdda971f7e8,8c9c30c933d5743a706d643ba9d0b1b9,e637fe3f8686a77d2671b03d7d789f59,ab2123a004c8bda57a24194bd2e74699,0db1531af18be183e51a91da3af02f5b,e4c6049c4cf748201a8e8ceeb213ec68,7eb69a2036afd5548051a9a541ad227e,78db6bf07b5879ef2757e07680f0b322,161dc45fd75443789b2acf6e9da9175d,e354cc28e5ea0d04396387eb421e5228",
+     "heldMs": 0,
+     "fo": 0,
+     "empty": false
+    },
+    {
+     "kind": "warm",
+     "lib": "Anime",
+     "timeline": [
+      [
+       29,
+       14,
+       0,
+       0
+      ]
+     ],
+     "firstMs": 29,
+     "flash": 0,
+     "changes": 0,
+     "final": "91b457ec28f152a4e22816e7c765b19c,05128834836f14b58f72f6c45c68bf50,a68932c562affc7b36746916dd32d794,0c23a2f7c84a079669f26c5a529d34f4,5b09fedb24799a893b340bdda971f7e8,8c9c30c933d5743a706d643ba9d0b1b9,e637fe3f8686a77d2671b03d7d789f59,ab2123a004c8bda57a24194bd2e74699,0db1531af18be183e51a91da3af02f5b,e4c6049c4cf748201a8e8ceeb213ec68,7eb69a2036afd5548051a9a541ad227e,78db6bf07b5879ef2757e07680f0b322,161dc45fd75443789b2acf6e9da9175d,e354cc28e5ea0d04396387eb421e5228",
+     "heldMs": 0,
+     "fo": 0,
+     "empty": false
+    },
+    {
+     "kind": "rapid",
+     "lib": "Anime",
+     "timeline": [
+      [
+       190,
+       14,
+       0,
+       0
+      ],
+      [
+       556,
+       14,
+       0,
+       0
+      ]
+     ],
+     "firstMs": 190,
+     "flash": 0,
+     "changes": 0,
+     "final": "91b457ec28f152a4e22816e7c765b19c,05128834836f14b58f72f6c45c68bf50,a68932c562affc7b36746916dd32d794,0c23a2f7c84a079669f26c5a529d34f4,5b09fedb24799a893b340bdda971f7e8,8c9c30c933d5743a706d643ba9d0b1b9,e637fe3f8686a77d2671b03d7d789f59,ab2123a004c8bda57a24194bd2e74699,0db1531af18be183e51a91da3af02f5b,e4c6049c4cf748201a8e8ceeb213ec68,7eb69a2036afd5548051a9a541ad227e,78db6bf07b5879ef2757e07680f0b322,161dc45fd75443789b2acf6e9da9175d,e354cc28e5ea0d04396387eb421e5228",
+     "heldMs": 0,
+     "fo": 0,
+     "empty": false
+    }
+   ]
+  },
+  {
+   "label": "admin enabled",
+   "rows": [
+    {
+     "kind": "cold",
+     "lib": "Movies",
+     "timeline": [
+      [
+       12,
+       "no grid"
+      ],
+      [
+       325,
+       "held"
+      ],
+      [
+       378,
+       5,
+       5,
+       0
+      ]
+     ],
+     "firstMs": 378,
+     "flash": 0,
+     "changes": 0,
+     "final": "F:7d43dadcadb74ed9801d3c6ff9140c26,cadcc05e1cf891d04bd618e53a854cc4,1c310a0375a64167af3371df24602c47,F:4a4e850469964f60a8be2d5552e4d28e,9170cf0fb627eeedce6cd81811f80833,F:0f60f513bf0c445bbfafb66e54179589,F:692b2c508fc142dfbe0679960005b409,45c742d08a6586f81760261004f6605c,F:5ecbb12daf4546a8ba2f28646b6a3e6b,c6b9a17484c4c6b9dcbe3c704f1ccc9a",
+     "heldMs": 53,
+     "fo": 5,
+     "empty": false
+    },
+    {
+     "kind": "cold",
+     "lib": "Movies",
+     "timeline": [
+      [
+       16,
+       "no grid"
+      ],
+      [
+       322,
+       "held"
+      ],
+      [
+       384,
+       5,
+       5,
+       0
+      ]
+     ],
+     "firstMs": 384,
+     "flash": 0,
+     "changes": 0,
+     "final": "F:7d43dadcadb74ed9801d3c6ff9140c26,cadcc05e1cf891d04bd618e53a854cc4,1c310a0375a64167af3371df24602c47,F:4a4e850469964f60a8be2d5552e4d28e,9170cf0fb627eeedce6cd81811f80833,F:0f60f513bf0c445bbfafb66e54179589,F:692b2c508fc142dfbe0679960005b409,45c742d08a6586f81760261004f6605c,F:5ecbb12daf4546a8ba2f28646b6a3e6b,c6b9a17484c4c6b9dcbe3c704f1ccc9a",
+     "heldMs": 62,
+     "fo": 5,
+     "empty": false
+    },
+    {
+     "kind": "cold",
+     "lib": "Movies",
+     "timeline": [
+      [
+       11,
+       "no grid"
+      ],
+      [
+       345,
+       "held"
+      ],
+      [
+       410,
+       5,
+       5,
+       0
+      ]
+     ],
+     "firstMs": 410,
+     "flash": 0,
+     "changes": 0,
+     "final": "F:7d43dadcadb74ed9801d3c6ff9140c26,cadcc05e1cf891d04bd618e53a854cc4,1c310a0375a64167af3371df24602c47,F:4a4e850469964f60a8be2d5552e4d28e,9170cf0fb627eeedce6cd81811f80833,F:0f60f513bf0c445bbfafb66e54179589,F:692b2c508fc142dfbe0679960005b409,45c742d08a6586f81760261004f6605c,F:5ecbb12daf4546a8ba2f28646b6a3e6b,c6b9a17484c4c6b9dcbe3c704f1ccc9a",
+     "heldMs": 65,
+     "fo": 5,
+     "empty": false
+    },
+    {
+     "kind": "warm",
+     "lib": "Movies",
+     "timeline": [
+      [
+       62,
+       5,
+       5,
+       0
+      ]
+     ],
+     "firstMs": 62,
+     "flash": 0,
+     "changes": 0,
+     "final": "F:7d43dadcadb74ed9801d3c6ff9140c26,cadcc05e1cf891d04bd618e53a854cc4,1c310a0375a64167af3371df24602c47,F:4a4e850469964f60a8be2d5552e4d28e,9170cf0fb627eeedce6cd81811f80833,F:0f60f513bf0c445bbfafb66e54179589,F:692b2c508fc142dfbe0679960005b409,45c742d08a6586f81760261004f6605c,F:5ecbb12daf4546a8ba2f28646b6a3e6b,c6b9a17484c4c6b9dcbe3c704f1ccc9a",
+     "heldMs": 0,
+     "fo": 5,
+     "empty": false
+    },
+    {
+     "kind": "warm",
+     "lib": "Movies",
+     "timeline": [
+      [
+       70,
+       5,
+       5,
+       0
+      ]
+     ],
+     "firstMs": 70,
+     "flash": 0,
+     "changes": 0,
+     "final": "F:7d43dadcadb74ed9801d3c6ff9140c26,cadcc05e1cf891d04bd618e53a854cc4,1c310a0375a64167af3371df24602c47,F:4a4e850469964f60a8be2d5552e4d28e,9170cf0fb627eeedce6cd81811f80833,F:0f60f513bf0c445bbfafb66e54179589,F:692b2c508fc142dfbe0679960005b409,45c742d08a6586f81760261004f6605c,F:5ecbb12daf4546a8ba2f28646b6a3e6b,c6b9a17484c4c6b9dcbe3c704f1ccc9a",
+     "heldMs": 0,
+     "fo": 5,
+     "empty": false
+    },
+    {
+     "kind": "warm",
+     "lib": "Movies",
+     "timeline": [
+      [
+       47,
+       5,
+       5,
+       0
+      ]
+     ],
+     "firstMs": 47,
+     "flash": 0,
+     "changes": 0,
+     "final": "F:7d43dadcadb74ed9801d3c6ff9140c26,cadcc05e1cf891d04bd618e53a854cc4,1c310a0375a64167af3371df24602c47,F:4a4e850469964f60a8be2d5552e4d28e,9170cf0fb627eeedce6cd81811f80833,F:0f60f513bf0c445bbfafb66e54179589,F:692b2c508fc142dfbe0679960005b409,45c742d08a6586f81760261004f6605c,F:5ecbb12daf4546a8ba2f28646b6a3e6b,c6b9a17484c4c6b9dcbe3c704f1ccc9a",
+     "heldMs": 0,
+     "fo": 5,
+     "empty": false
+    },
+    {
+     "kind": "cold",
+     "lib": "Anime",
+     "timeline": [
+      [
+       16,
+       "no grid"
+      ],
+      [
+       296,
+       "held"
+      ],
+      [
+       348,
+       9,
+       8,
+       0
+      ]
+     ],
+     "firstMs": 348,
+     "flash": 0,
+     "changes": 0,
+     "final": "F:7d43dadcadb74ed9801d3c6ff9140c26,91b457ec28f152a4e22816e7c765b19c,05128834836f14b58f72f6c45c68bf50,F:4a4e850469964f60a8be2d5552e4d28e,a68932c562affc7b36746916dd32d794,0c23a2f7c84a079669f26c5a529d34f4,F:bed2e8e64cf04c8f916b122ed3e5afc2,5b09fedb24799a893b340bdda971f7e8,8c9c30c933d5743a706d643ba9d0b1b9,F:0f60f513bf0c445bbfafb66e54179589,78db6bf07b5879ef2757e07680f0b322,F:5ecbb12daf4546a8ba2f28646b6a3e6b,161dc45fd75443789b2acf6e9da9175d,F:3796de98458e4c4981bdb90dbde86970,F:e8c29f39b2634152b6563c9a489460b9,F:56dcad2a2eb444449e42091187a1ad1b,e354cc28e5ea0d04396387eb421e5228",
+     "heldMs": 52,
+     "fo": 8,
+     "empty": false
+    },
+    {
+     "kind": "cold",
+     "lib": "Anime",
+     "timeline": [
+      [
+       16,
+       "no grid"
+      ],
+      [
+       296,
+       "held"
+      ],
+      [
+       350,
+       9,
+       8,
+       0
+      ]
+     ],
+     "firstMs": 350,
+     "flash": 0,
+     "changes": 0,
+     "final": "F:7d43dadcadb74ed9801d3c6ff9140c26,91b457ec28f152a4e22816e7c765b19c,05128834836f14b58f72f6c45c68bf50,F:4a4e850469964f60a8be2d5552e4d28e,a68932c562affc7b36746916dd32d794,0c23a2f7c84a079669f26c5a529d34f4,F:bed2e8e64cf04c8f916b122ed3e5afc2,5b09fedb24799a893b340bdda971f7e8,8c9c30c933d5743a706d643ba9d0b1b9,F:0f60f513bf0c445bbfafb66e54179589,78db6bf07b5879ef2757e07680f0b322,F:5ecbb12daf4546a8ba2f28646b6a3e6b,161dc45fd75443789b2acf6e9da9175d,F:3796de98458e4c4981bdb90dbde86970,F:e8c29f39b2634152b6563c9a489460b9,F:56dcad2a2eb444449e42091187a1ad1b,e354cc28e5ea0d04396387eb421e5228",
+     "heldMs": 54,
+     "fo": 8,
+     "empty": false
+    },
+    {
+     "kind": "cold",
+     "lib": "Anime",
+     "timeline": [
+      [
+       16,
+       "no grid"
+      ],
+      [
+       320,
+       "held"
+      ],
+      [
+       366,
+       9,
+       8,
+       0
+      ]
+     ],
+     "firstMs": 366,
+     "flash": 0,
+     "changes": 0,
+     "final": "F:7d43dadcadb74ed9801d3c6ff9140c26,91b457ec28f152a4e22816e7c765b19c,05128834836f14b58f72f6c45c68bf50,F:4a4e850469964f60a8be2d5552e4d28e,a68932c562affc7b36746916dd32d794,0c23a2f7c84a079669f26c5a529d34f4,F:bed2e8e64cf04c8f916b122ed3e5afc2,5b09fedb24799a893b340bdda971f7e8,8c9c30c933d5743a706d643ba9d0b1b9,F:0f60f513bf0c445bbfafb66e54179589,78db6bf07b5879ef2757e07680f0b322,F:5ecbb12daf4546a8ba2f28646b6a3e6b,161dc45fd75443789b2acf6e9da9175d,F:3796de98458e4c4981bdb90dbde86970,F:e8c29f39b2634152b6563c9a489460b9,F:56dcad2a2eb444449e42091187a1ad1b,e354cc28e5ea0d04396387eb421e5228",
+     "heldMs": 46,
+     "fo": 8,
+     "empty": false
+    },
+    {
+     "kind": "warm",
+     "lib": "Anime",
+     "timeline": [
+      [
+       38,
+       9,
+       8,
+       0
+      ]
+     ],
+     "firstMs": 38,
+     "flash": 0,
+     "changes": 0,
+     "final": "F:7d43dadcadb74ed9801d3c6ff9140c26,91b457ec28f152a4e22816e7c765b19c,05128834836f14b58f72f6c45c68bf50,F:4a4e850469964f60a8be2d5552e4d28e,a68932c562affc7b36746916dd32d794,0c23a2f7c84a079669f26c5a529d34f4,F:bed2e8e64cf04c8f916b122ed3e5afc2,5b09fedb24799a893b340bdda971f7e8,8c9c30c933d5743a706d643ba9d0b1b9,F:0f60f513bf0c445bbfafb66e54179589,78db6bf07b5879ef2757e07680f0b322,F:5ecbb12daf4546a8ba2f28646b6a3e6b,161dc45fd75443789b2acf6e9da9175d,F:3796de98458e4c4981bdb90dbde86970,F:e8c29f39b2634152b6563c9a489460b9,F:56dcad2a2eb444449e42091187a1ad1b,e354cc28e5ea0d04396387eb421e5228",
+     "heldMs": 0,
+     "fo": 8,
+     "empty": false
+    },
+    {
+     "kind": "warm",
+     "lib": "Anime",
+     "timeline": [
+      [
+       30,
+       9,
+       8,
+       0
+      ]
+     ],
+     "firstMs": 30,
+     "flash": 0,
+     "changes": 0,
+     "final": "F:7d43dadcadb74ed9801d3c6ff9140c26,91b457ec28f152a4e22816e7c765b19c,05128834836f14b58f72f6c45c68bf50,F:4a4e850469964f60a8be2d5552e4d28e,a68932c562affc7b36746916dd32d794,0c23a2f7c84a079669f26c5a529d34f4,F:bed2e8e64cf04c8f916b122ed3e5afc2,5b09fedb24799a893b340bdda971f7e8,8c9c30c933d5743a706d643ba9d0b1b9,F:0f60f513bf0c445bbfafb66e54179589,78db6bf07b5879ef2757e07680f0b322,F:5ecbb12daf4546a8ba2f28646b6a3e6b,161dc45fd75443789b2acf6e9da9175d,F:3796de98458e4c4981bdb90dbde86970,F:e8c29f39b2634152b6563c9a489460b9,F:56dcad2a2eb444449e42091187a1ad1b,e354cc28e5ea0d04396387eb421e5228",
+     "heldMs": 0,
+     "fo": 8,
+     "empty": false
+    },
+    {
+     "kind": "warm",
+     "lib": "Anime",
+     "timeline": [
+      [
+       30,
+       9,
+       8,
+       0
+      ]
+     ],
+     "firstMs": 30,
+     "flash": 0,
+     "changes": 0,
+     "final": "F:7d43dadcadb74ed9801d3c6ff9140c26,91b457ec28f152a4e22816e7c765b19c,05128834836f14b58f72f6c45c68bf50,F:4a4e850469964f60a8be2d5552e4d28e,a68932c562affc7b36746916dd32d794,0c23a2f7c84a079669f26c5a529d34f4,F:bed2e8e64cf04c8f916b122ed3e5afc2,5b09fedb24799a893b340bdda971f7e8,8c9c30c933d5743a706d643ba9d0b1b9,F:0f60f513bf0c445bbfafb66e54179589,78db6bf07b5879ef2757e07680f0b322,F:5ecbb12daf4546a8ba2f28646b6a3e6b,161dc45fd75443789b2acf6e9da9175d,F:3796de98458e4c4981bdb90dbde86970,F:e8c29f39b2634152b6563c9a489460b9,F:56dcad2a2eb444449e42091187a1ad1b,e354cc28e5ea0d04396387eb421e5228",
+     "heldMs": 0,
+     "fo": 8,
+     "empty": false
+    },
+    {
+     "kind": "rapid",
+     "lib": "Anime",
+     "timeline": [
+      [
+       199,
+       9,
+       8,
+       0
+      ],
+      [
+       578,
+       9,
+       8,
+       0
+      ]
+     ],
+     "firstMs": 199,
+     "flash": 0,
+     "changes": 0,
+     "final": "F:7d43dadcadb74ed9801d3c6ff9140c26,91b457ec28f152a4e22816e7c765b19c,05128834836f14b58f72f6c45c68bf50,F:4a4e850469964f60a8be2d5552e4d28e,a68932c562affc7b36746916dd32d794,0c23a2f7c84a079669f26c5a529d34f4,F:bed2e8e64cf04c8f916b122ed3e5afc2,5b09fedb24799a893b340bdda971f7e8,8c9c30c933d5743a706d643ba9d0b1b9,F:0f60f513bf0c445bbfafb66e54179589,78db6bf07b5879ef2757e07680f0b322,F:5ecbb12daf4546a8ba2f28646b6a3e6b,161dc45fd75443789b2acf6e9da9175d,F:3796de98458e4c4981bdb90dbde86970,F:e8c29f39b2634152b6563c9a489460b9,F:56dcad2a2eb444449e42091187a1ad1b,e354cc28e5ea0d04396387eb421e5228",
+     "heldMs": 0,
+     "fo": 8,
+     "empty": false
+    }
+   ]
+  },
+  {
+   "label": "no-franchises",
+   "rows": [
+    {
+     "timeline": [
+      [
+       5,
+       "no grid"
+      ],
+      [
+       315,
+       "held"
+      ],
+      [
+       354,
+       14,
+       0,
+       0
+      ]
+     ],
+     "firstMs": 354,
+     "flash": 0,
+     "changes": 0,
+     "final": "91b457ec28f152a4e22816e7c765b19c,05128834836f14b58f72f6c45c68bf50,a68932c562affc7b36746916dd32d794,0c23a2f7c84a079669f26c5a529d34f4,5b09fedb24799a893b340bdda971f7e8,8c9c30c933d5743a706d643ba9d0b1b9,e637fe3f8686a77d2671b03d7d789f59,ab2123a004c8bda57a24194bd2e74699,0db1531af18be183e51a91da3af02f5b,e4c6049c4cf748201a8e8ceeb213ec68,7eb69a2036afd5548051a9a541ad227e,78db6bf07b5879ef2757e07680f0b322,161dc45fd75443789b2acf6e9da9175d,e354cc28e5ea0d04396387eb421e5228",
+     "heldMs": 39,
+     "fo": 0,
+     "empty": false
+    },
+    {
+     "timeline": [
+      [
+       31,
+       14,
+       0,
+       0
+      ]
+     ],
+     "firstMs": 31,
+     "flash": 0,
+     "changes": 0,
+     "final": "91b457ec28f152a4e22816e7c765b19c,05128834836f14b58f72f6c45c68bf50,a68932c562affc7b36746916dd32d794,0c23a2f7c84a079669f26c5a529d34f4,5b09fedb24799a893b340bdda971f7e8,8c9c30c933d5743a706d643ba9d0b1b9,e637fe3f8686a77d2671b03d7d789f59,ab2123a004c8bda57a24194bd2e74699,0db1531af18be183e51a91da3af02f5b,e4c6049c4cf748201a8e8ceeb213ec68,7eb69a2036afd5548051a9a541ad227e,78db6bf07b5879ef2757e07680f0b322,161dc45fd75443789b2acf6e9da9175d,e354cc28e5ea0d04396387eb421e5228",
+     "heldMs": 0,
+     "fo": 0,
+     "empty": false
+    },
+    {
+     "timeline": [
+      [
+       13,
+       "no grid"
+      ],
+      [
+       320,
+       14,
+       0,
+       0
+      ]
+     ],
+     "firstMs": 320,
+     "flash": 0,
+     "changes": 0,
+     "final": "91b457ec28f152a4e22816e7c765b19c,05128834836f14b58f72f6c45c68bf50,a68932c562affc7b36746916dd32d794,0c23a2f7c84a079669f26c5a529d34f4,5b09fedb24799a893b340bdda971f7e8,8c9c30c933d5743a706d643ba9d0b1b9,e637fe3f8686a77d2671b03d7d789f59,ab2123a004c8bda57a24194bd2e74699,0db1531af18be183e51a91da3af02f5b,e4c6049c4cf748201a8e8ceeb213ec68,7eb69a2036afd5548051a9a541ad227e,78db6bf07b5879ef2757e07680f0b322,161dc45fd75443789b2acf6e9da9175d,e354cc28e5ea0d04396387eb421e5228",
+     "heldMs": 0,
+     "fo": 0,
+     "empty": false
+    },
+    {
+     "timeline": [
+      [
+       27,
+       14,
+       0,
+       0
+      ]
+     ],
+     "firstMs": 27,
+     "flash": 0,
+     "changes": 0,
+     "final": "91b457ec28f152a4e22816e7c765b19c,05128834836f14b58f72f6c45c68bf50,a68932c562affc7b36746916dd32d794,0c23a2f7c84a079669f26c5a529d34f4,5b09fedb24799a893b340bdda971f7e8,8c9c30c933d5743a706d643ba9d0b1b9,e637fe3f8686a77d2671b03d7d789f59,ab2123a004c8bda57a24194bd2e74699,0db1531af18be183e51a91da3af02f5b,e4c6049c4cf748201a8e8ceeb213ec68,7eb69a2036afd5548051a9a541ad227e,78db6bf07b5879ef2757e07680f0b322,161dc45fd75443789b2acf6e9da9175d,e354cc28e5ea0d04396387eb421e5228",
+     "heldMs": 0,
+     "fo": 0,
+     "empty": false
+    },
+    {
+     "timeline": [
+      [
+       12,
+       "no grid"
+      ],
+      [
+       324,
+       14,
+       0,
+       0
+      ]
+     ],
+     "firstMs": 324,
+     "flash": 0,
+     "changes": 0,
+     "final": "91b457ec28f152a4e22816e7c765b19c,05128834836f14b58f72f6c45c68bf50,a68932c562affc7b36746916dd32d794,0c23a2f7c84a079669f26c5a529d34f4,5b09fedb24799a893b340bdda971f7e8,8c9c30c933d5743a706d643ba9d0b1b9,e637fe3f8686a77d2671b03d7d789f59,ab2123a004c8bda57a24194bd2e74699,0db1531af18be183e51a91da3af02f5b,e4c6049c4cf748201a8e8ceeb213ec68,7eb69a2036afd5548051a9a541ad227e,78db6bf07b5879ef2757e07680f0b322,161dc45fd75443789b2acf6e9da9175d,e354cc28e5ea0d04396387eb421e5228",
+     "heldMs": 0,
+     "fo": 0,
+     "empty": false
+    },
+    {
+     "timeline": [
+      [
+       35,
+       14,
+       0,
+       0
+      ]
+     ],
+     "firstMs": 35,
+     "flash": 0,
+     "changes": 0,
+     "final": "91b457ec28f152a4e22816e7c765b19c,05128834836f14b58f72f6c45c68bf50,a68932c562affc7b36746916dd32d794,0c23a2f7c84a079669f26c5a529d34f4,5b09fedb24799a893b340bdda971f7e8,8c9c30c933d5743a706d643ba9d0b1b9,e637fe3f8686a77d2671b03d7d789f59,ab2123a004c8bda57a24194bd2e74699,0db1531af18be183e51a91da3af02f5b,e4c6049c4cf748201a8e8ceeb213ec68,7eb69a2036afd5548051a9a541ad227e,78db6bf07b5879ef2757e07680f0b322,161dc45fd75443789b2acf6e9da9175d,e354cc28e5ea0d04396387eb421e5228",
+     "heldMs": 0,
+     "fo": 0,
+     "empty": false
+    }
+   ]
+  },
+  {
+   "label": "movies-only disabled",
+   "rows": [
+    {
+     "kind": "cold",
+     "lib": "Movies",
+     "timeline": [
+      [
+       14,
+       "no grid"
+      ],
+      [
+       380,
+       41,
+       0,
+       0
+      ]
+     ],
+     "firstMs": 380,
+     "flash": 0,
+     "changes": 0,
+     "final": "cadcc05e1cf891d04bd618e53a854cc4,1c310a0375a64167af3371df24602c47,9170cf0fb627eeedce6cd81811f80833,eb46a88a757c5eed2bf350dd7ecd8b1b,0a428be771a21ec53acc8c7e34bbe384,96f9eeea3157520dec5e7728df184d8a,0b606e3837e8a354d5ad1befaa5a41f7,5bec5bf351f6e6c981dbe2a71282f206,4d16186fd93121fe946db6d8002882cc,b17962fa71291e026aafd64b1e8e650d,a0774d7f771d9f0ea8bdd72057af4e27,3ee0c1aabc3a27923e009a52d792c158,f163d344134a532e006eb03972f493b6,56894aa98b074ecac14328ada93fbe5b,4b9ba745bb2f2356c36152bb9dd4614c,9ffb3e188223209656d0cf177682eba2,c7b420568a0ab39183e8a056861754d1,044ef317290c984cc60fd976457e3e47,26d5d365f630a8aa4d371ee2825a0d19,81055dbc9932c66b31089dfa7c3b03c8,f38b9725a3dca7f486e0334e8db92fc1,5221f2c888a379508b9ffdd2d2b88e08,806b870e0c6a1c9115df6eefde6b2fae,f490b9bf1114627f5502d6e3dbe2aaf8,23f62a9c18fc2ab0a250916d3c9391d0,0691c5c066271c8612b93db6433bbc01,698d25411d5193313823ae67ea34a9a1,d6d181aed5c1f3bd2f5164e0eacf487a,dd7e727eae9379352ea26d846839f2b4,592976c02aa19413cba14df23904bb79,1dd5486345ba3a377fd8b705519d8d9b,349e3aa68f9b10e9ae2ee469984a1f61,f4a1cb19ff25477db727036d5bfcf80a,509b5bd6223ba6efcaf63542436ff2f9,82070ef879f7707070ec401addc62abd,c56eee6d1f093993cf57de9ae616bf07,e7b82e75f694c8daacb2b940162e79b6,872ef7fa81a28624bff7a9a0aaa273b5,9890095bf2e72dd88f5ba2be19afceb0,45c742d08a6586f81760261004f6605c,c6b9a17484c4c6b9dcbe3c704f1ccc9a",
+     "heldMs": 0,
+     "fo": 0,
+     "empty": false
+    },
+    {
+     "kind": "cold",
+     "lib": "Movies",
+     "timeline": [
+      [
+       12,
+       "no grid"
+      ],
+      [
+       346,
+       41,
+       0,
+       0
+      ]
+     ],
+     "firstMs": 346,
+     "flash": 0,
+     "changes": 0,
+     "final": "cadcc05e1cf891d04bd618e53a854cc4,1c310a0375a64167af3371df24602c47,9170cf0fb627eeedce6cd81811f80833,eb46a88a757c5eed2bf350dd7ecd8b1b,0a428be771a21ec53acc8c7e34bbe384,96f9eeea3157520dec5e7728df184d8a,0b606e3837e8a354d5ad1befaa5a41f7,5bec5bf351f6e6c981dbe2a71282f206,4d16186fd93121fe946db6d8002882cc,b17962fa71291e026aafd64b1e8e650d,a0774d7f771d9f0ea8bdd72057af4e27,3ee0c1aabc3a27923e009a52d792c158,f163d344134a532e006eb03972f493b6,56894aa98b074ecac14328ada93fbe5b,4b9ba745bb2f2356c36152bb9dd4614c,9ffb3e188223209656d0cf177682eba2,c7b420568a0ab39183e8a056861754d1,044ef317290c984cc60fd976457e3e47,26d5d365f630a8aa4d371ee2825a0d19,81055dbc9932c66b31089dfa7c3b03c8,f38b9725a3dca7f486e0334e8db92fc1,5221f2c888a379508b9ffdd2d2b88e08,806b870e0c6a1c9115df6eefde6b2fae,f490b9bf1114627f5502d6e3dbe2aaf8,23f62a9c18fc2ab0a250916d3c9391d0,0691c5c066271c8612b93db6433bbc01,698d25411d5193313823ae67ea34a9a1,d6d181aed5c1f3bd2f5164e0eacf487a,dd7e727eae9379352ea26d846839f2b4,592976c02aa19413cba14df23904bb79,1dd5486345ba3a377fd8b705519d8d9b,349e3aa68f9b10e9ae2ee469984a1f61,f4a1cb19ff25477db727036d5bfcf80a,509b5bd6223ba6efcaf63542436ff2f9,82070ef879f7707070ec401addc62abd,c56eee6d1f093993cf57de9ae616bf07,e7b82e75f694c8daacb2b940162e79b6,872ef7fa81a28624bff7a9a0aaa273b5,9890095bf2e72dd88f5ba2be19afceb0,45c742d08a6586f81760261004f6605c,c6b9a17484c4c6b9dcbe3c704f1ccc9a",
+     "heldMs": 0,
+     "fo": 0,
+     "empty": false
+    },
+    {
+     "kind": "cold",
+     "lib": "Movies",
+     "timeline": [
+      [
+       18,
+       "no grid"
+      ],
+      [
+       345,
+       41,
+       0,
+       0
+      ]
+     ],
+     "firstMs": 345,
+     "flash": 0,
+     "changes": 0,
+     "final": "cadcc05e1cf891d04bd618e53a854cc4,1c310a0375a64167af3371df24602c47,9170cf0fb627eeedce6cd81811f80833,eb46a88a757c5eed2bf350dd7ecd8b1b,0a428be771a21ec53acc8c7e34bbe384,96f9eeea3157520dec5e7728df184d8a,0b606e3837e8a354d5ad1befaa5a41f7,5bec5bf351f6e6c981dbe2a71282f206,4d16186fd93121fe946db6d8002882cc,b17962fa71291e026aafd64b1e8e650d,a0774d7f771d9f0ea8bdd72057af4e27,3ee0c1aabc3a27923e009a52d792c158,f163d344134a532e006eb03972f493b6,56894aa98b074ecac14328ada93fbe5b,4b9ba745bb2f2356c36152bb9dd4614c,9ffb3e188223209656d0cf177682eba2,c7b420568a0ab39183e8a056861754d1,044ef317290c984cc60fd976457e3e47,26d5d365f630a8aa4d371ee2825a0d19,81055dbc9932c66b31089dfa7c3b03c8,f38b9725a3dca7f486e0334e8db92fc1,5221f2c888a379508b9ffdd2d2b88e08,806b870e0c6a1c9115df6eefde6b2fae,f490b9bf1114627f5502d6e3dbe2aaf8,23f62a9c18fc2ab0a250916d3c9391d0,0691c5c066271c8612b93db6433bbc01,698d25411d5193313823ae67ea34a9a1,d6d181aed5c1f3bd2f5164e0eacf487a,dd7e727eae9379352ea26d846839f2b4,592976c02aa19413cba14df23904bb79,1dd5486345ba3a377fd8b705519d8d9b,349e3aa68f9b10e9ae2ee469984a1f61,f4a1cb19ff25477db727036d5bfcf80a,509b5bd6223ba6efcaf63542436ff2f9,82070ef879f7707070ec401addc62abd,c56eee6d1f093993cf57de9ae616bf07,e7b82e75f694c8daacb2b940162e79b6,872ef7fa81a28624bff7a9a0aaa273b5,9890095bf2e72dd88f5ba2be19afceb0,45c742d08a6586f81760261004f6605c,c6b9a17484c4c6b9dcbe3c704f1ccc9a",
+     "heldMs": 0,
+     "fo": 0,
+     "empty": false
+    },
+    {
+     "kind": "warm",
+     "lib": "Movies",
+     "timeline": [
+      [
+       62,
+       41,
+       0,
+       0
+      ]
+     ],
+     "firstMs": 62,
+     "flash": 0,
+     "changes": 0,
+     "final": "cadcc05e1cf891d04bd618e53a854cc4,1c310a0375a64167af3371df24602c47,9170cf0fb627eeedce6cd81811f80833,eb46a88a757c5eed2bf350dd7ecd8b1b,0a428be771a21ec53acc8c7e34bbe384,96f9eeea3157520dec5e7728df184d8a,0b606e3837e8a354d5ad1befaa5a41f7,5bec5bf351f6e6c981dbe2a71282f206,4d16186fd93121fe946db6d8002882cc,b17962fa71291e026aafd64b1e8e650d,a0774d7f771d9f0ea8bdd72057af4e27,3ee0c1aabc3a27923e009a52d792c158,f163d344134a532e006eb03972f493b6,56894aa98b074ecac14328ada93fbe5b,4b9ba745bb2f2356c36152bb9dd4614c,9ffb3e188223209656d0cf177682eba2,c7b420568a0ab39183e8a056861754d1,044ef317290c984cc60fd976457e3e47,26d5d365f630a8aa4d371ee2825a0d19,81055dbc9932c66b31089dfa7c3b03c8,f38b9725a3dca7f486e0334e8db92fc1,5221f2c888a379508b9ffdd2d2b88e08,806b870e0c6a1c9115df6eefde6b2fae,f490b9bf1114627f5502d6e3dbe2aaf8,23f62a9c18fc2ab0a250916d3c9391d0,0691c5c066271c8612b93db6433bbc01,698d25411d5193313823ae67ea34a9a1,d6d181aed5c1f3bd2f5164e0eacf487a,dd7e727eae9379352ea26d846839f2b4,592976c02aa19413cba14df23904bb79,1dd5486345ba3a377fd8b705519d8d9b,349e3aa68f9b10e9ae2ee469984a1f61,f4a1cb19ff25477db727036d5bfcf80a,509b5bd6223ba6efcaf63542436ff2f9,82070ef879f7707070ec401addc62abd,c56eee6d1f093993cf57de9ae616bf07,e7b82e75f694c8daacb2b940162e79b6,872ef7fa81a28624bff7a9a0aaa273b5,9890095bf2e72dd88f5ba2be19afceb0,45c742d08a6586f81760261004f6605c,c6b9a17484c4c6b9dcbe3c704f1ccc9a",
+     "heldMs": 0,
+     "fo": 0,
+     "empty": false
+    },
+    {
+     "kind": "warm",
+     "lib": "Movies",
+     "timeline": [
+      [
+       62,
+       41,
+       0,
+       0
+      ]
+     ],
+     "firstMs": 62,
+     "flash": 0,
+     "changes": 0,
+     "final": "cadcc05e1cf891d04bd618e53a854cc4,1c310a0375a64167af3371df24602c47,9170cf0fb627eeedce6cd81811f80833,eb46a88a757c5eed2bf350dd7ecd8b1b,0a428be771a21ec53acc8c7e34bbe384,96f9eeea3157520dec5e7728df184d8a,0b606e3837e8a354d5ad1befaa5a41f7,5bec5bf351f6e6c981dbe2a71282f206,4d16186fd93121fe946db6d8002882cc,b17962fa71291e026aafd64b1e8e650d,a0774d7f771d9f0ea8bdd72057af4e27,3ee0c1aabc3a27923e009a52d792c158,f163d344134a532e006eb03972f493b6,56894aa98b074ecac14328ada93fbe5b,4b9ba745bb2f2356c36152bb9dd4614c,9ffb3e188223209656d0cf177682eba2,c7b420568a0ab39183e8a056861754d1,044ef317290c984cc60fd976457e3e47,26d5d365f630a8aa4d371ee2825a0d19,81055dbc9932c66b31089dfa7c3b03c8,f38b9725a3dca7f486e0334e8db92fc1,5221f2c888a379508b9ffdd2d2b88e08,806b870e0c6a1c9115df6eefde6b2fae,f490b9bf1114627f5502d6e3dbe2aaf8,23f62a9c18fc2ab0a250916d3c9391d0,0691c5c066271c8612b93db6433bbc01,698d25411d5193313823ae67ea34a9a1,d6d181aed5c1f3bd2f5164e0eacf487a,dd7e727eae9379352ea26d846839f2b4,592976c02aa19413cba14df23904bb79,1dd5486345ba3a377fd8b705519d8d9b,349e3aa68f9b10e9ae2ee469984a1f61,f4a1cb19ff25477db727036d5bfcf80a,509b5bd6223ba6efcaf63542436ff2f9,82070ef879f7707070ec401addc62abd,c56eee6d1f093993cf57de9ae616bf07,e7b82e75f694c8daacb2b940162e79b6,872ef7fa81a28624bff7a9a0aaa273b5,9890095bf2e72dd88f5ba2be19afceb0,45c742d08a6586f81760261004f6605c,c6b9a17484c4c6b9dcbe3c704f1ccc9a",
+     "heldMs": 0,
+     "fo": 0,
+     "empty": false
+    },
+    {
+     "kind": "warm",
+     "lib": "Movies",
+     "timeline": [
+      [
+       63,
+       41,
+       0,
+       0
+      ]
+     ],
+     "firstMs": 63,
+     "flash": 0,
+     "changes": 0,
+     "final": "cadcc05e1cf891d04bd618e53a854cc4,1c310a0375a64167af3371df24602c47,9170cf0fb627eeedce6cd81811f80833,eb46a88a757c5eed2bf350dd7ecd8b1b,0a428be771a21ec53acc8c7e34bbe384,96f9eeea3157520dec5e7728df184d8a,0b606e3837e8a354d5ad1befaa5a41f7,5bec5bf351f6e6c981dbe2a71282f206,4d16186fd93121fe946db6d8002882cc,b17962fa71291e026aafd64b1e8e650d,a0774d7f771d9f0ea8bdd72057af4e27,3ee0c1aabc3a27923e009a52d792c158,f163d344134a532e006eb03972f493b6,56894aa98b074ecac14328ada93fbe5b,4b9ba745bb2f2356c36152bb9dd4614c,9ffb3e188223209656d0cf177682eba2,c7b420568a0ab39183e8a056861754d1,044ef317290c984cc60fd976457e3e47,26d5d365f630a8aa4d371ee2825a0d19,81055dbc9932c66b31089dfa7c3b03c8,f38b9725a3dca7f486e0334e8db92fc1,5221f2c888a379508b9ffdd2d2b88e08,806b870e0c6a1c9115df6eefde6b2fae,f490b9bf1114627f5502d6e3dbe2aaf8,23f62a9c18fc2ab0a250916d3c9391d0,0691c5c066271c8612b93db6433bbc01,698d25411d5193313823ae67ea34a9a1,d6d181aed5c1f3bd2f5164e0eacf487a,dd7e727eae9379352ea26d846839f2b4,592976c02aa19413cba14df23904bb79,1dd5486345ba3a377fd8b705519d8d9b,349e3aa68f9b10e9ae2ee469984a1f61,f4a1cb19ff25477db727036d5bfcf80a,509b5bd6223ba6efcaf63542436ff2f9,82070ef879f7707070ec401addc62abd,c56eee6d1f093993cf57de9ae616bf07,e7b82e75f694c8daacb2b940162e79b6,872ef7fa81a28624bff7a9a0aaa273b5,9890095bf2e72dd88f5ba2be19afceb0,45c742d08a6586f81760261004f6605c,c6b9a17484c4c6b9dcbe3c704f1ccc9a",
+     "heldMs": 0,
+     "fo": 0,
+     "empty": false
+    },
+    {
+     "kind": "rapid",
+     "lib": "Movies",
+     "timeline": [
+      [
+       50,
+       41,
+       0,
+       0
+      ],
+      [
+       434,
+       41,
+       0,
+       0
+      ],
+      [
+       803,
+       41,
+       0,
+       0
+      ]
+     ],
+     "firstMs": 50,
+     "flash": 0,
+     "changes": 0,
+     "final": "cadcc05e1cf891d04bd618e53a854cc4,1c310a0375a64167af3371df24602c47,9170cf0fb627eeedce6cd81811f80833,eb46a88a757c5eed2bf350dd7ecd8b1b,0a428be771a21ec53acc8c7e34bbe384,96f9eeea3157520dec5e7728df184d8a,0b606e3837e8a354d5ad1befaa5a41f7,5bec5bf351f6e6c981dbe2a71282f206,4d16186fd93121fe946db6d8002882cc,b17962fa71291e026aafd64b1e8e650d,a0774d7f771d9f0ea8bdd72057af4e27,3ee0c1aabc3a27923e009a52d792c158,f163d344134a532e006eb03972f493b6,56894aa98b074ecac14328ada93fbe5b,4b9ba745bb2f2356c36152bb9dd4614c,9ffb3e188223209656d0cf177682eba2,c7b420568a0ab39183e8a056861754d1,044ef317290c984cc60fd976457e3e47,26d5d365f630a8aa4d371ee2825a0d19,81055dbc9932c66b31089dfa7c3b03c8,f38b9725a3dca7f486e0334e8db92fc1,5221f2c888a379508b9ffdd2d2b88e08,806b870e0c6a1c9115df6eefde6b2fae,f490b9bf1114627f5502d6e3dbe2aaf8,23f62a9c18fc2ab0a250916d3c9391d0,0691c5c066271c8612b93db6433bbc01,698d25411d5193313823ae67ea34a9a1,d6d181aed5c1f3bd2f5164e0eacf487a,dd7e727eae9379352ea26d846839f2b4,592976c02aa19413cba14df23904bb79,1dd5486345ba3a377fd8b705519d8d9b,349e3aa68f9b10e9ae2ee469984a1f61,f4a1cb19ff25477db727036d5bfcf80a,509b5bd6223ba6efcaf63542436ff2f9,82070ef879f7707070ec401addc62abd,c56eee6d1f093993cf57de9ae616bf07,e7b82e75f694c8daacb2b940162e79b6,872ef7fa81a28624bff7a9a0aaa273b5,9890095bf2e72dd88f5ba2be19afceb0,45c742d08a6586f81760261004f6605c,c6b9a17484c4c6b9dcbe3c704f1ccc9a",
+     "heldMs": 0,
+     "fo": 0,
+     "empty": false
+    }
+   ]
+  },
+  {
+   "label": "movies-only enabled",
+   "rows": [
+    {
+     "kind": "cold",
+     "lib": "Movies",
+     "timeline": [
+      [
+       14,
+       "no grid"
+      ],
+      [
+       311,
+       "held"
+      ],
+      [
+       365,
+       5,
+       5,
+       0
+      ]
+     ],
+     "firstMs": 365,
+     "flash": 0,
+     "changes": 0,
+     "final": "F:7d43dadcadb74ed9801d3c6ff9140c26,cadcc05e1cf891d04bd618e53a854cc4,1c310a0375a64167af3371df24602c47,F:4a4e850469964f60a8be2d5552e4d28e,9170cf0fb627eeedce6cd81811f80833,F:0f60f513bf0c445bbfafb66e54179589,F:692b2c508fc142dfbe0679960005b409,45c742d08a6586f81760261004f6605c,F:5ecbb12daf4546a8ba2f28646b6a3e6b,c6b9a17484c4c6b9dcbe3c704f1ccc9a",
+     "heldMs": 54,
+     "fo": 5,
+     "empty": false
+    },
+    {
+     "kind": "cold",
+     "lib": "Movies",
+     "timeline": [
+      [
+       3,
+       "no grid"
+      ],
+      [
+       338,
+       "held"
+      ],
+      [
+       402,
+       5,
+       5,
+       0
+      ]
+     ],
+     "firstMs": 402,
+     "flash": 0,
+     "changes": 0,
+     "final": "F:7d43dadcadb74ed9801d3c6ff9140c26,cadcc05e1cf891d04bd618e53a854cc4,1c310a0375a64167af3371df24602c47,F:4a4e850469964f60a8be2d5552e4d28e,9170cf0fb627eeedce6cd81811f80833,F:0f60f513bf0c445bbfafb66e54179589,F:692b2c508fc142dfbe0679960005b409,45c742d08a6586f81760261004f6605c,F:5ecbb12daf4546a8ba2f28646b6a3e6b,c6b9a17484c4c6b9dcbe3c704f1ccc9a",
+     "heldMs": 64,
+     "fo": 5,
+     "empty": false
+    },
+    {
+     "kind": "cold",
+     "lib": "Movies",
+     "timeline": [
+      [
+       12,
+       "no grid"
+      ],
+      [
+       334,
+       "held"
+      ],
+      [
+       396,
+       5,
+       5,
+       0
+      ]
+     ],
+     "firstMs": 396,
+     "flash": 0,
+     "changes": 0,
+     "final": "F:7d43dadcadb74ed9801d3c6ff9140c26,cadcc05e1cf891d04bd618e53a854cc4,1c310a0375a64167af3371df24602c47,F:4a4e850469964f60a8be2d5552e4d28e,9170cf0fb627eeedce6cd81811f80833,F:0f60f513bf0c445bbfafb66e54179589,F:692b2c508fc142dfbe0679960005b409,45c742d08a6586f81760261004f6605c,F:5ecbb12daf4546a8ba2f28646b6a3e6b,c6b9a17484c4c6b9dcbe3c704f1ccc9a",
+     "heldMs": 62,
+     "fo": 5,
+     "empty": false
+    },
+    {
+     "kind": "warm",
+     "lib": "Movies",
+     "timeline": [
+      [
+       46,
+       5,
+       5,
+       0
+      ]
+     ],
+     "firstMs": 46,
+     "flash": 0,
+     "changes": 0,
+     "final": "F:7d43dadcadb74ed9801d3c6ff9140c26,cadcc05e1cf891d04bd618e53a854cc4,1c310a0375a64167af3371df24602c47,F:4a4e850469964f60a8be2d5552e4d28e,9170cf0fb627eeedce6cd81811f80833,F:0f60f513bf0c445bbfafb66e54179589,F:692b2c508fc142dfbe0679960005b409,45c742d08a6586f81760261004f6605c,F:5ecbb12daf4546a8ba2f28646b6a3e6b,c6b9a17484c4c6b9dcbe3c704f1ccc9a",
+     "heldMs": 0,
+     "fo": 5,
+     "empty": false
+    },
+    {
+     "kind": "warm",
+     "lib": "Movies",
+     "timeline": [
+      [
+       60,
+       5,
+       5,
+       0
+      ]
+     ],
+     "firstMs": 60,
+     "flash": 0,
+     "changes": 0,
+     "final": "F:7d43dadcadb74ed9801d3c6ff9140c26,cadcc05e1cf891d04bd618e53a854cc4,1c310a0375a64167af3371df24602c47,F:4a4e850469964f60a8be2d5552e4d28e,9170cf0fb627eeedce6cd81811f80833,F:0f60f513bf0c445bbfafb66e54179589,F:692b2c508fc142dfbe0679960005b409,45c742d08a6586f81760261004f6605c,F:5ecbb12daf4546a8ba2f28646b6a3e6b,c6b9a17484c4c6b9dcbe3c704f1ccc9a",
+     "heldMs": 0,
+     "fo": 5,
+     "empty": false
+    },
+    {
+     "kind": "warm",
+     "lib": "Movies",
+     "timeline": [
+      [
+       57,
+       5,
+       5,
+       0
+      ]
+     ],
+     "firstMs": 57,
+     "flash": 0,
+     "changes": 0,
+     "final": "F:7d43dadcadb74ed9801d3c6ff9140c26,cadcc05e1cf891d04bd618e53a854cc4,1c310a0375a64167af3371df24602c47,F:4a4e850469964f60a8be2d5552e4d28e,9170cf0fb627eeedce6cd81811f80833,F:0f60f513bf0c445bbfafb66e54179589,F:692b2c508fc142dfbe0679960005b409,45c742d08a6586f81760261004f6605c,F:5ecbb12daf4546a8ba2f28646b6a3e6b,c6b9a17484c4c6b9dcbe3c704f1ccc9a",
+     "heldMs": 0,
+     "fo": 5,
+     "empty": false
+    },
+    {
+     "kind": "rapid",
+     "lib": "Movies",
+     "timeline": [
+      [
+       63,
+       5,
+       5,
+       0
+      ],
+      [
+       429,
+       5,
+       5,
+       0
+      ],
+      [
+       813,
+       5,
+       5,
+       0
+      ]
+     ],
+     "firstMs": 63,
+     "flash": 0,
+     "changes": 0,
+     "final": "F:7d43dadcadb74ed9801d3c6ff9140c26,cadcc05e1cf891d04bd618e53a854cc4,1c310a0375a64167af3371df24602c47,F:4a4e850469964f60a8be2d5552e4d28e,9170cf0fb627eeedce6cd81811f80833,F:0f60f513bf0c445bbfafb66e54179589,F:692b2c508fc142dfbe0679960005b409,45c742d08a6586f81760261004f6605c,F:5ecbb12daf4546a8ba2f28646b6a3e6b,c6b9a17484c4c6b9dcbe3c704f1ccc9a",
+     "heldMs": 0,
+     "fo": 5,
+     "empty": false
+    }
+   ]
+  }
+ ],
+ "empty": {
+  "disabled": "0/12",
+  "enabled": "0/12"
+ }
+}

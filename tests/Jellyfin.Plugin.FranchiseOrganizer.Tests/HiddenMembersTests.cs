@@ -161,6 +161,9 @@ public sealed class HiddenMembersTests : IDisposable
         public IReadOnlySet<Guid> VisibleIds(Guid userId, IEnumerable<Guid> itemIds) => throw new InvalidOperationException();
 
         public IReadOnlyList<BaseItemDto> Describe(Guid userId, IReadOnlyList<Guid> itemIds) => throw new InvalidOperationException();
+        public IReadOnlyDictionary<Guid, ItemLabel> Labels(Guid userId, IReadOnlyList<Guid> itemIds) => throw new InvalidOperationException();
+
+        public IReadOnlyDictionary<Guid, DateFacts> DateFactsOf(Guid userId, IReadOnlyList<Guid> itemIds) => throw new InvalidOperationException();
 
         public QueryResult<BaseItemDto>? Seasons(Guid userId, Guid seriesId, int startIndex, int limit) => throw new InvalidOperationException();
 

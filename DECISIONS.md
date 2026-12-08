@@ -280,3 +280,84 @@ Accepted from the Opus review of the 9.1 checkpoint (`PHASE_9_1_REVIEW.md`). Imp
 - **Layout switch keeps the first visible entry's screen position** (review M1), rather than scrolling it to the top.
 - **Layout buttons are 44 px up to 1024 px wide** (a tablet cannot be told apart from a narrow desktop window by CSS alone).
 
+## D-044 · ACCEPTED for development (2026-12-06, the user's Phase 9.4.1A instruction) · Viewing visibility: modes in the settings file, orders in the franchise document
+- **Presentation, not access control.** Hiding a mode or an order only changes what the franchise page offers. Library permissions, playback item IDs and franchise membership are untouched, and hidden orders are still served by the Sections/Timeline endpoints (so administrators can preview them).
+- **Modes** (`flat`, `grouped`, `manual`, `chronological`) are stored per franchise in `settings.json` as optional `Modes` (`{Hidden: [...], Default}`), written only when something is hidden or a default is chosen, so an older file round-trips byte for byte. They travel with the Appearance draft: `PUT Admin/Franchises/{id}/Presentation` with `HiddenModes`/`DefaultMode` and the same `If-Match` version (the canonical version string gains `m=` only when set). Rules: valid names only; at least one mode stays enabled; the default cannot be a hidden mode (empty = automatic). All four modes apply to movie-only and mixed franchises alike. Users read them from `Franchises/{id}` (`HiddenModes`, `DefaultMode`); a hidden remembered or URL mode falls back to the default, else Seasons, else the first shown mode; the remembered mode is never rewritten, so showing the mode again restores it.
+- **Orders** carry `Hidden` on `FranchiseView` (the franchise document, so the draft, undo/redo, preview and ETag protection apply unchanged). Serialized only when true, so documents without hidden orders are byte-identical. Rules (server, `ViewEditor` and `DocumentValidator`): the default (first) order and the last visible order cannot be hidden; a hidden order cannot be made the default; deleting the default promotes the first visible order; deleting the last visible order is refused; a copy starts visible. Users' `Views` and preference validation skip hidden orders; a remembered hidden order is reported as none (default applies) but not marked stale or erased, and returns when the order is shown.
+- **Compatibility caveat [SRC]:** the document deserializer rejects unknown members (`UnmappedMemberHandling.Disallow`), so a franchise with a hidden order cannot be read by 0.6.1.x and older. Resolved for release in D-045.
+
+## D-045 · ACCEPTED (2026-12-06, the user's 0.6.2.0 instruction) · Release 0.6.2.0: hidden orders stay in the document; rollback is guarded, not advertised as unrestricted
+- **Options.** (a) Keep the hidden flag in the franchise document (chosen): one atomic draft save, existing ETag/undo/preview unchanged, no data lost. (b) Move hidden order IDs to `settings.json` (older versions would ignore them): rejected for this release because a draft Save would then write two files non-atomically, the editor rules would have to span both, and a half-applied save could expose or hide the wrong order. (c) Bump `SchemaVersion`: an older plugin would still reject the document, only with a different message, and `OldestSchemaVersion` handling would need review; not done.
+- **Decision.** Format unchanged: `hidden` is written only when true, so 0.6.1.3 reads every franchise that has no hidden order. Upgrade 0.6.1.3 -> 0.6.2.0 is the supported pair; its rollback is **conditional**. `jfu-server.sh rollback-upgrade` refuses while any franchise file has a view-level `"hidden": true` (an episode override's own `hidden` is ignored by the scan), names the franchises and prints the procedure. The procedure is `jfu-api.py hidden-orders show-all <record>` (record file mode 600, created exclusively, never overwritten) -> rollback -> after re-upgrading `hidden-orders restore <record>`. It changes only the visibility flag through the admin API with `If-Match`; nothing is discarded, no snapshot is restored over newer edits, and no setting is silently removed.
+- **Modes** live in `settings.json`; 0.6.1.3 ignores and preserves them (it offers every mode meanwhile), so no procedure is needed.
+- **Verification tooling.** `config-verify` ignores a `Hidden: false` view field (the baseline from an older version has none). Markers `shownModes` and `Hide from users` identify the served scripts.
+- **Evidence.** `research/phase0/compat620.py` (21 checks, isolated instance); the installer's scan function on synthetic files. The full `rollback-upgrade` path and the real 0.6.1.3 plugin reading a hidden-order file were not rehearsed (the 0.6.1.x rejection is [SRC], not [RUN]).
+
+
+## D-046 · ACCEPTED (2026-12-06, the user approved the feature direction for 0.7.0.0) · Timeline navigation and performance: outline + client search, bounded window, one cache of visible timelines
+- **Search and jump:** one `Timeline/Outline` request per page view gives every visible entry (index, item, name, series, season, episode, kind, section label, section node) with the pages' own indexes and revision. The client searches it and jumps by index, loading only the page around the target. Rejected: a server search endpoint (one round trip per keystroke, and the lists for the Series and Season jumps would still be needed), and loading pages up to the target (the old behaviour; 25 pages for Pokémon).
+- **Rendering:** a bounded window of at most 300 real elements, with drop and refetch at both ends and scroll compensation. Rejected: full virtualisation (rewrites three layouts, and risks focus, keyboard and lazy art) and a library (no new dependency). Playback queues always come from the server.
+- **Cache:** visible timelines keyed by user, franchise, document revision, view, order and `IndexRevision(user)`, at most 32 for at most 5 minutes. It serves pages, flat counts, the outline and Next Up; draft previews bypass it. Counts never cover media a user cannot see, because the entry list is the user's own.
+- **Posters:** shown whole (contain) inside uniform 16:9 frames wherever they stand among episodes.
+- **Inline layout:** remembered under the additive preference key `inline.<mode>`. Older versions load and keep it ([SRC] 0.6.2.0) and ignore it.
+- **Artwork blobs:** a URL the page shows is never revoked; the rest are bounded (40, LRU) and swept after the page is left.
+- Evidence: `PHASE_9_4_1B_REPORT.md`.
+
+## D-047 · ACCEPTED (2026-12-06, the user's 0.7.0.0 instruction) · Release 0.7.0.0: plugin-only rollback to 0.6.2.0; posters shown whole over a blurred fill
+- **Compatibility:** 0.7.0.0 changes no persisted format except accepting the additive preference keys `inline.<mode>`.
+  - The real 0.6.2.0 DLL reads files that hold these keys, keeps them when it writes other preference settings, and refuses to write them itself (`research/compat700`, 9/9).
+  - So `0.6.2.0 -> 0.7.0.0` rolls back as a plugin-only swap (`compat=1`) with a note.
+  - The D-045 hidden-orders guard stays where it applies: rolling back to 0.6.1.3.
+- **Cache safety:** the cache key includes the user and `IndexRevision(user)`, which is recomputed per request. Revoking access is effective at once, and user data is never cached. This was accepted as the basis for the visible-timeline cache.
+- **Posters:** a poster in a 16:9 frame is drawn whole at full frame height over a blurred, darkened copy of itself. Rejected: 2:3 cells among 16:9 episode cards, which give uneven rows and misaligned Play controls, and cropping.
+- **Review fixes:** see `RELEASE_0.7.0.md` (M1, M2, L1 to L4).
+
+## D-048 · ACCEPTED (2026-12-06, the user accepted the implementation for review and release preparation) · Date diagnostics and corrections: entry overrides through the draft, advisory server-side checks
+- **No second override system:** a correction is an `EntryOverride` date written by the existing `setEntryOverride` draft operation. Overrides stay per viewing order (their existing scope); the Dates tab works on one order at a time and says so. The chronological engine is unchanged.
+- **One read-only admin route** (`Admin/Franchises/{id}/Dates`) builds the diagnostics of the stored franchise or of a draft compared with it: counts, a filtered page, and compact data on every match for "select all". Save is the existing `Draft` route (atomic, If-Match), so preview, undo, redo, Cancel and conflict handling are the tested ones.
+- **Advisory, conservative checks** with reasons. Thresholds: 30 days for reversals and out-of-step episodes, 400 days for gaps, a one-day file-name tolerance. Exemptions: specials, unnumbered seasons, deliberately ordered seasons, your own dates and inherited dates. Nothing is applied automatically.
+- **File-name dates:** unambiguous forms only, English month names, Gregorian validation, invariant culture. Numeric day-month order is never guessed. Bare file names only, administrators only.
+- **Your own dates are never replaced silently:** a bulk action that would replace one asks to keep, replace or cancel.
+- **Rejected:** a separate corrections store (a second system, and a format change with its own rollback risk); client-side diagnostics (they would need every episode and file name in the browser and would duplicate the engine); automatic corrections.
+
+## D-049 · ACCEPTED (2026-12-06, the user's 0.7.1.0 review and release instruction; released, production accepted 2026-12-07) · Release 0.7.1.0: plugin-only rollback to 0.7.0.1; file-name dates for episodes only
+- **Rollback:** formats are unchanged and date corrections are ordinary entry overrides, so the pair 0.7.0.1 -> 0.7.1.0 is data-compatible both ways. Rolling back swaps the plugin only and keeps every correction in effect. Evidence: the exact 0.7.0.1 release DLL read, used and extended 0.7.1.0 corrections in the isolated instance (`compat_0701.py`, 16/16).
+- **Review fixes that narrow behaviour:**
+  - File-name dates are read for episodes only, because a date in a film's name is usually its title.
+  - A day written before a month must stand alone, so an episode number is not read as a day.
+  - Bulk actions judge "your date" from the draft document, not from the report a selection came from.
+- **Not done (out of scope, documented):** detecting episode titles that belong to another series; configurable thresholds; caching the diagnostics.
+
+## D-050 · ACCEPTED (2026-12-07, Phase 9.4.3 reviewed and validated by Opus; ships in 0.7.2.0) · Library sorting: read Jellyfin Web's own view settings; filter through Jellyfin as the user; fall back rather than guess
+- **Source of the active sort, direction, filters and letter:** Jellyfin Web 12.4 stores them in `localStorage` under `${viewType} - ${libraryId}` ([SRC] web bundle; [RUN]). The plugin reads them on every pass and never writes them. The tab comes from the URL `tab` parameter, else the user's landing tab, else the first tab. The direction is checked against the page's own items (90 % rule). A page that disagrees is not trusted: for a date sort the card falls back, and for the name sort the direction is inferred as before.
+- **Supported sorts:**
+  - Name (`SortName`)
+  - Date added (`DateCreated,SortName`)
+  - Release date (`ProductionYear,PremiereDate,SortName`)
+  - Date episode added (`DateLastContentAdded,SortName`)
+
+  Jellyfin orders every field in one direction ([SRC] `RequestHelpers.GetOrderBy`), so a card's sort value is a tuple ending with its sort key. A franchise counts as **as new as its newest member** for Date added and Date episode added, and **as old as its first release** for Release date.
+- **Unsupported sorts** (Random, ratings, runtime, play count, date played) and **unknown filters** keep the pre-9.4.3 rule: the card is shown once, first on the first page. Nothing is emulated.
+- **Filters:** the server adds `Members` (the user's visible top-level members, always filled) to `LibraryEntries`. The client asks Jellyfin, as the signed-in user, for those ids with the listing's own filter parameters. If none matches, the card is not shown in that listing. Matching is Jellyfin's own, not re-implemented. Only items the user can already see are ever sent (this covers the upstream `Ids` restriction question).
+- **Tabs:** cards appear only on the main Movies and Shows tabs and on the Movies Favorites tab. This fixes the duplicate on the Collections tab, where the franchise's own collection is already listed.
+- **Rejected:**
+  - Parsing the DOM or the sort menu (fragile, and localised).
+  - Re-implementing Jellyfin's filters client-side.
+  - Server-side placement (it would need the client's view state).
+  - Emulating Random or rating sorts.
+- **Requests (revised in the review, with D-051):** one query mirroring Jellyfin's own listing (same sort, filters and letter, from `StartIndex - 1`) gives the page's sort facts and the item before the page boundary; members for filters and dates come in one batched request per filter set; a separate neighbour request only where the mirror cannot answer.
+
+## D-051 · ACCEPTED (2026-12-07, Phase 9.4.3 review; ships in 0.7.2.0) · Library listings are completed before they are painted: synchronous observer, prefetched facts, a held grid, fail open
+- **Problem:** Jellyfin Web paints its grid as soon as its items arrive; the plugin hid originals and inserted cards after several round trips and a debounce, so every load with franchises showed hidden members for a frame and then rearranged the grid (production recording; [RUN] frame recordings).
+- **Decision:**
+  - A `MutationObserver` applies each change synchronously, before the browser paints it. No debounce, no timers on the normal path.
+  - Data a pass needs is fetched ahead and kept: `LibraryEntries` (kept across navigations, refreshed on each), the sort facts (one mirror of Jellyfin's listing query, sent when the listing opens) and the filtered members.
+  - While something is still unknown, **the grid only** is held: laid out, not painted (`visibility: hidden`), and released in the same pass that completes it, or after at most 2 s (fail open). Jellyfin's placeholders and the rest of the page are untouched.
+  - A per-user hint (library ids with cards, whether originals may be hidden; no titles) says which libraries to hold before the first answer. `main.js` imports `library.js` at start-up so the observer exists before Jellyfin's first paint; until the user is known, the last user's hint decides.
+  - Every asynchronous answer carries its navigation token and is ignored after the user has moved on. Leaving the listings disconnects the one observer and releases every hold. A failed `LibraryEntries` with nothing known, or any exception, shows Jellyfin's own grid.
+- **Rejected:**
+  - Fixed delays or a page-wide loading screen (slower for every library, including those without franchises).
+  - Hiding the whole page, or replacing Jellyfin's placeholders.
+  - CSS rules hiding members by id up front (ids differ per user and filter, and a stale rule would hide real items).
+  - Requesting more on every pass (the prefetched mirror replaces the per-pass facts request).
+- **Measured:** 0 hidden-member frames and 0 plugin rearrangements cold, warm and under rapid switching, admin and restricted user; held 46-65 ms cold, 0 warm; no hold for a library without franchises (`PHASE_9_4_3_REPORT.md` §8).

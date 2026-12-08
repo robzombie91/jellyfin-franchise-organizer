@@ -68,7 +68,8 @@ public record UpdateNodeRequest(EntryCategory? Category, string? Name, GroupKind
 /// <param name="Name">New name.</param>
 /// <param name="Presentation">New default presentation.</param>
 /// <param name="Ordering">New default timeline ordering.</param>
-public record UpdateViewRequest(string? Name, Presentation? Presentation, ViewOrdering? Ordering = null);
+/// <param name="Hidden">Whether the view is hidden from users (null leaves it as it is). The default view and the last visible one cannot be hidden.</param>
+public record UpdateViewRequest(string? Name, Presentation? Presentation, ViewOrdering? Ordering = null, bool? Hidden = null);
 
 /// <summary>
 /// Edits views as pure functions over a document. Nothing here touches Jellyfin media or metadata: entries
@@ -182,7 +183,14 @@ public sealed class ViewEditor
     {
         var view = Find(doc, viewId);
         if (request.Name is not null && !DocumentValidator.ValidName(request.Name)) { throw Invalid("Invalid name."); }
-        return Replace(doc, view with { Name = request.Name?.Trim() ?? view.Name, Presentation = request.Presentation ?? view.Presentation, Ordering = request.Ordering ?? view.Ordering });
+        var hidden = request.Hidden ?? view.Hidden;
+        if (hidden && !view.Hidden)
+        {
+            if (doc.Views[0].Id == viewId) { throw Invalid("The default order cannot be hidden. Make another order the default first."); }
+            if (doc.Views.All(v => v.Id == viewId || v.Hidden)) { throw Invalid("At least one viewing order must stay visible."); }
+        }
+
+        return Replace(doc, view with { Name = request.Name?.Trim() ?? view.Name, Presentation = request.Presentation ?? view.Presentation, Ordering = request.Ordering ?? view.Ordering, Hidden = hidden });
     }
 
     /// <summary>Deletes a view. The last one cannot be deleted.</summary>
@@ -193,7 +201,10 @@ public sealed class ViewEditor
     {
         Find(doc, viewId);
         if (doc.Views.Count == 1) { throw Invalid("The last view cannot be deleted."); }
-        return WithoutUnusedSources(doc with { Views = doc.Views.Where(v => v.Id != viewId).ToList() });
+        var rest = doc.Views.Where(v => v.Id != viewId).ToList();
+        if (rest.All(v => v.Hidden)) { throw Invalid("At least one viewing order must stay visible. Show another order before deleting this one."); }
+        if (rest[0].Hidden) { var first = rest.First(v => !v.Hidden); rest = [first, .. rest.Where(v => v.Id != first.Id)]; } // deleting the default: the first visible order takes over
+        return WithoutUnusedSources(doc with { Views = rest });
     }
 
     /// <summary>Adds a node, adding a source for its item if the franchise does not have one yet.</summary>
@@ -381,6 +392,7 @@ public sealed class ViewEditor
     public FranchiseDocument SetDefaultView(FranchiseDocument doc, Guid viewId)
     {
         var view = Find(doc, viewId);
+        if (view.Hidden) { throw Invalid("A hidden order cannot be the default. Show it first."); }
         return doc.Views[0].Id == viewId ? doc : doc with { Views = [view, .. doc.Views.Where(v => v.Id != viewId)] };
     }
 

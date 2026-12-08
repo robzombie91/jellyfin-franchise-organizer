@@ -173,7 +173,15 @@ internal sealed class FakeUserLibrary : IUserLibrary
     /// <summary>Changes the revision, as an item or account change would.</summary>
     public int LibraryChanges { get; set; }
 
-    public string IndexRevision(Guid userId) => $"t{LibraryChanges}";
+    // Like the real index revision, it changes whenever what a user can see changes (visibility, episode lists, dates), not only on an explicit counter:
+    // cached timelines (Phase 9.4.1B) are keyed on it.
+    public string IndexRevision(Guid userId)
+    {
+        var fingerprint = Visible.Aggregate(0, (h, id) => h ^ id.GetHashCode());
+        foreach (var (series, episodes) in Indexes) { fingerprint ^= HashCode.Combine(series, episodes.Count, episodes.Aggregate(0, (h, e) => h ^ e.GetHashCode())); }
+        foreach (var (item, date) in Dates) { fingerprint ^= HashCode.Combine(item, date); }
+        return $"t{LibraryChanges}.{fingerprint}";
+    }
 
     public long ItemsVersion => LibraryChanges;
 
@@ -211,10 +219,27 @@ internal sealed class FakeUserLibrary : IUserLibrary
     public IReadOnlyList<BaseItemDto> Describe(Guid userId, IReadOnlyList<Guid> itemIds)
         => itemIds.Where(Visible.Contains).Select(i => new BaseItemDto
         {
-            Id = i, Name = Names.GetValueOrDefault(i, "item"), PremiereDate = Dates.GetValueOrDefault(i), UserData = new UserItemDataDto { Key = string.Empty, Played = Played.Contains(i) }
+            Id = i, Name = Names.GetValueOrDefault(i, "item"), PremiereDate = Dates.TryGetValue(i, out var date) ? date : null, UserData = new UserItemDataDto { Key = string.Empty, Played = Played.Contains(i) }
         }).ToList();
 
+    public IReadOnlyDictionary<Guid, ItemLabel> Labels(Guid userId, IReadOnlyList<Guid> itemIds)
+        => itemIds.Where(Visible.Contains).Distinct().ToDictionary(i => i, i => new ItemLabel(Names.GetValueOrDefault(i, "item"), null, "Episode"));
+
     public HashSet<Guid> Played { get; } = [];
+
+    /// <summary>Media file names (bare or with a directory, as Jellyfin stores a path).</summary>
+    public Dictionary<Guid, string> Files { get; } = [];
+
+    /// <summary>The series of an episode, and its name.</summary>
+    public Dictionary<Guid, (Guid Series, string Name)> SeriesOfEpisode { get; } = [];
+
+    /// <summary>Item kinds (Episode when not listed).</summary>
+    public Dictionary<Guid, string> Types { get; } = [];
+
+    public IReadOnlyDictionary<Guid, DateFacts> DateFactsOf(Guid userId, IReadOnlyList<Guid> itemIds)
+        => itemIds.Where(Visible.Contains).Distinct().ToDictionary(i => i, i => new DateFacts(Names.GetValueOrDefault(i, "item"), SeriesOfEpisode.TryGetValue(i, out var s) ? s.Name : null,
+            SeriesOfEpisode.TryGetValue(i, out var t) ? t.Series : null, Types.GetValueOrDefault(i, SeriesOfEpisode.ContainsKey(i) ? "Episode" : "Movie"), Dates.TryGetValue(i, out var d) ? d : null,
+            Files.TryGetValue(i, out var f) ? System.IO.Path.GetFileName(f) : null, null));
 
     public Dictionary<Guid, DateTime> Dates { get; } = [];
 

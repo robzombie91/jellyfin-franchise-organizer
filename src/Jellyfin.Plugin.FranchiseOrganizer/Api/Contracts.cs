@@ -18,7 +18,9 @@ public record Page<T>(IReadOnlyList<T> Items, int TotalRecordCount, int StartInd
 /// <param name="Id">ID.</param>
 /// <param name="Name">Name.</param>
 /// <param name="CollectionId">BoxSet, if visible to the user.</param>
-public record FranchiseSummary(Guid Id, string Name, Guid? CollectionId);
+/// <param name="HiddenModes">Viewing modes the administrator hid on the franchise page (a presentation choice, not access control).</param>
+/// <param name="DefaultMode">The administrator's default viewing mode, or null.</param>
+public record FranchiseSummary(Guid Id, string Name, Guid? CollectionId, IReadOnlyList<string>? HiddenModes = null, string? DefaultMode = null);
 
 /// <summary>A visible source and its native item.</summary>
 /// <param name="SourceId">Source ID.</param>
@@ -86,6 +88,8 @@ public record HidingSetting(bool Enabled);
 /// <param name="PosterItemId">A series or movie member whose primary image is the poster. Stored as the member's stable source reference and resolved when read, so it follows a renamed file; reading returns null if the source is no longer available.</param>
 /// <param name="BackdropItemId">A series or movie member whose first backdrop is the backdrop (same rules).</param>
 /// <param name="ArtworkChosen">Write: true to apply <paramref name="PosterItemId"/> and <paramref name="BackdropItemId"/> as given (null = automatic); false or omitted leaves the artwork as it is.</param>
+/// <param name="HiddenModes">Viewing modes hidden from users (flat, grouped, manual, chronological); empty = all shown. Writing: null leaves it as it is; at least one mode must stay enabled.</param>
+/// <param name="DefaultMode">The mode shown when a user has no valid remembered one (null/empty = automatic; it cannot be a hidden mode). Writing: null leaves it as it is, empty clears it.</param>
 /// <param name="Version">Read: a token for these settings, also sent as the ETag header. Write it back as If-Match; a stale value is refused with 412 and nothing is changed.</param>
 /// <param name="SettingsProblem">Read-only: set when settings.json cannot be read (with how to recover); writes are refused while it is set.</param>
 /// <param name="PosterMode">Poster source: <c>auto</c>, <c>member</c> (see <paramref name="PosterItemId"/>) or <c>custom</c> (an uploaded image). Reading always returns it. Writing: null leaves the poster as it is; <c>custom</c> without <paramref name="PosterUpload"/> keeps the image already stored.</param>
@@ -94,7 +98,7 @@ public record HidingSetting(bool Enabled);
 /// <param name="BackdropUpload">Write: the same for the backdrop.</param>
 /// <param name="PosterCustom">Read: the uploaded poster, if any.</param>
 /// <param name="BackdropCustom">Read: the uploaded backdrop, if any.</param>
-public record PresentationSetting(bool ShowInLibrary, bool HideOriginals, string? Description = null, IReadOnlyList<Guid>? DisplayLibraryIds = null, string? Warning = null, string? SortName = null, Guid? PosterItemId = null, Guid? BackdropItemId = null, bool ArtworkChosen = false, string? Version = null, string? SettingsProblem = null, string? PosterMode = null, string? BackdropMode = null, string? PosterUpload = null, string? BackdropUpload = null, CustomArtworkInfo? PosterCustom = null, CustomArtworkInfo? BackdropCustom = null);
+public record PresentationSetting(bool ShowInLibrary, bool HideOriginals, string? Description = null, IReadOnlyList<Guid>? DisplayLibraryIds = null, string? Warning = null, string? SortName = null, Guid? PosterItemId = null, Guid? BackdropItemId = null, bool ArtworkChosen = false, string? Version = null, string? SettingsProblem = null, string? PosterMode = null, string? BackdropMode = null, string? PosterUpload = null, string? BackdropUpload = null, CustomArtworkInfo? PosterCustom = null, CustomArtworkInfo? BackdropCustom = null, IReadOnlyList<string>? HiddenModes = null, string? DefaultMode = null);
 
 /// <summary>An uploaded image of a franchise.</summary>
 /// <param name="Version">Changes with the content (image URLs carry it as <c>v</c>).</param>

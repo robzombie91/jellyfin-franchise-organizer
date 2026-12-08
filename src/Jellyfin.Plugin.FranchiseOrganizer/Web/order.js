@@ -11,11 +11,14 @@ export const sortKeyOf = (sortName, name) => (sortName ? sortName.trim().toLower
 export const compare = (a, b) => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true });
 
 /** 'asc', 'desc', or null when the keys do not follow a name order (another sort, or too little to tell). */
-export function detectOrder(keys) {
+export const detectOrder = (keys) => detectOrderWith(keys, compare);
+
+/** The same for any comparator (Phase 9.4.3: tuples of sort values). */
+export function detectOrderWith(keys, cmp) {
   let up = 0;
   let down = 0;
   for (let i = 1; i < keys.length; i++) {
-    const c = compare(keys[i - 1], keys[i]);
+    const c = cmp(keys[i - 1], keys[i]);
     if (c < 0) { up++; } else if (c > 0) { down++; }
   }
   const pairs = up + down;
@@ -43,16 +46,21 @@ export function placement(keys, name, pages, before) { return placementByKey(key
  * The same, for a key that is already a sort key. A custom sort name is used as Jellyfin uses a forced SortName: verbatim (lower-cased), so a leading
  * "The" is NOT dropped from it (use `sortKeyOf`), whereas a plain title has its article dropped (use `keyOf` / `placement`).
  */
-export function placementByKey(keys, key, pages, before) {
-  const order = detectOrder(keys);
+export const placementByKey = (keys, key, pages, before) => placementWith(keys, key, pages, before, compare, detectOrder(keys));
+
+/**
+ * The placement rule for any comparator and a known order ('asc', 'desc', or null for unknown: once, first on the first page). Phase 9.4.3 uses it with
+ * tuples of the listing's sort fields; the rule itself (one owner page, never twice, never lost, an unknown neighbour hides rather than guesses) is unchanged.
+ */
+export function placementWith(keys, key, pages, before, cmp, order) {
   if (!order) { return { index: pages.previous ? null : 0, needsBefore: false }; } // unknown order: once, on the first page
   const sign = order === 'asc' ? 1 : -1;
-  let index = keys.findIndex((k) => compare(k, key) * sign > 0);
+  let index = keys.findIndex((k) => cmp(k, key) * sign > 0);
   if (index < 0) { index = keys.length; }
   if (index === keys.length && pages.next) { return { index: null, needsBefore: false }; }
   if (index === 0 && pages.previous) {
     if (before === undefined || before === null) { return { index: null, needsBefore: before === undefined }; }
-    return { index: compare(before, key) * sign <= 0 ? 0 : null, needsBefore: false };
+    return { index: cmp(before, key) * sign <= 0 ? 0 : null, needsBefore: false };
   }
   return { index, needsBefore: false };
 }

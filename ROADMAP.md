@@ -4,7 +4,7 @@ This document describes broad project direction, not a promise that every item i
 
 ## Current development focus
 
-- Stabilize and document the franchise detail page and inline episode browser.
+- UI polish across the franchise page and its layouts, including consistent grids that mix episode thumbnails with film and series posters.
 - Continue usability improvements across season, timeline, and chronological browsing modes.
 - Improve compatibility checks and release documentation for Jellyfin upgrades.
 - Continue testing with franchises of different sizes and structures.

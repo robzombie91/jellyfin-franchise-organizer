@@ -62,6 +62,18 @@ public interface IUserLibrary
     /// <returns>DTOs in request order.</returns>
     IReadOnlyList<BaseItemDto> Describe(Guid userId, IReadOnlyList<Guid> itemIds);
 
+    /// <summary>Names of the items the user can see, without user data or a full DTO (for search outlines over a whole timeline). Items the user cannot see are left out.</summary>
+    /// <param name="userId">User.</param>
+    /// <param name="itemIds">Items.</param>
+    /// <returns>Name, series name (episodes) and kind per visible item.</returns>
+    IReadOnlyDictionary<Guid, ItemLabel> Labels(Guid userId, IReadOnlyList<Guid> itemIds);
+
+    /// <summary>Date facts of the items the user can see (date diagnostics, Phase 9.4.2). Items the user cannot see are left out. Reads only; never refreshes metadata.</summary>
+    /// <param name="userId">User.</param>
+    /// <param name="itemIds">Items (episodes, films, series).</param>
+    /// <returns>Facts per visible item.</returns>
+    IReadOnlyDictionary<Guid, DateFacts> DateFactsOf(Guid userId, IReadOnlyList<Guid> itemIds);
+
     /// <summary>One page of a series' seasons.</summary>
     /// <param name="userId">User.</param>
     /// <param name="seriesId">Series.</param>
@@ -85,3 +97,19 @@ public interface IUserLibrary
     /// <returns>The page, or null if the season is not visible or not part of the series.</returns>
     QueryResult<BaseItemDto>? Episodes(Guid userId, Guid seriesId, Guid seasonId, int startIndex, int limit);
 }
+
+/// <summary>What date diagnostics need to know about one item (Phase 9.4.2). Administrators only; the file name is the bare name, never a directory.</summary>
+/// <param name="Name">Item name.</param>
+/// <param name="SeriesName">Series name (episodes).</param>
+/// <param name="SeriesId">Series item (episodes).</param>
+/// <param name="Type">Jellyfin item kind.</param>
+/// <param name="PremiereDate">Jellyfin's premiere date, as stored.</param>
+/// <param name="FileName">The media file's name without any directory, or null.</param>
+/// <param name="EpisodeEnd">Last episode number of a multi-episode file.</param>
+public sealed record DateFacts(string Name, string? SeriesName, Guid? SeriesId, string Type, DateTime? PremiereDate, string? FileName, int? EpisodeEnd);
+
+/// <summary>A light description of an item, for searching.</summary>
+/// <param name="Name">Item name.</param>
+/// <param name="SeriesName">Series of an episode, else null.</param>
+/// <param name="Type">Jellyfin item kind (Episode, Movie, Video...).</param>
+public sealed record ItemLabel(string Name, string? SeriesName, string Type);

@@ -292,3 +292,20 @@ test('retries are bounded when other writers keep changing unrelated fields', as
   assert.equal(conflicts.length, 1);
   assert.equal(S.layouts.flat, undefined);
 });
+
+test('Phase 9.4.1A: a remembered or requested mode that is hidden falls back to the configured default, and is used again when shown', () => {
+  const views = [{ Id: 'a' }, { Id: 'b' }];
+  const p = (q) => new URLSearchParams(q);
+  const shown = ['flat', 'manual'];                                   // grouped and chronological hidden by an administrator
+  const saved = { viewId: 'b', mode: 'chronological' };
+  const hidden = effective({ views, params: p(''), saved, modes: shown, fallbackMode: 'manual' });
+  assert.equal(hidden.mode, 'manual');                                // fell back to the default
+  assert.equal(hidden.fromSaved.mode, false);
+  assert.equal(hidden.view.Id, 'b');                                  // the remembered order is unaffected by mode visibility
+  assert.equal(effective({ views, params: p('mode=grouped'), saved: null, modes: shown, fallbackMode: 'flat' }).mode, 'flat');   // a hidden mode in the URL
+  assert.equal(effective({ views, params: p('mode=manual'), saved, modes: shown, fallbackMode: 'flat' }).mode, 'manual');
+  const back = effective({ views, params: p(''), saved, modes: ['flat', 'grouped', 'manual', 'chronological'], fallbackMode: 'flat' });
+  assert.equal(back.mode, 'chronological');                           // shown again: the saved choice applies without being re-made
+  // a hidden order: the user-facing list no longer holds it, so the saved order falls back to the franchise default (first visible)
+  assert.equal(effective({ views: [{ Id: 'a' }], params: p(''), saved: { viewId: 'b' }, modes: shown }).view.Id, 'a');
+});

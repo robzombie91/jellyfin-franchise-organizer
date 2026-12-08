@@ -128,6 +128,13 @@ public sealed record FranchiseView
 
     /// <summary>Gets the per-entry exceptions: a sort date or a hidden episode.</summary>
     public IReadOnlyList<EntryOverride> EntryOverrides { get; init; } = [];
+
+    /// <summary>
+    /// Gets a value indicating whether this order is left out of the viewing-order selector that users see (Phase 9.4.1). A presentation choice only: nothing is deleted
+    /// and administrators still edit and preview it. Written only when true, so documents without hidden orders are unchanged. The default (first) order is never hidden.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Hidden { get; init; }
 }
 
 /// <summary>How a view's timeline is ordered.</summary>

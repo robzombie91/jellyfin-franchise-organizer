@@ -70,6 +70,12 @@ public sealed class UserPreferenceStore
     /// <returns>True if valid.</returns>
     public static bool ValidMode(string? mode) => mode is not null && Modes.Contains(mode);
 
+    /// <summary>Whether a key of the layouts map is valid: a mode (the mode's main layout) or, since 0.7.0.0, "inline." and a mode (the layout of that mode's inline
+    /// episode browser, remembered apart from the timeline's). Older versions ignore the "inline." keys.</summary>
+    /// <param name="key">Key.</param>
+    /// <returns>True if valid.</returns>
+    public static bool ValidLayoutKey(string? key) => ValidMode(key) || (key is not null && key.StartsWith("inline.", StringComparison.Ordinal) && ValidMode(key["inline.".Length..]));
+
     /// <summary>The saved choice of a user for a franchise.</summary>
     /// <param name="user">User.</param>
     /// <param name="franchise">Franchise.</param>
@@ -114,7 +120,7 @@ public sealed class UserPreferenceStore
 
         foreach (var (m, l) in layouts ?? new Dictionary<string, string>())
         {
-            if (!ValidMode(m) || !LayoutNames.Contains(l)) { throw new FranchiseException(FranchiseError.Invalid, "layouts must map flat, grouped, manual or chronological to list, grid or carousel."); }
+            if (!ValidLayoutKey(m) || !LayoutNames.Contains(l)) { throw new FranchiseException(FranchiseError.Invalid, "layouts must map flat, grouped, manual or chronological (or inline. and one of them) to list, grid or carousel."); }
         }
 
         if (mode is not null && !ValidMode(mode)) { throw new FranchiseException(FranchiseError.Invalid, "mode must be flat, grouped, manual or chronological."); }

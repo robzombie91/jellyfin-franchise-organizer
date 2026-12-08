@@ -1,0 +1,32 @@
+== admin
+disabled cold: first card 341 ms (median), flash frames 0/0/0/0/0/0, rearrangements 0/0/0/0/0/0, held 0/0/0/0/0/0 ms, cards 0/0/0/0/0/0, empty 0
+disabled warm: first card 51 ms (median), flash frames 0/0/0/0/0/0, rearrangements 0/0/0/0/0/0, held 0/0/0/0/0/0 ms, cards 0/0/0/0/0/0, empty 0
+disabled rapid: final cards 0, flash 0, rearrangements 0
+enabled cold: first card 378 ms (median), flash frames 0/0/0/0/0/0, rearrangements 0/0/0/0/0/0, held 53/62/65/52/54/46 ms, cards 5/5/5/8/8/8, empty 0
+enabled warm: first card 47 ms (median), flash frames 0/0/0/0/0/0, rearrangements 0/0/0/0/0/0, held 0/0/0/0/0/0 ms, cards 5/5/5/8/8/8, empty 0
+enabled rapid: final cards 8, flash 0, rearrangements 0
+PASS admin: cold first painted card 378 ms with the plugin, 341 ms without (median; at most 250 ms more)
+PASS admin: warm first painted card 47 ms with the plugin, 51 ms without (median; at most 250 ms more)
+PASS admin enabled: no frame paints a hidden franchise member (0/0/0/0/0/0/0/0/0/0/0/0)
+PASS admin enabled: no rearrangement beyond Jellyfin's own (enabled 0/0/0/0/0/0/0/0/0/0/0/0, disabled 0/0/0/0/0/0/0/0/0/0/0/0)
+PASS admin enabled: every listing shows its franchise cards
+PASS admin enabled: rapid switching ends on the right library with its cards (8) and no flash
+PASS no franchise cards: Jellyfin's grid, unchanged (cards 0/0/0/0/0/0)
+PASS no franchise cards: held only on the first load after the change (stale hint), never after (held 39/0/0/0/0/0 ms)
+harness pattern, empty first loads: {"disabled":"0/12","enabled":"0/12"}
+PASS admin: no plugin errors in the console
+== movies-only
+disabled cold: first card 346 ms (median), flash frames 0/0/0, rearrangements 0/0/0, held 0/0/0 ms, cards 0/0/0, empty 0
+disabled warm: first card 62 ms (median), flash frames 0/0/0, rearrangements 0/0/0, held 0/0/0 ms, cards 0/0/0, empty 0
+disabled rapid: final cards 0, flash 0, rearrangements 0
+enabled cold: first card 396 ms (median), flash frames 0/0/0, rearrangements 0/0/0, held 54/64/62 ms, cards 5/5/5, empty 0
+enabled warm: first card 57 ms (median), flash frames 0/0/0, rearrangements 0/0/0, held 0/0/0 ms, cards 5/5/5, empty 0
+enabled rapid: final cards 5, flash 0, rearrangements 0
+PASS movies-only: cold first painted card 396 ms with the plugin, 346 ms without (median; at most 250 ms more)
+PASS movies-only: warm first painted card 57 ms with the plugin, 62 ms without (median; at most 250 ms more)
+PASS movies-only enabled: no frame paints a hidden franchise member (0/0/0/0/0/0)
+PASS movies-only enabled: no rearrangement beyond Jellyfin's own (enabled 0/0/0/0/0/0, disabled 0/0/0/0/0/0)
+PASS movies-only enabled: every listing shows its franchise cards
+PASS movies-only enabled: rapid switching ends on the right library with its cards (5) and no flash
+PASS movies-only: no plugin errors in the console
+ALL PASSED

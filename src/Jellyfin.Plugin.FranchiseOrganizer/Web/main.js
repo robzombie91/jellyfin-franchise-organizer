@@ -60,10 +60,17 @@ const route = guarded(async () => {
 
 if (!window.__franchiseOrganizer) {
   window.__franchiseOrganizer = { base: BASE };
+  // The library module first, without waiting for Jellyfin's API client: on a cold start Jellyfin paints its first listing early (Phase 9.4.3).
+  // Its whole module graph is declared at once (the files are revalidated on every load), so it arrives in one round trip, not one per import level.
+  for (const name of ['library.js', 'order.js', 'sorting.js', 'dom.js']) {
+    document.head.appendChild(Object.assign(document.createElement('link'), { rel: 'modulepreload', href: BASE + name }));
+  }
+  load('library.js').then((m) => m.early()).catch(warn);
   // Jellyfin's router navigates with pushState, which fires neither event: routes.js observes the history calls as well.
   watchRoutes(window, route);
   document.addEventListener('visibilitychange', guarded(() => document.visibilityState === 'visible' && modules['browser.js']?.then((m) => m.refreshNext(true))));
-  const wait = setInterval(() => { if (ready()) { clearInterval(wait); refreshFranchises(); route(); } }, 300);
+  // A short poll (a cheap check): on a cold start the library observer must exist before Jellyfin paints its first listing (Phase 9.4.3).
+  const wait = setInterval(() => { if (ready()) { clearInterval(wait); refreshFranchises(); route(); } }, 50);
   setTimeout(() => clearInterval(wait), 120000);
   if (window.Events && window.ApiClient) { try { Events.on(ApiClient, 'authenticated', () => setTimeout(route, 500)); } catch (e) { warn(e); } }
 }

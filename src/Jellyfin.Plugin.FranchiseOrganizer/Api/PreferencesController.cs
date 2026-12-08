@@ -55,7 +55,8 @@ public class PreferencesController : ControllerBase
     {
         var user = User_();
         var views = await _browser.ViewsAsync(user, franchiseId).ConfigureAwait(false);
-        return Describe(_store.State(user, franchiseId), views);
+        var every = await _browser.ViewsAsync(user, franchiseId, includeHidden: true).ConfigureAwait(false);
+        return Describe(_store.State(user, franchiseId), views, every);
     }
 
     /// <summary>Saves the user's choice (only what is sent), if it is based on the current revision.</summary>
@@ -67,10 +68,11 @@ public class PreferencesController : ControllerBase
     {
         var user = User_();
         var views = await _browser.ViewsAsync(user, franchiseId).ConfigureAwait(false);
+        var every = await _browser.ViewsAsync(user, franchiseId, includeHidden: true).ConfigureAwait(false);
         var ifRev = request.IfRev ?? throw new FranchiseException(FranchiseError.PreconditionRequired, "Send ifRev: the revision this choice is based on (from the last read).");
         if (request.ViewId is { } view && views.All(v => v.Id != view)) { throw new FranchiseException(FranchiseError.Invalid, "That viewing order does not exist."); }
         if (request.ViewId is null && request.Mode is null && request.Layouts is not { Count: > 0 } && request.Entries is not { Count: > 0 }) { throw new FranchiseException(FranchiseError.Invalid, "Send a viewId, a mode, layouts or any of them."); }
-        return Answer(_store.Set(user, franchiseId, request.ViewId, request.Mode, ifRev, DateTime.UtcNow, request.Layouts, request.Entries), views);
+        return Answer(_store.Set(user, franchiseId, request.ViewId, request.Mode, ifRev, DateTime.UtcNow, request.Layouts, request.Entries), views, every);
     }
 
     /// <summary>Forgets the user's choice ("Reset saved view"), if it is based on the current revision.</summary>
@@ -82,21 +84,25 @@ public class PreferencesController : ControllerBase
     {
         var user = User_();
         var views = await _browser.ViewsAsync(user, franchiseId).ConfigureAwait(false);
+        var every = await _browser.ViewsAsync(user, franchiseId, includeHidden: true).ConfigureAwait(false);
         var rev = ifRev ?? throw new FranchiseException(FranchiseError.PreconditionRequired, "Send ifRev: the revision this reset is based on (from the last read).");
-        return Answer(_store.Clear(user, franchiseId, rev, DateTime.UtcNow), views);
+        return Answer(_store.Clear(user, franchiseId, rev, DateTime.UtcNow), views, every);
     }
 
-    private ActionResult<PreferenceDto> Answer(PreferenceWrite write, IReadOnlyList<ViewSummary> views)
+    private ActionResult<PreferenceDto> Answer(PreferenceWrite write, IReadOnlyList<ViewSummary> views, IReadOnlyList<ViewSummary> every)
     {
-        var dto = Describe(write.Current, views);
+        var dto = Describe(write.Current, views, every);
         return write.Applied ? dto : Conflict(dto);
     }
 
-    private static PreferenceDto Describe(ViewingPreference? saved, IReadOnlyList<ViewSummary> views)
+    // A remembered order that an administrator has hidden is neither offered nor forgotten: it is simply not reported (users fall back to the default) and
+    // is remembered again if the order is shown again. Only an order that no longer exists is stale.
+    private static PreferenceDto Describe(ViewingPreference? saved, IReadOnlyList<ViewSummary> views, IReadOnlyList<ViewSummary> every)
     {
         if (saved is null || !saved.HasChoice) { return new PreferenceDto(null, null, null, false, saved?.Rev ?? 0); }
         var exists = saved.ViewId is { } id && views.Any(v => v.Id == id);
-        return new PreferenceDto(exists ? saved.ViewId : null, saved.Mode, saved.Updated, saved.ViewId is not null && !exists, saved.Rev, saved.Layouts is { Count: > 0 } ? saved.Layouts : null, saved.Entries is { Count: > 0 } ? saved.Entries : null);
+        var kept = saved.ViewId is { } hid && every.Any(v => v.Id == hid);
+        return new PreferenceDto(exists ? saved.ViewId : null, saved.Mode, saved.Updated, saved.ViewId is not null && !kept, saved.Rev, saved.Layouts is { Count: > 0 } ? saved.Layouts : null, saved.Entries is { Count: > 0 } ? saved.Entries : null);
     }
 
     private Guid User_() => ApiRequest.UserId(User) ?? throw new FranchiseException(FranchiseError.Invalid, "Preferences belong to a signed-in user; an API key has none.");

@@ -103,7 +103,7 @@ public class AdminController : ControllerBase
         if (art.BackdropSourceId is not null && backdrop is null) { warnings.Add("The chosen backdrop's source is no longer available, so the backdrop is automatic. Choose another."); }
         if (art.PosterCustom is not null && !_settings.Images.Exists(id, art.PosterCustom)) { warnings.Add("The uploaded poster file is missing or unreadable, so the poster is automatic. Upload it again or switch to another source."); }
         if (art.BackdropCustom is not null && !_settings.Images.Exists(id, art.BackdropCustom)) { warnings.Add("The uploaded backdrop file is missing or unreadable, so the backdrop is automatic. Upload it again or switch to another source."); }
-        return new PresentationSetting(_settings.ShowsInLibrary(id), _settings.HidesOriginals(id), _settings.DescriptionOf(id), now, warnings.Count == 0 ? null : string.Join(" ", warnings), _settings.SortNameOf(id), poster, backdrop, true, _settings.VersionOf(id), _settings.Problem, ModeOf(art.PosterCustom, art.PosterSourceId), ModeOf(art.BackdropCustom, art.BackdropSourceId), null, null, InfoOf(id, art.PosterCustom), InfoOf(id, art.BackdropCustom));
+        return new PresentationSetting(_settings.ShowsInLibrary(id), _settings.HidesOriginals(id), _settings.DescriptionOf(id), now, warnings.Count == 0 ? null : string.Join(" ", warnings), _settings.SortNameOf(id), poster, backdrop, true, _settings.VersionOf(id), _settings.Problem, ModeOf(art.PosterCustom, art.PosterSourceId), ModeOf(art.BackdropCustom, art.BackdropSourceId), null, null, InfoOf(id, art.PosterCustom), InfoOf(id, art.BackdropCustom), _settings.ModesOf(id).Hidden, _settings.ModesOf(id).Default);
     }
 
     private static string ModeOf(CustomImage? custom, Guid? source) => custom is not null ? "custom" : source is not null ? "member" : "auto";
@@ -158,7 +158,7 @@ public class AdminController : ControllerBase
                 }
             }
 
-            _settings.Apply(id, new PresentationChange(request.ShowInLibrary, request.HideOriginals, request.Description, request.SortName, chosen, artwork), ifMatch);
+            _settings.Apply(id, new PresentationChange(request.ShowInLibrary, request.HideOriginals, request.Description, request.SortName, chosen, artwork, request.HiddenModes, request.DefaultMode), ifMatch);
             foreach (var token in new[] { request.PosterUpload, request.BackdropUpload }) { if (token is not null) { _settings.Images.Release(token); } }
             return Versioned(PresentationOf(stored.Document));
         }

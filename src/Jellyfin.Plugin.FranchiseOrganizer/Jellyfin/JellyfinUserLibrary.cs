@@ -115,6 +115,48 @@ public sealed class JellyfinUserLibrary : IUserLibrary
     }
 
     /// <inheritdoc />
+    public IReadOnlyDictionary<Guid, ItemLabel> Labels(Guid userId, IReadOnlyList<Guid> itemIds)
+    {
+        var result = new Dictionary<Guid, ItemLabel>();
+        if (User(userId) is not { } user)
+        {
+            return result;
+        }
+
+        foreach (var id in itemIds.Distinct())
+        {
+            if (Visible<BaseItem>(id, user) is { } item)
+            {
+                result[id] = new ItemLabel(item.Name ?? string.Empty, (item as Episode)?.SeriesName, item.GetBaseItemKind().ToString());
+            }
+        }
+
+        return result;
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyDictionary<Guid, DateFacts> DateFactsOf(Guid userId, IReadOnlyList<Guid> itemIds)
+    {
+        var result = new Dictionary<Guid, DateFacts>();
+        if (User(userId) is not { } user)
+        {
+            return result;
+        }
+
+        foreach (var id in itemIds.Distinct())
+        {
+            if (Visible<BaseItem>(id, user) is { } item)
+            {
+                var episode = item as Episode;
+                var file = string.IsNullOrEmpty(item.Path) || item.IsFolder ? null : System.IO.Path.GetFileName(item.Path);
+                result[id] = new DateFacts(item.Name ?? string.Empty, episode?.SeriesName, episode?.SeriesId, item.GetBaseItemKind().ToString(), item.PremiereDate, file, episode?.IndexNumberEnd);
+            }
+        }
+
+        return result;
+    }
+
+    /// <inheritdoc />
     public QueryResult<BaseItemDto>? Seasons(Guid userId, Guid seriesId, int startIndex, int limit)
     {
         if (User(userId) is not { } user || Visible<Series>(seriesId, user) is null)

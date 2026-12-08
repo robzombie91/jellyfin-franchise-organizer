@@ -20,13 +20,16 @@ public class FranchisesController : ControllerBase
     private readonly FranchiseStore _store;
     private readonly ReferenceResolver _resolver;
     private readonly IUserLibrary _library;
+    private readonly Storage.FranchiseSettings _settings;
 
     /// <summary>Initializes a new instance of the <see cref="FranchisesController"/> class.</summary>
     /// <param name="store">Store.</param>
     /// <param name="resolver">Resolver.</param>
     /// <param name="library">User-scoped library.</param>
-    public FranchisesController(FranchiseStore store, ReferenceResolver resolver, IUserLibrary library)
+    /// <param name="settings">Presentation settings (viewing mode visibility).</param>
+    public FranchisesController(FranchiseStore store, ReferenceResolver resolver, IUserLibrary library, Storage.FranchiseSettings settings)
     {
+        _settings = settings;
         _store = store;
         _resolver = resolver;
         _library = library;
@@ -135,10 +138,13 @@ public class FranchisesController : ControllerBase
     private FranchiseSummary Summary(Guid user, StoredFranchise franchise)
     {
         var collection = franchise.Document.CollectionId;
+        var (hidden, defaultMode) = _settings.ModesOf(franchise.Document.Id);
         return new FranchiseSummary(
             franchise.Document.Id,
             franchise.Document.Name,
-            collection is { } id && _library.CanSee(user, id) ? id : null);
+            collection is { } id && _library.CanSee(user, id) ? id : null,
+            hidden.Count == 0 ? null : hidden,
+            defaultMode);
     }
 
     private async Task<(StoredFranchise Franchise, List<(Guid SourceId, Guid ItemId)> Sources)> LoadVisible(Guid user, Guid id)

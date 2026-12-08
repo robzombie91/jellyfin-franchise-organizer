@@ -16,7 +16,9 @@ namespace Jellyfin.Plugin.FranchiseOrganizer.Hiding;
 /// <param name="MemberIds">The user's visible members; only filled when <paramref name="HideOriginals"/> is on.</param>
 /// <param name="SortName">The administrator's sort name for the card, or null to sort by <paramref name="Name"/>.</param>
 /// <param name="CustomPoster">Version of the administrator's uploaded poster when it is in use and present (the card then shows <c>Artwork/{id}/Poster?v=</c>; <paramref name="ImageItemId"/> stays the fallback), else null.</param>
-public sealed record LibraryEntry(Guid FranchiseId, string Name, Guid? CollectionId, IReadOnlyList<Guid> LibraryIds, Guid ImageItemId, bool HideOriginals, IReadOnlyList<Guid> MemberIds, string? SortName = null, string? CustomPoster = null);
+/// <param name="Members">The user's visible top-level members (series and films), always filled (Phase 9.4.3). The web client asks Jellyfin, as the user, for these items with the
+/// listing's own filters and sort fields, to decide whether the card matches the filters and where it sorts. Only items this user can already see; never used for hiding.</param>
+public sealed record LibraryEntry(Guid FranchiseId, string Name, Guid? CollectionId, IReadOnlyList<Guid> LibraryIds, Guid ImageItemId, bool HideOriginals, IReadOnlyList<Guid> MemberIds, string? SortName = null, string? CustomPoster = null, IReadOnlyList<Guid>? Members = null);
 
 /// <summary>What the franchise page shows besides its sections.</summary>
 /// <param name="Description">The administrator's own description, or null.</param>
@@ -116,7 +118,7 @@ public sealed class LibraryEntries
             var image = ChosenItem(doc, art.PosterSourceId, _resolver, members, _library.HasPrimaryImage) is { } chosenPoster ? chosenPoster
                 : collection is { } box && _library.HasPrimaryImage(box) ? box : members.FirstOrDefault(_library.HasPrimaryImage, members[0]);
             var hide = hiding.Contains(doc.Id) && collection is not null;
-            found.Add(new LibraryEntry(doc.Id, doc.Name, collection, libraries, image, hide, hide ? members : [], _settings.SortNameOf(doc.Id), CustomVersion(doc.Id, art.PosterCustom)));
+            found.Add(new LibraryEntry(doc.Id, doc.Name, collection, libraries, image, hide, hide ? members : [], _settings.SortNameOf(doc.Id), CustomVersion(doc.Id, art.PosterCustom), members));
         }
 
         return found.OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase).ThenBy(f => f.FranchiseId).ToList();

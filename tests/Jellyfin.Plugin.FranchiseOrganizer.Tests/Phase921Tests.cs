@@ -114,7 +114,23 @@ public sealed class Phase921Tests : IDisposable
         Assert.Equal("carousel", s.Layouts["chronological"]);
     }
 
+    [Fact]
+    public void TheInlineLayoutIsRememberedApartFromTheTimelineLayout()
+    {
+        var (u, f) = (Guid.NewGuid(), Guid.NewGuid());
+        Put(u, f, layouts: L(("manual", "list"), ("inline.manual", "grid")));
+        Put(u, f, layouts: L(("inline.flat", "carousel")));
+        var s = _prefs.Get(u, f)!;
+        Assert.Equal("list", s.Layouts!["manual"]);
+        Assert.Equal("grid", s.Layouts["inline.manual"]);
+        Assert.Equal("carousel", s.Layouts["inline.flat"]);
+        Assert.False(s.Layouts.ContainsKey("flat"));
+    }
+
     [Theory]
+    [InlineData("inline.table", "grid")]
+    [InlineData("inline.", "grid")]
+    [InlineData("inline.manual", "tiles")]
     [InlineData("table", "grid")]
     [InlineData("manual", "tiles")]
     [InlineData("manual", "")]

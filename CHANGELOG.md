@@ -2,6 +2,32 @@
 
 Not every development change is a published release. Check the [GitHub Releases](https://github.com/robzombie91/jellyfin-franchise-organizer/releases) page for tagged builds and downloadable artifacts.
 
+## 0.7.2.0 — 2026-12-07
+
+- Franchise cards in the Movies and Shows libraries follow the active sort and direction across every page: Name, Date added (a franchise counts as new as its newest member), Release date (as old as its first release) and Date episode added. Other sorts (Random, ratings, runtime, play count) keep showing the card once, first on the first page.
+- Library filters and the letter picker apply to franchise cards: a card is shown only when one of its members matches, as Jellyfin itself decides for the signed-in user.
+- Franchise cards appear on the main Movies and Shows tabs and the Movies Favorites tab only. They no longer duplicate the franchise's own collection on the Collections tab.
+- Library pages no longer briefly show the hidden original titles (or rearrange the grid) while the franchise cards are added.
+- No data or format changes; going back to 0.7.1.0 is safe.
+
+## 0.7.1.0
+
+- A Dates tab for administrators: diagnostics for the Chronological order with explained, advisory warnings; dates read from episode file names as suggestions; bulk corrections with preview, undo and redo, saved as your own sort dates. Jellyfin's metadata, media and NFO files are never changed.
+
+## 0.7.0.1
+
+- Film and series posters are shown as portrait cards beside landscape episode cards.
+
+## 0.7.0.0
+
+- Timelines load more by themselves as you scroll, with a navigation bar to search the whole viewing order and jump to a series, season, position or Next Up.
+- The inline episode browser offers List, Grid and Carousel in every mode.
+- Film posters are shown whole; large timelines are faster.
+
+## 0.6.2.0
+
+- Administrators can hide viewing modes and individual viewing orders from users, and choose a default viewing mode (Appearance and the viewing-order editor).
+
 ## 0.6.1.3
 
 - The browser tab shows the franchise name instead of "Page not found" while you browse a franchise.

@@ -46,6 +46,8 @@ public static class DocumentValidator
         if (doc.Views.Select(v => v.Id).Distinct().Count() != doc.Views.Count) { return "duplicate view id"; }
         if (doc.Views.Count is 0 or > MaxViews) { return "a franchise needs between 1 and 20 views"; }
 
+        if (doc.Views.All(v => v.Hidden) || doc.Views[0].Hidden) { return "the default viewing order must be visible"; }
+
         var kinds = doc.Sources.ToDictionary(x => x.Id, x => x.Ref.Kind);
         foreach (var view in doc.Views)
         {

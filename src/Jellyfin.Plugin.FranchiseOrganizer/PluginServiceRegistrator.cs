@@ -67,6 +67,7 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<DraftService>();
         serviceCollection.AddSingleton<Views.DraftDiagnostics>();
         serviceCollection.AddSingleton<Views.ViewBrowser>();
+        serviceCollection.AddSingleton<Views.DateDiagnostics>();
         serviceCollection.AddSingleton<AdminDescriber>();
         serviceCollection.AddSingleton<CollectionProjector>();
     }
