@@ -50,6 +50,15 @@ public sealed class UserPreferenceStore
     /// <summary>The layouts a mode may be shown in.</summary>
     public static readonly IReadOnlyList<string> LayoutNames = ["list", "grid", "carousel"];
 
+    /// <summary>Whether a mode's inline episode viewer starts collapsed or expanded ("viewer." keys).</summary>
+    public static readonly IReadOnlyList<string> ViewerStates = ["collapsed", "expanded"];
+
+    /// <summary>The poster shapes a layout may use ("poster." keys).</summary>
+    public static readonly IReadOnlyList<string> PosterShapes = ["landscape", "portrait"];
+
+    /// <summary>How artwork is sized in a layout ("art." keys): as each image is, or one uniform size.</summary>
+    public static readonly IReadOnlyList<string> ArtModes = ["original", "uniform"];
+
     private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, WriteIndented = true };
     private readonly string _folder;
     private readonly ILogger<UserPreferenceStore> _logger;
@@ -75,6 +84,23 @@ public sealed class UserPreferenceStore
     /// <param name="key">Key.</param>
     /// <returns>True if valid.</returns>
     public static bool ValidLayoutKey(string? key) => ValidMode(key) || (key is not null && key.StartsWith("inline.", StringComparison.Ordinal) && ValidMode(key["inline.".Length..]));
+
+    /// <summary>
+    /// Whether one entry of the layouts map is valid. Besides a layout key mapped to a layout, the map holds (older versions ignore these):
+    /// "viewer." and a mode mapped to collapsed or expanded; "poster." and a layout key mapped to landscape or portrait; "art." and a layout key
+    /// mapped to original or uniform.
+    /// </summary>
+    /// <param name="key">Key.</param>
+    /// <param name="value">Value.</param>
+    /// <returns>True if valid.</returns>
+    public static bool ValidLayoutPair(string? key, string? value)
+    {
+        if (key is null || value is null) { return false; }
+        if (key.StartsWith("viewer.", StringComparison.Ordinal)) { return ValidMode(key["viewer.".Length..]) && ViewerStates.Contains(value); }
+        if (key.StartsWith("poster.", StringComparison.Ordinal)) { return ValidLayoutKey(key["poster.".Length..]) && PosterShapes.Contains(value); }
+        if (key.StartsWith("art.", StringComparison.Ordinal)) { return ValidLayoutKey(key["art.".Length..]) && ArtModes.Contains(value); }
+        return ValidLayoutKey(key) && LayoutNames.Contains(value);
+    }
 
     /// <summary>The saved choice of a user for a franchise.</summary>
     /// <param name="user">User.</param>
@@ -120,7 +146,7 @@ public sealed class UserPreferenceStore
 
         foreach (var (m, l) in layouts ?? new Dictionary<string, string>())
         {
-            if (!ValidLayoutKey(m) || !LayoutNames.Contains(l)) { throw new FranchiseException(FranchiseError.Invalid, "layouts must map flat, grouped, manual or chronological (or inline. and one of them) to list, grid or carousel."); }
+            if (!ValidLayoutPair(m, l)) { throw new FranchiseException(FranchiseError.Invalid, "layouts must map flat, grouped, manual or chronological (or inline. and one of them) to list, grid or carousel, or viewer. and one of them to collapsed or expanded, or poster. (or poster.inline.) and one of them to landscape or portrait, or art. (or art.inline.) and one of them to original or uniform."); }
         }
 
         if (mode is not null && !ValidMode(mode)) { throw new FranchiseException(FranchiseError.Invalid, "mode must be flat, grouped, manual or chronological."); }

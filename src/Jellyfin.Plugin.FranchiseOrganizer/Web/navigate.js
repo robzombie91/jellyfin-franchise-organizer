@@ -72,3 +72,9 @@ export function positionIndex(text, total) {
   const n = Number(String(text).trim());
   return Number.isInteger(n) && n >= 1 && n <= total ? n - 1 : null;
 }
+
+// The first of a list's entries that shows on screen: the first whose bottom edge (viewport px) lies below `limit`, the top of the visible area (the scroll box's top
+// or the sticky toolbar's bottom, whichever is lower). Its position in `bottoms`, or -1 when none does.
+export function firstVisible(bottoms, limit) {
+  return bottoms.findIndex((b) => b > limit + 1);
+}

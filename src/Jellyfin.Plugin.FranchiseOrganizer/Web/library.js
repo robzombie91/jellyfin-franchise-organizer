@@ -8,7 +8,7 @@
 // playback, nor any request. Anything that goes wrong leaves the stock listing as Jellyfin drew it.
 import { sortKeyOf, detectOrderWith, placementWith } from './order.js';
 import { listingOf, sortOf, filterParams, letterParams, letterMatches, valueOf, franchiseValue, compareTuple, follows, FIELDS } from './sorting.js';
-import { artworkImage } from './dom.js';
+import { artworkImage, routeClick, routeTo } from './dom.js';
 const LISTING = /^#\/(movies|tv|list)(\?|$|\/)/;
 const dash = (id) => (id || '').replace(/-/g, '').toLowerCase();
 let observer = null;
@@ -42,10 +42,13 @@ function build(template, entry) {
   const scalable = c.querySelector('.cardScalable') || c;
   const link = Object.assign(document.createElement('a'), { className: 'foCardLink', href });
   link.setAttribute('aria-label', entry.Name);
+  // A plain click opens the franchise through Jellyfin's router, as its own cards do, so the entry carries the router's state and Back from it behaves (T27, D-054).
+  const viaRouter = (e) => { if (routeClick(e, href) && routeTo(href)) { e.preventDefault(); } };
+  link.addEventListener('click', viaRouter);
   scalable.append(link);
   const texts = c.querySelectorAll('.cardText');
   texts.forEach((t, i) => {
-    t.querySelectorAll('a').forEach((a) => { a.setAttribute('href', href); });
+    t.querySelectorAll('a').forEach((a) => { a.setAttribute('href', href); a.addEventListener('click', viaRouter); });
     const target = t.querySelector('bdi') || t.querySelector('a') || t;
     target.textContent = i === 0 ? entry.Name : 'Franchise';
   });

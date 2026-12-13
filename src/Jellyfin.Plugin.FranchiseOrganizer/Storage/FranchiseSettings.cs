@@ -85,6 +85,32 @@ public sealed class FranchiseSettings
     public (IReadOnlyList<string> Hidden, string? Default) ModesOf(Guid franchiseId)
         => Read(s => s.Modes.TryGetValue(franchiseId, out var m) ? (ModeNames.Where(n => m.Hidden.Contains(n)).ToList(), m.Default) : ([], null));
 
+    /// <summary>The valid inline viewer settings: every mode, season groups only, or off.</summary>
+    public static readonly IReadOnlyList<string> InlineViewerNames = ["all", "seasons", "disabled"];
+
+    /// <summary>Gets where the inline episode viewer appears on a franchise page. <c>all</c> unless set (franchises made before the setting existed keep the old behaviour).</summary>
+    /// <param name="franchiseId">Franchise.</param>
+    /// <returns>One of <see cref="InlineViewerNames"/>.</returns>
+    public string InlineViewerOf(Guid franchiseId)
+        => Read(s => s.InlineViewer.TryGetValue(franchiseId, out var v) && InlineViewerNames.Contains(v) ? v : "all");
+
+    /// <summary>
+    /// Gives a newly created franchise the default inline viewer setting (<c>seasons</c>). Best effort: if the settings file cannot be
+    /// written, the franchise is still created and simply uses <c>all</c>.
+    /// </summary>
+    /// <param name="franchiseId">The new franchise.</param>
+    public void SetNewFranchiseDefault(Guid franchiseId)
+    {
+        try
+        {
+            Apply(franchiseId, new PresentationChange(InlineViewer: "seasons"), null);
+        }
+        catch (Exception ex) when (ex is FranchiseException or IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(ex, "Could not store the default inline viewer setting for new franchise {FranchiseId}; it uses \"all\"", franchiseId);
+        }
+    }
+
     /// <summary>Whether a franchise hides its originals. Off unless set.</summary>
     /// <param name="franchiseId">Franchise.</param>
     /// <returns>True if on.</returns>
@@ -188,6 +214,7 @@ public sealed class FranchiseSettings
         changed |= s.SortNames.Remove(franchiseId);
         changed |= s.Artwork.Remove(franchiseId);
         changed |= s.Modes.Remove(franchiseId);
+        changed |= s.InlineViewer.Remove(franchiseId);
         return changed;
     });
 
@@ -213,6 +240,12 @@ public sealed class FranchiseSettings
         var sortName = change.SortName is null ? null : NormalizeSortName(change.SortName);
         var libraries = change.DisplayLibraries is null ? null : NormalizeLibraries(change.DisplayLibraries);
         var modes = NormalizeModes(change.HiddenModes, change.DefaultMode);
+        var inlineViewer = change.InlineViewer?.Trim();
+        if (inlineViewer is not null && !InlineViewerNames.Contains(inlineViewer))
+        {
+            throw new FranchiseException(FranchiseError.Invalid, $"\"{inlineViewer}\" is not an inline viewer setting.");
+        }
+
         lock (_gate)
         {
             var state = Load();
@@ -232,6 +265,7 @@ public sealed class FranchiseSettings
                 if (libraries is not null) { changed |= SetLibraries(s, franchiseId, libraries); }
                 if (change.Artwork is { } art) { changed |= SetArt(s, franchiseId, art); }
                 if (change.HiddenModes is not null || change.DefaultMode is not null) { changed |= SetModes(s, franchiseId, modes, change.HiddenModes is not null, change.DefaultMode is not null); }
+                if (inlineViewer is not null) { changed |= SetInlineViewer(s, franchiseId, inlineViewer); }
                 return changed;
             });
             return VersionOf(_state!, franchiseId);
@@ -276,6 +310,15 @@ public sealed class FranchiseSettings
         return true;
     }
 
+    // "all" is the default, so it is stored as no entry.
+    private static bool SetInlineViewer(State s, Guid id, string value)
+    {
+        if (value == "all") { return s.InlineViewer.Remove(id); }
+        if (s.InlineViewer.TryGetValue(id, out var old) && old == value) { return false; }
+        s.InlineViewer[id] = value;
+        return true;
+    }
+
     private static List<Library.DisplayLibrary> NormalizeLibraries(IEnumerable<Library.DisplayLibrary> libraries)
         => libraries.Where(l => l.Id != Guid.Empty).DistinctBy(l => l.Id).OrderBy(l => l.Id).ToList();
 
@@ -308,7 +351,7 @@ public sealed class FranchiseSettings
         var art = s.Artwork.GetValueOrDefault(id);
         var libraries = s.Display.TryGetValue(id, out var l) ? string.Join(",", l.Select(x => $"{x.Id:N}|{x.Name}|{string.Join("/", x.Locations ?? [])}")) : string.Empty;
         var modes = s.Modes.GetValueOrDefault(id);
-        var canonical = (modes is null ? string.Empty : $"m={string.Join("|", modes.Hidden)}/{modes.Default};") + $"h={s.Hide.Contains(id)};n={s.NotInLibrary.Contains(id)};d={s.Descriptions.GetValueOrDefault(id)};s={s.SortNames.GetValueOrDefault(id)};l={libraries};p={art?.PosterSourceId:N};b={art?.BackdropSourceId:N}" + (art?.PosterCustom is null && art?.BackdropCustom is null ? string.Empty : $";pc={art?.PosterCustom?.Sha256};bc={art?.BackdropCustom?.Sha256}");
+        var canonical = (s.InlineViewer.TryGetValue(id, out var inline) ? $"i={inline};" : string.Empty) + (modes is null ? string.Empty : $"m={string.Join("|", modes.Hidden)}/{modes.Default};") + $"h={s.Hide.Contains(id)};n={s.NotInLibrary.Contains(id)};d={s.Descriptions.GetValueOrDefault(id)};s={s.SortNames.GetValueOrDefault(id)};l={libraries};p={art?.PosterSourceId:N};b={art?.BackdropSourceId:N}" + (art?.PosterCustom is null && art?.BackdropCustom is null ? string.Empty : $";pc={art?.PosterCustom?.Sha256};bc={art?.BackdropCustom?.Sha256}");
         return "\"" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)), 0, 8).ToLowerInvariant() + "\"";
     }
 
@@ -405,6 +448,9 @@ public sealed class FranchiseSettings
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public Dictionary<Guid, ModeVisibility>? Modes { get; set; }
 
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public Dictionary<Guid, string>? InlineViewer { get; set; }
+
         [JsonExtensionData]
         public Dictionary<string, JsonElement>? Extra { get; set; }
     }
@@ -425,6 +471,8 @@ public sealed class FranchiseSettings
 
         public Dictionary<Guid, ModeVisibility> Modes { get; init; } = [];
 
+        public Dictionary<Guid, string> InlineViewer { get; init; } = [];
+
         public Dictionary<string, JsonElement>? Extra { get; init; }
 
         public static State From(Content c) => new()
@@ -436,6 +484,7 @@ public sealed class FranchiseSettings
             SortNames = c.SortNames ?? [],
             Artwork = c.Artwork ?? [],
             Modes = c.Modes ?? [],
+            InlineViewer = c.InlineViewer ?? [],
             Extra = c.Extra,
         };
 
@@ -448,6 +497,7 @@ public sealed class FranchiseSettings
             SortNames = new Dictionary<Guid, string>(SortNames),
             Artwork = new Dictionary<Guid, FranchiseArtwork>(Artwork),
             Modes = new Dictionary<Guid, ModeVisibility>(Modes),
+            InlineViewer = new Dictionary<Guid, string>(InlineViewer),
             Extra = Extra is null ? null : new Dictionary<string, JsonElement>(Extra),
         };
 
@@ -460,6 +510,7 @@ public sealed class FranchiseSettings
             SortNames = SortNames.Count == 0 ? null : SortNames,
             Artwork = Artwork.Count == 0 ? null : Artwork,
             Modes = Modes.Count == 0 ? null : Modes,
+            InlineViewer = InlineViewer.Count == 0 ? null : InlineViewer,
             Extra = Extra is { Count: > 0 } ? Extra : null,
         };
     }
@@ -490,4 +541,5 @@ public sealed record ModeVisibility(IReadOnlyList<string> Hidden, string? Defaul
 /// <param name="Artwork">Artwork choice (both null = automatic).</param>
 /// <param name="HiddenModes">Viewing modes hidden from users (empty shows all; null leaves it as it is).</param>
 /// <param name="DefaultMode">Default viewing mode (empty clears it; null leaves it as it is).</param>
-public sealed record PresentationChange(bool? ShowInLibrary = null, bool? HideOriginals = null, string? Description = null, string? SortName = null, IReadOnlyList<Library.DisplayLibrary>? DisplayLibraries = null, FranchiseArtwork? Artwork = null, IReadOnlyList<string>? HiddenModes = null, string? DefaultMode = null);
+/// <param name="InlineViewer">Where the inline episode viewer appears: all, seasons or disabled (null leaves it as it is).</param>
+public sealed record PresentationChange(bool? ShowInLibrary = null, bool? HideOriginals = null, string? Description = null, string? SortName = null, IReadOnlyList<Library.DisplayLibrary>? DisplayLibraries = null, FranchiseArtwork? Artwork = null, IReadOnlyList<string>? HiddenModes = null, string? DefaultMode = null, string? InlineViewer = null);

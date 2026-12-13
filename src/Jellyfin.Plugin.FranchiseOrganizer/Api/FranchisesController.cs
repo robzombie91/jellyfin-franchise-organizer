@@ -144,7 +144,8 @@ public class FranchisesController : ControllerBase
             franchise.Document.Name,
             collection is { } id && _library.CanSee(user, id) ? id : null,
             hidden.Count == 0 ? null : hidden,
-            defaultMode);
+            defaultMode,
+            _settings.InlineViewerOf(franchise.Document.Id));
     }
 
     private async Task<(StoredFranchise Franchise, List<(Guid SourceId, Guid ItemId)> Sources)> LoadVisible(Guid user, Guid id)

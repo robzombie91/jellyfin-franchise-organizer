@@ -13,6 +13,34 @@ export function h(tag, attrs, ...kids) {
 // A Material icon (the font Jellyfin Web itself loads), always decorative: the control that holds it carries the accessible name.
 export const icon = (name, extra = '') => h('span', { class: `material-icons foIc ${extra}`.trim(), 'aria-hidden': 'true' }, name);
 
+// What Jellyfin Web's item menu reads from a card (its itemShortcuts, on a right-click inside an emby-itemscontainer): the original item's id, type and server.
+// Only cards that open a Jellyfin item carry it.
+export const itemData = (item, serverId = item?.ServerId || globalThis.ApiClient?.serverId()) =>
+  (item?.Id ? { 'data-id': item.Id, 'data-serverid': serverId, 'data-type': item.Type, 'data-isfolder': String(!!item.IsFolder) } : {});
+
+// The link to an item's details page in the form Jellyfin's own cards use (appRouter.getRouteUrl): '#/details?id=<Id>&serverId=<server>'.
+export const itemHref = (item, serverId = item?.ServerId || globalThis.ApiClient?.serverId()) =>
+  `#/details?id=${encodeURIComponent(item.Id)}${serverId ? `&serverId=${encodeURIComponent(serverId)}` : ''}`;
+
+// Whether a click on an in-app link ('#/...') is a plain activation the page may hand to Jellyfin's router (T27, D-054): main button, no modifier (those open a new tab
+// or window), not already handled, no target. Anything else keeps the browser's default.
+export const routeClick = (e, href) => !!e && e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && !e.defaultPrevented &&
+  typeof href === 'string' && href.startsWith('#/');
+
+// Navigates to an in-app route through Jellyfin's router (window.Emby.Page, its appRouter), the way its own links do, so the history entry carries the router's state
+// and Back behaves as on Jellyfin's pages. Without the router: false, and the caller falls back to the plain link or hash.
+export function routeTo(href) {
+  const page = globalThis.Emby?.Page;
+  if (!page || typeof page.show !== 'function') { return false; }
+  page.show(href);
+  return true;
+}
+
+// Where Jellyfin's visible header ends (T30): the largest bottom of the visible header boxes ({ top, bottom, visible }) that start in the top half of the viewport,
+// rounded up; 0 when none is visible. A box above the viewport or a header placed lower down (a bottom bar) does not count.
+export const headerBottom = (boxes, viewportHeight) =>
+  Math.ceil(Math.max(0, ...(boxes || []).filter((b) => b && b.visible && b.bottom > 0 && b.top < viewportHeight / 2).map((b) => b.bottom)));
+
 // "1 viewing order", "2 viewing orders": the count with its correctly inflected noun.
 export const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 

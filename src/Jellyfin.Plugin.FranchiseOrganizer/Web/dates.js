@@ -109,6 +109,8 @@ export function createDatesEditor({ franchiseId, detail, confirm, explain, notif
   const table = h('div', { class: 'foDtTableWrap' });
   const pager = h('div', { class: 'foDtPager' });
   const bar = h('div', { class: 'foWsSavebar', role: 'region', 'aria-label': 'Unsaved date changes', hidden: true });
+  // One date box for the editor's life: the bulk toolbar is repainted whenever a row is ticked, and a new box each time lost a date typed before the selection.
+  const dateIn = h('input', { type: 'date', class: 'foInput foDtDate', 'aria-label': 'Date for the selected entries', min: '1900-01-01', max: '2099-12-31' });
 
   const view = () => draft.doc.Views.find((v) => v.Id === viewId) || draft.doc.Views[0];
 
@@ -229,7 +231,6 @@ export function createDatesEditor({ franchiseId, detail, confirm, explain, notif
   function paintBulk() {
     const r = report?.Report;
     const n = selected.size;
-    const dateIn = h('input', { type: 'date', class: 'foInput foDtDate', 'aria-label': 'Date for the selected entries', min: '1900-01-01', max: '2099-12-31' });
     const pageRows = r?.Rows || [];
     fill(bulk, h('span', { class: 'foWsChip', role: 'status' }, n ? `${plural(n, 'entry', 'entries')} selected` : 'Nothing selected'),
       h('button', { type: 'button', class: 'emby-button raised', disabled: !pageRows.length, onclick: () => { for (const x of pageRows) { selected.set(x.ItemId, match(x)); } paintAll(); } }, 'Select page'),
