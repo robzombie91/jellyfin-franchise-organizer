@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "0.7.2.9",
+        "changelog": "0.7.2.9: administrators choose where the inline episode browser appears for each franchise (every mode, season groups only, or off; new franchises start with season groups only), and each user's choice of a collapsed or expanded inline browser, landscape or portrait posters, and original or uniform artwork is remembered per mode. 0.7.2.0: franchise cards in the Movies and Shows libraries follow the active sort, filters and letter on every page, appear only on the main and Favorites tabs, and library pages no longer flash the hidden original titles. 0.7.1.0: a Dates tab for administrators (date diagnostics and bulk corrections; Jellyfin metadata is never changed).",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://github.com/robzombie91/jellyfin-franchise-organizer/releases/download/v0.7.2.9/FranchiseOrganizer_0.7.2.9.zip",
+        "checksum": "62A02FC2D4B77110EE2B01990A7D3F1D",
+        "timestamp": "2026-12-13T23:24:33Z"
+      },
+      {
         "version": "0.7.2.0",
         "changelog": "0.7.2.0: franchise cards in the Movies and Shows libraries follow the active sort (name, date added, release date, date episode added), filters and letter on every page, appear only on the main and Favorites tabs, and library pages no longer flash the hidden original titles. 0.7.1.0: a Dates tab for administrators (date diagnostics and bulk corrections; Jellyfin metadata is never changed). 0.7.0.x: timelines load more as you scroll, with a navigation bar; List, Grid and Carousel in the inline episode browser; portrait posters beside episode cards. 0.6.2.0: administrators can hide viewing modes and viewing orders from users and choose a default mode.",
         "targetAbi": "12.4.0.0",
