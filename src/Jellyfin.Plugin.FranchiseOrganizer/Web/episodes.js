@@ -1,8 +1,8 @@
-// The inline episode browser of the franchise page (Seasons and, since 0.6.1.0, By series): selectors and the episode cards in one of three layouts, "carousel" (one
-// horizontally scrolling row; 0.6.x called it "grid"), "grid" (a wrapping grid that grows down the page, since 0.7.0.0) or "list" (a vertical list), drawn from the flat sections the page
+// The inline episode browser of the franchise page (Seasons and, since 0.6.1.0, By series): selectors and the episode cards in one of two layouts, "grid" (a wrapping grid that grows down the page) or "list" (a vertical list); a stored "carousel" reads as Grid (D-059). Drawn from the flat sections the page
 // already fetched. Selecting a season loads that season's episodes only (bounded requests, cached); nothing else on the page is redrawn.
 // Everything it starts (observers, in-flight loads) is stopped by destroy(). Playback always uses the original item ids.
-import { h, icon } from './dom.js';
+import { h, icon, itemData, itemHref } from './dom.js';
+import { landscapeOf, ART_TYPES } from './prefs.js';
 import { entryKey, entryLabel, seriesCount, isSeason, isStandalone, isGroup, chooseDefault, hostEntry, loadTarget, queueFrom, episodeNumber, runtime, progressPercent, CATEGORY, TICKS } from './seasons.js';
 
 const PAGE = 50;     // cards loaded when a season opens and by each scroll to the end
@@ -11,7 +11,8 @@ const MAX_QUEUE = 300; // the most entries queued when playing from a card
 const dash = (id) => (id || '').replace(/-/g, '').toLowerCase();
 let instances = 0;
 
-const imageUrl = (item, height) => {
+const imageUrl = (item, height, land = null) => {
+  if (land) { return ApiClient.getImageUrl(land.id, { type: land.type, maxHeight: height, tag: land.tag, quality: 85 }); }
   if (item?.ImageTags?.Primary) { return ApiClient.getImageUrl(item.Id, { type: 'Primary', maxHeight: height, tag: item.ImageTags.Primary, quality: 85 }); }
   if (item?.ParentThumbImageTag && item.ParentThumbItemId) { return ApiClient.getImageUrl(item.ParentThumbItemId, { type: 'Thumb', maxHeight: height, tag: item.ParentThumbImageTag, quality: 85 }); }
   if (item?.SeriesPrimaryImageTag && item.SeriesId) { return ApiClient.getImageUrl(item.SeriesId, { type: 'Primary', maxHeight: height, tag: item.SeriesPrimaryImageTag, quality: 85 }); }
@@ -24,9 +25,9 @@ export function createEpisodeBrowser(ctx) {
   if (!entries.some(isSeason)) { return null; } // movies (and groups) only: the page shows its shelves instead
   const multi = seriesCount(ctx.sections) > 1;
   const bySeries = ctx.mode === 'grouped';  // By series: a series selector first, then the seasons of that series only
-  const known = (l) => (l === 'list' || l === 'grid' ? l : 'carousel');
+  const known = (l) => (l === 'list' || l === 'grid' ? l : 'grid'); // Carousel was removed (D-059): a stored "carousel" reads as Grid
   let layout = known(ctx.layout);
-  const vertical = () => layout !== 'carousel'; // list and grid grow down the page (its own scroll); the carousel scrolls sideways
+  const vertical = () => true; // list and grid grow down the page (its own scroll)
   const seriesId = (s) => (isSeason(s) ? 'n' + dash(s.NodeId) : entryKey(s));
   const seriesList = [];
   if (bySeries) {
@@ -42,7 +43,7 @@ export function createEpisodeBrowser(ctx) {
   const nextId = () => (nextEntry?.Item ? dash(nextEntry.Item.Id) : null);
   const byKey = new Map(entries.map((s) => [entryKey(s), s]));
   const cache = new Map(); // key -> { items, total, pending, fresh }
-  let readied = false, current = null, generation = 0, observer = null, lazy = null, scrollQueued = false, destroyed = false, refreshing = false;
+  let readied = false, current = null, generation = 0, observer = null, lazy = null, destroyed = false, refreshing = false;
   const hostKey = () => { const hit = hostEntry(entries, nextEntry); return hit ? entryKey(hit) : null; };
 
   const select = h('select', { class: 'emby-select-withcolor foSeasonSelect', 'aria-label': bySeries ? 'Season of the series' : 'Season', onchange: (e) => choose(e.target.value) });
@@ -73,24 +74,16 @@ export function createEpisodeBrowser(ctx) {
   // The list holds only cards (and the invisible sentinel); loading, empty and error notices live beside it, so assistive technology never meets a "list" of notices.
   const row = h('div', { class: 'foEpRow', role: 'list', tabindex: '-1', 'aria-label': 'Episodes', onkeydown: rowKeys });
   const note = h('div', { class: 'foRowNote foHint', 'aria-live': 'polite' });
-  const prev = h('button', { type: 'button', class: 'foScroll foScrollPrev emby-button', 'aria-label': 'Scroll episodes left', onclick: () => by(-1) }, icon('chevron_left'));
-  const nextBtn = h('button', { type: 'button', class: 'foScroll foScrollNext emby-button', 'aria-label': 'Scroll episodes right', onclick: () => by(1) }, icon('chevron_right'));
   const foot = h('div', { class: 'foBrowserFoot foHint', 'aria-live': 'polite' });
   const panel = h('div', { class: 'foRowWrap', id: `${uid}-panel`, role: 'tabpanel', 'aria-label': 'Episodes of the selected season' }, row, note);
   const root = h('section', { class: 'foBrowser' + (layout === 'list' ? ' foLayout-list' : layout === 'grid' ? ' foLayout-grid' : ''), 'aria-label': 'Episodes' },
-    h('div', { class: 'foBrowserHead' }, seriesSelect, controls, h('div', { class: 'foBrowserTools' }, ctx.layoutControl || null, h('div', { class: 'foScrollBar' }, prev, nextBtn))), panel, foot);
+    h('div', { class: 'foBrowserHead' }, seriesSelect, controls, h('div', { class: 'foBrowserTools' }, ctx.layoutControl || null)), panel, foot);
   row.classList.toggle('foEpList', layout === 'list');
   row.classList.toggle('foEpGrid', layout === 'grid');
   if (!bySeries) { fillSeasons(entries); }
 
   const reduce = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  const by = (dir) => row.scrollBy({ left: dir * Math.max(200, row.clientWidth * 0.85), behavior: reduce() ? 'auto' : 'smooth' });
-  function updateArrows() {
-    prev.disabled = row.scrollLeft <= 2;
-    nextBtn.disabled = row.scrollLeft + row.clientWidth >= row.scrollWidth - 2;
-    scrollQueued = false;
-  }
-  row.addEventListener('scroll', () => { ctx.onScroll?.(row.scrollLeft); if (!scrollQueued) { scrollQueued = true; requestAnimationFrame(updateArrows); } }, { passive: true });
+  row.addEventListener('scroll', () => ctx.onScroll?.(row.scrollLeft), { passive: true });
   function rowKeys(e) {
     const links = [...row.querySelectorAll('.foEpLink')]; const i = links.indexOf(document.activeElement);
     const across = layout === 'grid' ? Math.max(1, links.filter((l) => l.offsetTop === links[0].offsetTop).length) : 1; // a grid's row width, for Up and Down
@@ -134,19 +127,22 @@ export function createEpisodeBrowser(ctx) {
     const num = episodeNumber(item);
     const mins = runtime(item);
     const kind = item.Type === 'Episode' ? null : (CATEGORY[byKey.get(key)?.Category] || (item.Type === 'Movie' ? 'Movie' : item.Type));
-    const src = imageUrl(item, item.Type === 'Episode' ? 260 : 400);
+    const uniform = ART_TYPES.has(item.Type); // the uniform 16:9 look (D-059): every card is 16:9, the poster only where there is no landscape image
+    const land = uniform ? landscapeOf(item) : null;
+    const src = imageUrl(item, item.Type === 'Episode' ? 260 : land ? 300 : 400, land);
     const name = item.Name || 'Untitled';
     const origin = item.SeriesName && (multi || item.Type !== 'Episode') ? item.SeriesName : null;
     const resume = pct !== null;
     const spoken = [num, name, kind, mins ? `${mins} minutes` : null, item.UserData?.Played ? 'watched' : null, resume ? `${pct}% watched` : null].filter(Boolean).join(', ');
-    const thumb = h('div', { class: 'foEpImage' + (item.Type === 'Movie' || item.Type === 'Series' || item.Type === 'BoxSet' ? ' foPosterFit' : '') }, // a film's poster is shown whole (2:3 in the 16:9 frame)
+    const posterCard = !uniform && (item.Type === 'Movie' || item.Type === 'Series' || item.Type === 'BoxSet');
+    const thumb = h('div', { class: 'foEpImage' + (posterCard || (uniform && !land) ? ' foPosterFit' : '') }, // a film's poster is shown whole (2:3 in the 16:9 frame)
       src ? h('img', { 'data-src': src, alt: '', decoding: 'async', onerror: (e) => e.target.replaceWith(icon(item.Type === 'Movie' ? 'movie' : 'videocam', 'foEpIcon')) }) : icon(item.Type === 'Movie' ? 'movie' : 'videocam', 'foEpIcon'),
       item.UserData?.Played ? h('span', { class: 'foBadge foPlayed', title: 'Watched' }, icon('check'), h('span', { class: 'foSr' }, 'Watched')) : null,
       kind ? h('span', { class: 'foTag' }, kind) : null,
       pct !== null ? h('div', { class: 'foProgress', title: `${pct}% watched` }, h('div', { style: `width:${pct}%` })) : null);
     const isNext = nextId() && dash(item.Id) === nextId();
-    return h('div', { class: 'foEp' + (isNext ? ' foNextUp' : '') + (item.Type === 'Movie' || item.Type === 'Series' || item.Type === 'BoxSet' ? ' foEpPoster' : ''), role: 'listitem', 'data-id': item.Id },
-      h('a', { class: 'foEpLink', href: '#/details?id=' + item.Id, 'aria-label': spoken }, thumb,
+    return h('div', { class: 'foEp' + (isNext ? ' foNextUp' : '') + (posterCard ? ' foEpPoster' : ''), role: 'listitem', ...itemData(item) }, // data-id and the rest of what Jellyfin's item menu reads
+      h('a', { class: 'foEpLink', href: itemHref(item), 'aria-label': spoken }, thumb,
         h('div', { class: 'foEpText' },
           h('div', { class: 'foEpNum' }, num || (kind || ''), isNext ? h('span', { class: 'foNextTag' }, ' · Next up') : null),
           h('div', { class: 'foEpTitle', title: name }, name),
@@ -175,7 +171,6 @@ export function createEpisodeBrowser(ctx) {
     } else { observer?.disconnect(); }
     const shown = c.items.length;
     foot.textContent = c.total ? `${shown < c.total ? `${shown} of ${c.total}` : c.total} ${byKey.get(key)?.Kind === 'Item' ? 'entry' : c.total === 1 ? 'entry' : 'entries'}` : '';
-    requestAnimationFrame(updateArrows);
   }
   async function fill(key) {
     const g = generation;
@@ -228,7 +223,6 @@ export function createEpisodeBrowser(ctx) {
       for (let guard = 0; vertical() && !readied && ctx.wantTop && scroller && scroller.scrollHeight < ctx.wantTop + scroller.clientHeight && c.items.length < c.total && guard < 40; guard++) { if (!(await more(key, c.items.length + REQUEST)) || g !== generation) { break; } paint(key); }
       if (g !== generation || destroyed) { return; }
       if (restoreLeft) { row.scrollLeft = restoreLeft; } else if (target) { row.scrollLeft = Math.max(0, target.offsetLeft - row.clientWidth / 2 + target.clientWidth / 2 - row.offsetLeft); }
-      updateArrows();
       if (!readied) { readied = true; ctx.onReady?.(); }
     } catch (e) {
       if (g !== generation) { return; }
@@ -270,7 +264,6 @@ export function createEpisodeBrowser(ctx) {
       row.replaceChildren(); paint(key);
       row.scrollLeft = left;
       if (focused) { row.querySelector(`.foEp[data-id="${focused}"] .foEpLink`)?.focus({ preventScroll: true }); }
-      updateArrows();
     } catch { /* keep what is shown; the next return tries again */ } finally { refreshing = false; }
   }
 
@@ -295,7 +288,7 @@ export function createEpisodeBrowser(ctx) {
   // The first card the user can see stays where it is on the screen (the page is moved by exactly the distance it moved), so switching at the top of the page moves nothing.
   function setLayout(next) {
     next = known(next);
-    if (next === layout || destroyed) { return; }
+    if (destroyed || next === layout) { return; }
     const card = (id) => (id ? [...row.querySelectorAll('.foEp')].find((x) => x.dataset.id === id) : null);
     const anchor = firstVisibleId();
     const before = card(anchor)?.getBoundingClientRect().top;
@@ -312,7 +305,6 @@ export function createEpisodeBrowser(ctx) {
     if (vertical()) { row.scrollLeft = 0; } else if (el) { row.scrollLeft = Math.max(0, el.offsetLeft - row.offsetLeft); }
     const scroller = ctx.scroller?.();
     if (el && scroller && before !== undefined) { scroller.scrollTop += el.getBoundingClientRect().top - before; }
-    updateArrows();
   }
 
   const start = chooseDefault(entries, nextEntry, ctx.saved?.key);

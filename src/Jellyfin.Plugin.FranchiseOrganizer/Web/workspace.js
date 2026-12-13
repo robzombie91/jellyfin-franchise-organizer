@@ -102,7 +102,7 @@ export async function open(ctx) {
     showInLibrary: p.ShowInLibrary, hideOriginals: p.HideOriginals, description: p.Description || '', sortName: p.SortName || '',
     posterMode: p.PosterMode || 'auto', poster: p.PosterItemId ? dash(p.PosterItemId) : '', posterUpload: '',
     backdropMode: p.BackdropMode || 'auto', backdrop: p.BackdropItemId ? dash(p.BackdropItemId) : '', backdropUpload: '',
-    libs: (p.DisplayLibraryIds || []).map(dash), hiddenModes: [...(p.HiddenModes || [])], defaultMode: p.DefaultMode || '' });
+    libs: (p.DisplayLibraryIds || []).map(dash), hiddenModes: [...(p.HiddenModes || [])], defaultMode: p.DefaultMode || '', inlineViewer: p.InlineViewer || 'all' });
   // Another administrator (or tab) changed the presentation settings first: fetch the latest, keep every field I changed, take the server's value for the rest.
   const reapply = async () => {
     try {
@@ -146,6 +146,7 @@ export async function open(ctx) {
     if (changed('description')) { body.Description = d.description.trim(); }
     if (changed('sortName')) { body.SortName = d.sortName.trim(); }
     if (changed('hiddenModes') || changed('defaultMode')) { body.HiddenModes = d.hiddenModes; body.DefaultMode = d.defaultMode; }
+    if (changed('inlineViewer')) { body.InlineViewer = d.inlineViewer; }
     if (changed('libs')) { body.DisplayLibraryIds = libs.filter((l) => d.libs.includes(dash(l.ItemId))).map((l) => l.ItemId); }
     // Each slot is its own choice: automatic, a franchise member, or an uploaded image (the staging token, or "custom" alone to keep the stored one).
     for (const slot of ['poster', 'backdrop']) {
@@ -349,8 +350,16 @@ export async function open(ctx) {
           h('option', { value: '', selected: !d.defaultMode }, 'Automatic (Seasons when shown)'),
           enabled.map(([m, label]) => h('option', { value: m, selected: d.defaultMode === m }, label)))),
       h('p', { class: 'foHint' }, 'Shown to users who have not chosen a mode yet, or whose remembered mode is hidden.'));
+    // Inline episode viewer: in which viewing modes the franchise page offers it (all / seasons = Seasons and By series only / disabled). Presentation only, like the modes above.
+    const VIEWER_LIST = [['all', 'All viewing modes'], ['seasons', 'Seasons and By series only'], ['disabled', 'Disabled']];
+    const viewerCard = h('div', { class: 'foWsCard foViewerCard' }, h('h3', {}, 'Inline episode viewer'),
+      h('div', { class: 'foFormRow' }, h('label', { for: 'foWsInlineViewer' }, 'Inline episode viewer '),
+        h('select', { id: 'foWsInlineViewer', class: 'foInput', 'aria-describedby': 'foWsInlineViewerHint', onchange: (e) => { d.inlineViewer = e.target.value; touch(); } },
+          VIEWER_LIST.map(([v, label]) => h('option', { value: v, selected: d.inlineViewer === v }, label)))),
+      h('p', { class: 'foHint', id: 'foWsInlineViewerHint' }, 'Where users can browse episodes inline on the franchise page; elsewhere episodes open on their own page. Nothing is deleted.'));
     return h('div', {},
       modesCard,
+      viewerCard,
       h('div', { class: 'foWsCard' }, h('h3', {}, 'Description'),
         h('textarea', { class: 'foInput foDescription', rows: 3, maxlength: 4000, 'aria-label': 'Description', oninput: (e) => { d.description = e.target.value; bar(); } }, d.description),
         h('p', { class: 'foHint' }, 'Left empty, the first member’s own description is shown. Stored in this plugin only.')),

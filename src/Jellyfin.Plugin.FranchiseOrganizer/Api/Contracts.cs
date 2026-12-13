@@ -20,7 +20,8 @@ public record Page<T>(IReadOnlyList<T> Items, int TotalRecordCount, int StartInd
 /// <param name="CollectionId">BoxSet, if visible to the user.</param>
 /// <param name="HiddenModes">Viewing modes the administrator hid on the franchise page (a presentation choice, not access control).</param>
 /// <param name="DefaultMode">The administrator's default viewing mode, or null.</param>
-public record FranchiseSummary(Guid Id, string Name, Guid? CollectionId, IReadOnlyList<string>? HiddenModes = null, string? DefaultMode = null);
+/// <param name="InlineViewer">Where the inline episode viewer appears: all, seasons or disabled.</param>
+public record FranchiseSummary(Guid Id, string Name, Guid? CollectionId, IReadOnlyList<string>? HiddenModes = null, string? DefaultMode = null, string InlineViewer = "all");
 
 /// <summary>A visible source and its native item.</summary>
 /// <param name="SourceId">Source ID.</param>
@@ -98,7 +99,8 @@ public record HidingSetting(bool Enabled);
 /// <param name="BackdropUpload">Write: the same for the backdrop.</param>
 /// <param name="PosterCustom">Read: the uploaded poster, if any.</param>
 /// <param name="BackdropCustom">Read: the uploaded backdrop, if any.</param>
-public record PresentationSetting(bool ShowInLibrary, bool HideOriginals, string? Description = null, IReadOnlyList<Guid>? DisplayLibraryIds = null, string? Warning = null, string? SortName = null, Guid? PosterItemId = null, Guid? BackdropItemId = null, bool ArtworkChosen = false, string? Version = null, string? SettingsProblem = null, string? PosterMode = null, string? BackdropMode = null, string? PosterUpload = null, string? BackdropUpload = null, CustomArtworkInfo? PosterCustom = null, CustomArtworkInfo? BackdropCustom = null, IReadOnlyList<string>? HiddenModes = null, string? DefaultMode = null);
+/// <param name="InlineViewer">Where the inline episode viewer appears: <c>all</c> (every mode), <c>seasons</c> (season groups only) or <c>disabled</c>. Reading always returns it. Writing: null leaves it as it is.</param>
+public record PresentationSetting(bool ShowInLibrary, bool HideOriginals, string? Description = null, IReadOnlyList<Guid>? DisplayLibraryIds = null, string? Warning = null, string? SortName = null, Guid? PosterItemId = null, Guid? BackdropItemId = null, bool ArtworkChosen = false, string? Version = null, string? SettingsProblem = null, string? PosterMode = null, string? BackdropMode = null, string? PosterUpload = null, string? BackdropUpload = null, CustomArtworkInfo? PosterCustom = null, CustomArtworkInfo? BackdropCustom = null, IReadOnlyList<string>? HiddenModes = null, string? DefaultMode = null, string? InlineViewer = null);
 
 /// <summary>An uploaded image of a franchise.</summary>
 /// <param name="Version">Changes with the content (image URLs carry it as <c>v</c>).</param>

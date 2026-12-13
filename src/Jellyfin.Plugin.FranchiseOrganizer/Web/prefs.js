@@ -95,6 +95,25 @@ export function createPrefs(request, hooks = {}) {
   };
 }
 
+// The inline episode viewer of a mode, shown or hidden (9.4.4): kept under "viewer.<mode>" in the layouts map. Only "collapsed" hides it; no value is the default, shown.
+export const viewerOpen = (layouts, mode) => layouts?.['viewer.' + mode] !== 'collapsed';
+// The change that remembers the user's choice of showing or hiding a mode's viewer.
+export const viewerChange = (mode, open) => ({ layouts: { ['viewer.' + mode]: open ? 'expanded' : 'collapsed' } });
+// Whether a mode offers the inline episode viewer at all, from the franchise's InlineViewer setting (T18): "disabled" nowhere, "seasons" only in Seasons and
+// By series (flat, grouped); anything else (absent, "all", unknown) everywhere.
+export const viewerAvailable = (setting, mode) => (setting === 'disabled' ? false : setting === 'seasons' ? mode === 'flat' || mode === 'grouped' : true);
+
+// The uniform 16:9 look is the only look (D-059): stored "art.*" and "poster.*" layout keys are left in the store, never read and never rewritten by this client.
+// Item types whose own artwork is a poster (2:3); the landscape art replaces it in a 16:9 card.
+export const ART_TYPES = new Set(['Movie', 'Series', 'BoxSet', 'Season', 'Trailer']);
+// The landscape image of such an item: a movie's first Backdrop, else its Thumb (T53); other types Thumb, else Backdrop; else null (the card keeps the poster, shown whole in 16:9).
+export function landscapeOf(item) {
+  if (!item || !ART_TYPES.has(item.Type)) { return null; }
+  const thumb = item.ImageTags?.Thumb ? { id: item.Id, type: 'Thumb', tag: item.ImageTags.Thumb } : null;
+  const back = item.BackdropImageTags?.[0] ? { id: item.Id, type: 'Backdrop', tag: item.BackdropImageTags[0] } : null;
+  return item.Type === 'Movie' ? back || thumb : thumb || back;
+}
+
 // What to show: the URL's explicit choice, else the saved one when it is still valid, else the franchise's default (its first order) and the safe default mode.
 export function effective({ views, params, saved, modes, fallbackMode = 'flat' }) {
   const wantedView = params.get('view');
