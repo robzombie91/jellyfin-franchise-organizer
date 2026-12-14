@@ -279,12 +279,12 @@ public sealed class DateDiagnostics
             if (!decided && w.Original is null)
             {
                 w.Warnings.Add(new DateWarning("MissingDate", "warning", w.Entry.Source == DateSource.Inherited
-                    ? $"Jellyfin has no premiere date for this entry. Chronological uses {Text(w.Effective)}, inherited from the neighbouring episode of the same series."
-                    : "Jellyfin has no premiere date for this entry. Chronological places it after every dated entry."));
+                    ? $"Jellyfin has no premiere date for this entry. Release Order uses {Text(w.Effective)}, inherited from the neighbouring episode of the same series."
+                    : "Jellyfin has no premiere date for this entry. Release Order places it after every dated entry."));
             }
             else if (!decided && !Plausible(w.Original))
             {
-                w.Warnings.Add(new DateWarning("InvalidDate", "warning", $"Jellyfin's premiere date {Text(w.Original)} is not a plausible air date (before 1900 or more than five years ahead). Chronological still uses it."));
+                w.Warnings.Add(new DateWarning("InvalidDate", "warning", $"Jellyfin's premiere date {Text(w.Original)} is not a plausible air date (before 1900 or more than five years ahead). Release Order still uses it."));
             }
 
             switch (w.File.Status)

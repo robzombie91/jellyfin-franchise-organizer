@@ -460,7 +460,7 @@ a.foOpen { text-decoration: none; }
   display: flex; align-items: center; justify-content: center; opacity: 1; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 .foPlay::before, .foEpPlay::before { content: ''; position: absolute; inset: calc((var(--fo-hit) - var(--fo-chip)) / 2); border-radius: 50%; box-sizing: border-box;
   background: color-mix(in srgb, var(--fo-bg, #101010) 84%, transparent); border: 1px solid color-mix(in srgb, var(--fo-fg, #eee) 40%, transparent); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); transition: background .15s, transform .1s; }
-.foPlay .material-icons, .foEpPlay .material-icons { position: relative; z-index: 1; display: block; width: 22px; height: 22px; margin: 0; font-size: 22px; line-height: 22px; vertical-align: baseline; }
+.foPlay .foIc, .foEpPlay .foIc { position: relative; z-index: 1; display: block; width: 22px; height: 22px; margin: 0; font-size: 22px; line-height: 22px; vertical-align: baseline; }
 .foPlay:hover::before, .foEpPlay:hover::before { background: color-mix(in srgb, var(--fo-accent) 32%, var(--fo-bg, #101010)); }
 .foPlay:active::before, .foEpPlay:active::before { transform: scale(.9); background: color-mix(in srgb, var(--fo-accent) 48%, var(--fo-bg, #101010)); }
 .foApp .foPlay:focus-visible, .foApp .foEpPlay:focus-visible, .foApp .foLayoutBtn:focus-visible { outline: 2px solid var(--fo-accent); outline-offset: 1px; opacity: 1; }
@@ -478,7 +478,7 @@ a.foOpen { text-decoration: none; }
 .foLayoutBtn[hidden] { display: none; }
 .foLayoutBtn:hover { background: rgba(128,128,128,.25); }
 .foLayoutBtn.foOn { background: color-mix(in srgb, var(--fo-accent) 72%, #000); color: #fff; }
-.foLayoutBtn .material-icons { font-size: 22px; }
+.foLayoutBtn .foIc { font-size: 22px; }
 .foNoteRow { display: flex; align-items: center; justify-content: space-between; gap: 1em; margin-bottom: .5em; }
 .foNoteRow .foNote { margin: 0; }
 /* touch devices (tablets included, which a narrow desktop window cannot tell apart) and small screens: 44 px targets */
@@ -489,7 +489,7 @@ a.foOpen { text-decoration: none; }
 .foViewerToggle { margin: 0; min-height: 44px; min-width: 44px; padding: 0 .9em 0 .6em; display: inline-flex; align-items: center; gap: .35em; border: 1px solid color-mix(in srgb, currentColor 45%, transparent); border-radius: 22px; background: transparent; color: var(--fo-fg, inherit); font: inherit; font-size: .95em; cursor: pointer; }
 .foViewerToggle:hover { background: rgba(128,128,128,.2); }
 .foViewerToggle:focus-visible { outline: 2px solid var(--fo-accent); outline-offset: 2px; }
-.foViewerToggle .material-icons { font-size: 22px; }
+.foViewerToggle .foIc { font-size: 22px; }
 .foViewerCurrent { flex-basis: 100%; }
 @media (min-width: 600px) { .foViewerCurrent { flex-basis: auto; } }
 
@@ -531,7 +531,7 @@ a.foOpen { text-decoration: none; }
 .foTlGo { display: inline-flex; gap: .3em; align-items: center; }
 .foTlPos { width: 6em; }
 .foTlBtn { display: inline-flex; align-items: center; gap: .3em; margin: 0; padding: .45em .9em; }
-.foTlBtn .material-icons { font-size: 1.2em; }
+.foTlBtn .foIc { font-size: 1.2em; }
 .foTlCount { opacity: .7; font-size: .9em; margin-left: auto; white-space: nowrap; }
 .foTlResults { position: absolute; z-index: 20; left: 0; right: 0; top: calc(100% + .25em); margin: 0; padding: .3em; list-style: none; max-height: 22em; overflow-y: auto;
   background: var(--fo-bg, #181818); color: var(--fo-fg, inherit); border: 1px solid rgba(128,128,128,.45); border-radius: .4em; box-shadow: 0 .4em 1.2em rgba(0,0,0,.35); }
@@ -634,3 +634,106 @@ a.foOpen { text-decoration: none; }
   .foDtSep { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .foDtCard { transition: none; } }
+
+/* Batch F dashboard */
+.foGeneral, .foOrderTools { display: grid; gap: .85em; grid-template-columns: minmax(0, 1fr); }
+.foGeneral summary { cursor: pointer; padding: .75em 0; color: var(--fo-ws-accent); }
+.foOrderTools .foRowActions [aria-pressed=true] { background: var(--fo-ws-accent); color: #101010; }
+.foSourceDialog { width: min(42em, 94vw); max-height: 85vh; overflow: auto; border-radius: .65em; background: var(--fo-ws-surface); color: var(--fo-ws-text); border: 1px solid var(--fo-ws-line); padding: 1.2em; }
+.foSourceDialog::backdrop { background: rgba(0,0,0,.65); }
+.foSourceRow { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .6em; padding: .7em 0; }
+.foSourceRow > :first-child { flex: 1 1 12em; min-width: 0; }
+.foSourceDialog .foSourceRow { border-bottom: 1px solid var(--fo-ws-line); }
+.foSourceRow small { display: block; color: var(--fo-ws-muted); }
+.foSourceDialog, .foSourceRow, .foWsMember { overflow-wrap: anywhere; }
+.foWorkspace .foWsGrid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 19em), 1fr)); }
+.foWorkspace .foWsMember { grid-template-columns: auto minmax(0, 1fr); }
+.foWorkspace .foRowActions input { min-width: 0; max-width: 100%; }
+
+/* Small screens: leave space for the device inset and let long library names wrap. */
+.foIc { flex: none; pointer-events: none; }
+.foIc.foIcon { font-size: 4em; }
+.foWide .foIc.foIcon { font-size: 2.5em; }
+.foChevron { display: inline-flex; }
+.foApp { padding-bottom: calc(4em + env(safe-area-inset-bottom, 0px)); }
+.foWsSavebar { flex-wrap: wrap; padding-bottom: calc(.6em + env(safe-area-inset-bottom, 0px)); }
+.foWsSavebar .foWsNeeds:empty { display: none; }
+.foWsModal > div, .foSourceDialog {
+  box-sizing: border-box; max-height: 90vh; max-height: 90dvh;
+  overflow: auto; overscroll-behavior: contain; overflow-wrap: anywhere;
+}
+.foWorkspace :is(.foWsSlot, .foPlace, .foField, .foWsWork, .foWsPanel, .foDtView, .foPickFilters label),
+.foWsModal :is(.foPlace, .foField) { min-width: 0; max-width: 100%; box-sizing: border-box; }
+.foWorkspace .foWsDropText, .foWorkspace .foWsMember, .foWorkspace .foWsHead,
+.foWorkspace .foSeqText, .foWorkspace .foPickText, .foWorkspace .foWsDanger { overflow-wrap: anywhere; }
+.foWorkspace .foWsItem { grid-template-columns: auto minmax(0, 1fr) auto; }
+@media (max-width: 800px) {
+  .foWsShell { grid-template-columns: minmax(0, 1fr); }
+  .foWorkspace .foWsMobile, .foWorkspace .foWsSavebar, .foWorkspace .foWsCard,
+  .foWorkspace .foWsDanger, .foNewBox, .foPluginMgmt { max-width: 100%; box-sizing: border-box; overflow-wrap: anywhere; }
+  .foWorkspace .foWsMobile, .foWorkspace .emby-button, .foWsModal .emby-button,
+  .foNewBox .emby-button, .foPluginMgmt .emby-button {
+    white-space: normal; max-width: 100%; min-height: 44px; margin: 0;
+  }
+  .foWorkspace .foWsMobile { margin-bottom: .5em; }
+  .foWorkspace .foTab { min-height: 44px; padding: .4em .65em; white-space: normal; }
+  .foWorkspace .foTabs { justify-content: center; }
+  .foWorkspace .foWsSavebar > span:empty { display: none; }
+  .foWorkspace .foWsSavebar { justify-content: flex-end; gap: .4em; }
+  .foWorkspace .foWsSavebar .foWsChip { margin-inline-end: auto; }
+  .foWorkspace .foWsSavebar .foWsNeeds { flex-basis: 100%; }
+  .foWorkspace .foWsMode, .foWorkspace .foAnchorPick, .foWsModal .foAnchorPick { min-height: 44px; }
+  .foWorkspace .foSeqBtn, .foWorkspace .foHandle { min-width: 44px; padding: 0; }
+  .foWorkspace .foSeqActions { gap: .2em; }
+  .foWorkspace .foSeqText { flex: 1 1 6em; }
+  .foWorkspace .foSeqChildren { margin-inline-start: .35em; padding-inline-end: 0; }
+  .foWorkspace .foSeqBulk { position: static; }
+  .foWorkspace .foDtSet, .foWorkspace .foDtView { flex-wrap: wrap; min-width: 0; max-width: 100%; }
+  .foWorkspace .foDtCards { grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5em), 1fr)); }
+  .foWorkspace .foDtCard { overflow-wrap: anywhere; min-width: 0; }
+  .foWorkspace .foDtTable td, .foWorkspace .foWsChip { overflow-wrap: anywhere; white-space: normal; }
+  .foWorkspace .foDtTable input[type=checkbox], .foWorkspace .foSeqCheck { width: 24px; height: 24px; }
+  .foWorkspace .foWsDropText { flex: auto; width: 100%; }
+  .foWorkspace .foWsOverview { grid-template-columns: auto minmax(0, 1fr); }
+  .foWorkspace .foOrderField, .foWorkspace .foPickFilters label { flex: 1 1 12em; }
+  :is(.foWorkspace, .foWsModal, .foNewBox, .foApp) :is(select, textarea, input:not([type=checkbox],[type=radio])) {
+    min-width: 0; max-width: 100%; box-sizing: border-box; min-height: 44px; font-size: max(16px, 1em);
+  }
+}
+@media (max-width: 640px) {
+  .foApp .foHeroInner, .foApp .foBody { padding-left: max(3%, env(safe-area-inset-left, 0px)); padding-right: max(3%, env(safe-area-inset-right, 0px)); }
+  .foApp .foItemName, .foApp .foMeta, .foApp .foSectionTitle, .foApp .foEpisode .foName,
+  .foApp .foEpList .foEpTitle { white-space: normal; overflow-wrap: anywhere; }
+  .foApp .foNext, .foApp .foNextChip, .foApp .foBrowserTools { width: 100%; min-width: 0; box-sizing: border-box; }
+  .foApp .foModes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45em; }
+  .foApp .foMode { min-width: 0; white-space: normal; padding: .45em .3em; overflow-wrap: anywhere; }
+  .foApp .foMode:nth-child(odd):not(:has(~ .foMode)), .foApp .foSelect, .foApp .foReset { grid-column: 1 / -1; }
+  .foApp .foSelectBox { flex: 1; }
+  .foApp .foReset { margin: 0; justify-content: center; }
+  .foApp .foSeriesSelect, .foApp .foSeasonControls, .foApp .foSelect { min-width: 0; box-sizing: border-box; }
+  .foApp .foTlFind { min-width: 0; }
+  .foApp .foTlCount, .foApp .foTlSearch { height: 44px; }
+  .foApp .foTlBtn { min-height: 44px; min-width: 44px; }
+  .foApp .foTlResult { min-height: 44px; overflow-wrap: anywhere; }
+  .foApp .foTlResults { max-height: min(22em, 42vh); max-height: min(22em, 42dvh); overscroll-behavior: contain; }
+  .foApp .foRow { grid-template-columns: minmax(2em, auto) min(23vw, 6em) minmax(0, 1fr) auto; gap: .35em; }
+  .foApp .foRow .foName, .foApp .foRow .foSub { white-space: normal; overflow-wrap: anywhere; }
+  .foApp .foEpisode { grid-template-columns: min(28vw, 7em) minmax(0, 1fr) auto; }
+  .foApp .foEpList .foEpLink { grid-template-columns: min(28vw, 7em) minmax(0, 1fr); }
+}
+/* Give the series and season menus a full row instead of squeezing them between jump buttons. */
+@media (max-width: 480px) {
+  .foApp .foTlNav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding-bottom: .45em; }
+  .foApp .foTlFind { grid-column: 1 / -1; }
+  .foApp .foTlSeries, .foApp .foTlSeason, .foApp .foTlGo { grid-column: span 2; width: 100%; }
+  .foApp .foTlPos { flex: 1; width: 0; }
+  .foApp .foTlBtn { padding-inline: .35em; }
+  .foApp .foTlSearch { padding-right: 6.5em; }
+  .foWorkspace .foWsOverview { grid-template-columns: minmax(0, 1fr); }
+  .foWorkspace .foSeqThumb, .foWorkspace .foSeqGroupIcon { display: none; }
+}
+@media (max-height: 500px) {
+  .foApp .foTlNav, .foWorkspace .foWsSavebar, .foWorkspace .foSeqBulk { position: relative; }
+  .foApp .foTlSection .foList > [data-index] { scroll-margin-top: .5em; }
+}
+.foApp .foSeasonControls[hidden], .foApp .foSeriesSelect[hidden], .foApp .foChips[hidden] { display: none; }

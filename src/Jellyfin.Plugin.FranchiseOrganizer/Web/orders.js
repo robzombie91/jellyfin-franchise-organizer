@@ -2,7 +2,7 @@
 // Everything is a draft until Save: each change is one step of a list of operations (draft.js) that the SERVER checks and applies in memory (Draft/Preview), and Save
 // sends the same list in one atomic request with the franchise's ETag. This module draws what the server returns and asks the server before anything is accepted; it
 // holds no ordering rules of its own. Drag and drop (dnd.js), buttons and keys all produce the same operations.
-import { h, plural } from './dom.js';
+import { h, plural, icon as glyph } from './dom.js';
 import { createDraft, uuid, flatten, findNode, parentOf, indexOf, sectionOverride, entryOverrides, sourceOf, overrideOp, moveOps, removalEffects, dissolveOps } from './draft.js';
 import { createPicker, fetchSeasons, same } from './picker.js';
 import { openAnchorDialog } from './anchors.js';
@@ -16,7 +16,7 @@ const SHOWN = 100;
 const dash = (id) => (id || '').replace(/-/g, '').toLowerCase();
 // replaceChildren writes the text "null" for a null child: conditional children are dropped here.
 const fill = (el, ...kids) => el.replaceChildren(...kids.flat().filter((k) => k !== null && k !== undefined && k !== false));
-const icon = (name) => h('span', { class: 'material-icons foWsIcon', 'aria-hidden': 'true' }, name);
+const icon = (name) => glyph(name, 'foWsIcon');
 
 // What a row says about its entry. Pure: tested in tests/web/orders.test.mjs.
 export function describeNode(doc, view, node, names) {
@@ -455,8 +455,8 @@ export function createOrdersEditor({ franchiseId, detail, names: seedNames, conf
     const had = toolbar.contains(document.activeElement) ? [...toolbar.querySelectorAll('button, select')].indexOf(document.activeElement) : -1;
     const sel = h('select', { class: 'foInput foOrderSel', 'aria-label': 'Viewing order', onchange: (e) => { viewId = e.target.value; shown = SHOWN; selected = new Set(); rows.clear(); timeline.items = []; paintToolbar(); paintList(); loadTimeline(true); announce(`Editing ${view().Name}.`); } },
       docu.Views.map((o, i) => h('option', { value: o.Id, selected: o.Id === v.Id }, `${o.Name}${i === 0 ? ' (default)' : ''}${o.Hidden ? ' (hidden)' : ''}`)));
-    const pres = h('select', { class: 'foInput', 'aria-label': 'Default presentation of this order', onchange: (e) => act(`Presentation of ${v.Name}`, [{ Op: 'updateView', ViewId: v.Id, Presentation: e.target.value }], 'Presentation changed.') }, ['Grouped', 'Flat'].map((p) => h('option', { value: p, selected: v.Presentation === p }, p === 'Flat' ? 'Flat seasons' : 'Grouped by series')));
-    const ord = h('select', { class: 'foInput', 'aria-label': 'Default timeline order of this order', onchange: (e) => act(`Timeline order of ${v.Name}`, [{ Op: 'updateView', ViewId: v.Id, Ordering: e.target.value }], 'Timeline order changed.') }, ['Manual', 'Chronological'].map((p) => h('option', { value: p, selected: v.Ordering === p }, p)));
+    const pres = h('select', { class: 'foInput', 'aria-label': 'Default presentation of this order', onchange: (e) => act(`Presentation of ${v.Name}`, [{ Op: 'updateView', ViewId: v.Id, Presentation: e.target.value }], 'Presentation changed.') }, ['Grouped', 'Flat'].map((p) => h('option', { value: p, selected: v.Presentation === p }, p === 'Flat' ? 'Seasons' : 'Shows')));
+    const ord = h('select', { class: 'foInput', 'aria-label': 'Default sort order', onchange: (e) => act(`Sort order for ${v.Name}`, [{ Op: 'updateView', ViewId: v.Id, Ordering: e.target.value }], 'Sort order changed.') }, ['Manual', 'Chronological'].map((p) => h('option', { value: p, selected: v.Ordering === p }, p === 'Manual' ? 'Viewing Order' : 'Release Order')));
     const b = (t, ic, fn, extra = {}) => h('button', { type: 'button', class: 'emby-button raised foBtn', onclick: fn, ...extra }, icon(ic), ' ', t);
     toolbar.replaceChildren(
       h('div', { class: 'foSeqRowBar' }, h('label', { class: 'foField foOrderField' }, h('span', {}, 'Viewing order'), sel),
@@ -471,7 +471,7 @@ export function createOrdersEditor({ franchiseId, detail, names: seedNames, conf
             () => act(`${v.Hidden ? 'Show' : 'Hide'} ${v.Name}`, [{ Op: 'updateView', ViewId: v.Id, Hidden: !v.Hidden }], v.Hidden ? `${v.Name} is shown to users again.` : `${v.Name} is hidden from users. It is kept, and you can still edit it.`),
             { disabled: !!why, title: why || (v.Hidden ? 'Offer this order to users again' : 'Leave this order out of the users’ viewing-order selector (nothing is deleted)') });
         })()),
-      h('div', { class: 'foSeqRowBar' }, h('label', { class: 'foField' }, h('span', {}, 'Shown as'), pres), h('label', { class: 'foField' }, h('span', {}, 'Timeline order'), ord), h('span', { style: 'flex:1' }),
+      h('div', { class: 'foSeqRowBar' }, h('label', { class: 'foField' }, h('span', {}, 'Shown as'), pres), h('label', { class: 'foField' }, h('span', {}, 'Sort order'), ord), h('span', { style: 'flex:1' }),
         b('Undo', 'undo', () => draft.undo().then(() => announce(`Undone.`)), { disabled: !draft.canUndo(), title: draft.canUndo() ? `Undo: ${draft.undoLabel()} (Ctrl+Z)` : 'Nothing to undo' }),
         b('Redo', 'redo', () => draft.redo().then(() => announce('Redone.')), { disabled: !draft.canRedo(), title: draft.canRedo() ? `Redo: ${draft.redoLabel()} (Ctrl+Shift+Z)` : 'Nothing to redo' }),
         b('Add group', 'create_new_folder', async () => { const name = await ask('New group', 'Group name', '', 'Add group'); if (name) { const id = uuid(); (await act(`Add group ${name}`, [{ Op: 'addNode', ViewId: v.Id, NodeId: id, Type: 'group', Name: name, GroupKind: 'Category' }], `Group ${name} added.`)) && focusRow(id); } })));
@@ -566,7 +566,7 @@ export function createOrdersEditor({ franchiseId, detail, names: seedNames, conf
     const order = t.order || (view().Ordering === 'Chronological' ? 'chronological' : 'manual');
     const entry = (e) => { const it = e.Item; const anchored = e.SectionNodeId && e.SectionNodeId !== e.NodeId; return h('li', { class: `foTl${anchored ? ' foTlPlaced' : ''}${e.Kind !== 'Episode' ? ' foTlOther' : ''}` }, h('span', { class: 'foTlNum' }, e.Index + 1), h('span', { class: 'foTlName' }, h('b', {}, it?.Name || '(unavailable)'), h('small', {}, [e.Kind, e.SeasonNumber !== null && e.SeasonNumber !== undefined ? `S${e.SeasonNumber}${e.Episode ? 'E' + e.Episode : ''}` : '', e.Date ? e.Date.slice(0, 10) : '', anchored ? 'placed between episodes' : ''].filter(Boolean).join(' · ')))); };
     fill(previewHost, h('summary', {}, `Preview of this order as users see it${t.open && t.total ? ` · ${plural(t.total, 'entry', 'entries')}` : ''}`),
-      h('div', { class: 'foWsModes' }, ['manual', 'chronological'].map((o) => h('label', { class: 'foWsMode' }, h('input', { type: 'radio', name: 'foTlOrder', value: o, checked: order === o, onchange: () => { t.order = o; loadTimeline(true); } }), o === 'manual' ? ' In the order of this list' : ' By date'))),
+      h('div', { class: 'foWsModes' }, ['manual', 'chronological'].map((o) => h('label', { class: 'foWsMode' }, h('input', { type: 'radio', name: 'foTlOrder', value: o, checked: order === o, onchange: () => { t.order = o; loadTimeline(true); } }), o === 'manual' ? ' Viewing Order' : ' Release Order'))),
       h('p', { class: 'foHint' }, 'Built by the server from your unsaved changes, with the same rules as the saved order. Nothing is saved.'),
       t.error ? h('p', { class: 'foWarn', role: 'alert' }, t.error) : null, h('ol', { class: 'foTlList', tabindex: 0, 'aria-label': 'Preview entries' }, t.items.map(entry)),
       t.items.length < t.total ? h('button', { type: 'button', class: 'emby-button raised', disabled: t.loading, onclick: () => loadTimeline(false) }, t.loading ? 'Loading…' : `Show more (${t.total - t.items.length} left)`) : (t.loading ? h('p', { class: 'foHint' }, 'Building the preview…') : !t.items.length && t.open ? h('p', { class: 'foHint' }, 'Nothing to show: this order has no visible entries.') : null));
@@ -597,7 +597,7 @@ export function createOrdersEditor({ franchiseId, detail, names: seedNames, conf
   function paintAll() { paintToolbar(); paintList(); paintBar(); paintBanner(); paintTimeline(); }
 
   root.append(bannerBox, toolbar, bulk, h('p', { class: 'foHint foSeqHelp' }, 'Drag the handle, or use the arrow buttons, or Alt+↑/↓ on a focused entry, to reorder. Space selects an entry. Changes stay in this draft until you save.'), problems, list, empty, moreBtn, pickerHost, previewHost, live, bar);
-  enableDrag(list, { canDrop: ({ ids, parentId, index }) => dropVerdict(view(), ids, parentId, index), onDrop: ({ ids, parentId, index }) => moveTo(ids, parentId, index), say: (t) => { problem = t; announce(t); paintBar(); }, selected: () => [...selected], scroller: () => root.closest('.foWsPanel') || document.scrollingElement });
+  const stopDrag = enableDrag(list, { canDrop: ({ ids, parentId, index }) => dropVerdict(view(), ids, parentId, index), onDrop: ({ ids, parentId, index }) => moveTo(ids, parentId, index), say: (t) => { problem = t; announce(t); paintBar(); }, selected: () => [...selected] });
   paintAll();
   ensureNames();
   draft.refresh();
@@ -607,7 +607,7 @@ export function createOrdersEditor({ franchiseId, detail, names: seedNames, conf
     isDirty: () => draft.isDirty(),
     // After a save of something else (another tab), the franchise was reloaded: this editor keeps working on its own draft.
     discard: async () => { await draft.discard(); },
-    destroy: () => { destroyed = true; clearTimeout(tTimer); },
+    destroy: () => { destroyed = true; stopDrag(); clearTimeout(tTimer); },
     focusRow
   };
 }

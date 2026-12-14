@@ -207,8 +207,8 @@ export async function open(ctx) {
   const viewForm = () => {
     const view = currentView();
     const name = input('View name', { value: view.Name, size: 18 });
-    const pres = h('select', { class: 'foInput', 'aria-label': 'Default presentation' }, ['Grouped', 'Flat'].map((p) => h('option', { value: p, selected: view.Presentation === p }, p === 'Flat' ? 'Flat seasons' : 'Grouped series')));
-    const ord = h('select', { class: 'foInput', 'aria-label': 'Default timeline order' }, ['Manual', 'Chronological'].map((p) => h('option', { value: p, selected: view.Ordering === p }, p)));
+    const pres = h('select', { class: 'foInput', 'aria-label': 'Default presentation' }, ['Grouped', 'Flat'].map((p) => h('option', { value: p, selected: view.Presentation === p }, p === 'Flat' ? 'Seasons' : 'Shows')));
+    const ord = h('select', { class: 'foInput', 'aria-label': 'Default sort order' }, ['Manual', 'Chronological'].map((p) => h('option', { value: p, selected: view.Ordering === p }, p === 'Manual' ? 'Viewing Order' : 'Release Order')));
     const nn = input('New view name', { placeholder: 'new view name', size: 16 });
     const copy = h('input', { type: 'checkbox', checked: true });
     return h('div', {}, h('h3', {}, 'This view'),

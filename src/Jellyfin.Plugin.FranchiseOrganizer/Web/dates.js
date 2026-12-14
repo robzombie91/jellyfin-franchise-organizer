@@ -2,18 +2,18 @@
 // builds the chronological timeline with the same engine users get and reports Jellyfin's dates, the date in use, file-name suggestions and advisory warnings.
 // Corrections are ordinary entry date overrides (setEntryOverride), held in a draft (draft.js) with undo and redo, checked by the server, and written only by Save,
 // atomically and with If-Match. Nothing here touches media, NFO files or Jellyfin's metadata. Dates are calendar days: never converted through a time zone.
-import { h, plural } from './dom.js';
+import { h, plural, icon as glyph } from './dom.js';
 import { createDraft } from './draft.js';
 
 const ADMIN = 'FranchiseOrganizer/Admin/Franchises/';
 const PAGE = 50;
 const MAX_OPS = 1000;
 const fill = (el, ...kids) => el.replaceChildren(...kids.flat().filter((k) => k !== null && k !== undefined && k !== false));
-const icon = (name) => h('span', { class: 'material-icons foWsIcon', 'aria-hidden': 'true' }, name);
+const icon = (name) => glyph(name, 'foWsIcon');
 
 export const FILTERS = [
   ['all', 'All entries'], ['suspicious', 'Suspicious'], ['missing', 'Missing or invalid date'], ['inherited', 'Inherited date'], ['overridden', 'Your dates'],
-  ['suggested', 'File-name suggestion'], ['review', 'File name needs review'], ['changed', 'Changed in this draft'], ['moved', 'Moves in Chronological'], ['uncorrectable', 'Cannot be corrected']
+  ['suggested', 'File-name suggestion'], ['review', 'File name needs review'], ['changed', 'Changed in this draft'], ['moved', 'Moves in Release Order'], ['uncorrectable', 'Cannot be corrected']
 ];
 const SOURCE = { Jellyfin: 'Jellyfin', Override: 'your date', Inherited: 'inherited', None: 'no date' };
 
@@ -169,7 +169,7 @@ export function createDatesEditor({ franchiseId, detail, confirm, explain, notif
     busy++; paintBar();
     const r = await draft.save().finally(() => { busy--; });
     if (r.ok && r.empty) { paintAll(); return; }
-    if (r.ok) { banner = { kind: 'ok', done: true, text: 'Dates saved. Chronological uses them now.' }; problem = null; selected.clear(); onSaved?.(r.saved); announce('Saved.'); }
+    if (r.ok) { banner = { kind: 'ok', done: true, text: 'Dates saved. Release Order now uses these dates.' }; problem = null; selected.clear(); onSaved?.(r.saved); announce('Saved.'); }
     else if (r.conflict) { banner = conflictBanner(); announce('The franchise was changed by someone else. Your changes are kept.'); }
     else { problem = r.error ? await explain(r.error) : 'Saving failed. Your changes are kept.'; announce(problem); }
     paintAll(); load(0);
@@ -199,7 +199,7 @@ export function createDatesEditor({ franchiseId, detail, confirm, explain, notif
   // ---- painting
   function paintHead() {
     const views = draft.doc.Views;
-    fill(head, h('p', { class: 'foHint' }, 'Sort dates for the ', h('b', {}, 'Chronological'), ' order of one viewing order. Warnings are advisory: Jellyfin’s date may well be right. ',
+    fill(head, h('p', { class: 'foHint' }, 'Review dates for ', h('b', {}, 'Release Order'), ' in the selected view. Warnings are advisory: Jellyfin’s date may well be right. ',
       'A correction is your own sort date, kept in this franchise only. Jellyfin’s metadata, media and NFO files are never changed, and nothing is saved until you press Save.'),
     views.length > 1 ? h('label', { class: 'foDtView' }, 'Viewing order ', h('select', { class: 'foInput', 'aria-label': 'Viewing order', onchange: (e) => { viewId = e.target.value; selected.clear(); setQuery({ seriesId: null, season: null }); } },
       views.map((v) => h('option', { value: v.Id, selected: v.Id === view().Id }, v.Name + (v.Hidden ? ' (hidden from users)' : ''))))) : null);
@@ -212,7 +212,7 @@ export function createDatesEditor({ franchiseId, detail, confirm, explain, notif
       card('missing', (s?.Missing ?? 0) + (s?.Invalid ?? 0), 'missing or invalid', s && s.Missing + s.Invalid ? 'warn' : ''), card('inherited', s?.Inherited, 'inherited'),
       card('overridden', s?.Overridden, 'your dates'), card('suspicious', s?.Suspicious, 'suspicious', s?.Suspicious ? 'warn' : ''),
       card('suggested', s?.Suggestions, 'file-name suggestions', s?.Suggestions ? 'accent' : ''), card('review', s?.Review, 'file names to review'),
-      draft.isDirty() ? card('changed', s?.Changed, 'changed in draft', 'accent') : null, draft.isDirty() ? card('moved', s?.Moved, 'move in Chronological', 'accent') : null);
+      draft.isDirty() ? card('changed', s?.Changed, 'changed in draft', 'accent') : null, draft.isDirty() ? card('moved', s?.Moved, 'move in Release Order', 'accent') : null);
   }
   function paintControls() {
     const series = report?.Report.Series || [];
@@ -254,7 +254,7 @@ export function createDatesEditor({ franchiseId, detail, confirm, explain, notif
   function paintTable() {
     const r = report?.Report;
     if (!r) { fill(table); return; }
-    if (!r.Rows.length) { fill(table, h('p', { class: 'foHint foDtEmpty' }, r.Summary.Total ? 'No entry matches these filters.' : 'This viewing order has no entries in Chronological.')); return; }
+    if (!r.Rows.length) { fill(table, h('p', { class: 'foHint foDtEmpty' }, r.Summary.Total ? 'No entry matches these filters.' : 'This view has no entries in Release Order.')); return; }
     const dirty = draft.isDirty();
     const allOnPage = r.Rows.every((x) => selected.has(x.ItemId));
     const row = (x) => {
@@ -277,7 +277,7 @@ export function createDatesEditor({ franchiseId, detail, confirm, explain, notif
           h('ul', {}, x.Warnings.map((w) => h('li', { class: w.Level }, w.Message)))) : h('span', { class: 'foDtNone' }, '—')));
     };
     fill(table, h('table', { class: 'foDtTable' },
-      h('caption', { class: 'foWsSr' }, 'Entries in chronological order'),
+      h('caption', { class: 'foWsSr' }, 'Entries in Release Order'),
       h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, h('input', { type: 'checkbox', checked: allOnPage, 'aria-label': 'Select every entry on this page', onchange: (e) => { for (const x of r.Rows) { if (e.target.checked) { selected.set(x.ItemId, match(x)); } else { selected.delete(x.ItemId); } } paintAll(); } })),
         ['#', 'Entry', 'Jellyfin date', 'Date in use', 'File name', 'Notes'].map((t) => h('th', { scope: 'col' }, t)))),
       h('tbody', {}, r.Rows.map(row))));

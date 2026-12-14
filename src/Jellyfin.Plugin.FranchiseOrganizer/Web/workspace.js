@@ -1,12 +1,9 @@
-// Franchise Organizer administration workspace (Phase 9.1), drawn into a container of the plugin's dashboard page:
-// open({ container, message, onChange }). Left: every franchise (one Summaries request). Right: Overview, Members (read),
-// Viewing orders (the visual editor of Phase 9.2, orders.js), Dates (date diagnostics and corrections of Phase 9.4.2, dates.js), Appearance (draft with Save / Cancel) and Advanced (danger zone).
-// Every write is one call to the existing Admin API; nothing about ordering or membership is decided here.
-import { h, toast, plural, artworkImage } from './dom.js';
+// Dashboard workspace. Settings, order drafts and date corrections have separate versioned saves.
+import { BROWSE_MODES as MODE_LIST, h, toast, plural, artworkImage, icon as glyph } from './dom.js';
 
 const ADMIN = 'FranchiseOrganizer/Admin/';
 const FR = ADMIN + 'Franchises';
-const TABS = [['overview', 'Overview'], ['members', 'Members'], ['orders', 'Viewing orders'], ['dates', 'Dates'], ['appearance', 'Appearance'], ['advanced', 'Advanced']];
+const TABS = [['overview', 'General'], ['members', 'Content'], ['orders', 'Viewing Orders'], ['appearance', 'Appearance'], ['advanced', 'Maintenance']];
 const dash = (id) => (id || '').replace(/-/g, '').toLowerCase();
 const STATUS = { ok: 'In sync', warn: 'Needs attention', bad: 'Source missing' };
 const KEY = 'foWorkspace';
@@ -18,7 +15,7 @@ const megabytes = (n) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB
 const api = (method, path, body, etag, type) => ApiClient.ajax({
   type: method, url: ApiClient.getUrl(path), dataType: type || 'json', contentType: 'application/json',
   headers: etag ? { 'If-Match': etag } : undefined, data: body === undefined ? undefined : JSON.stringify(body) });
-const icon = (name) => h('span', { class: 'material-icons foWsIcon', 'aria-hidden': 'true' }, name);
+const icon = (name) => glyph(name, 'foWsIcon');
 // A failed call, in words: the server's own explanation when it sent one (status plus detail), else the status alone.
 async function explain(e) {
   let detail = '';
@@ -53,6 +50,18 @@ function confirmDialog({ title, text, ok, typed }) {
   });
 }
 
+// Build the complete membership list expected by PUT. Never resolve an unchanged member again by item ID.
+export function definitionUpdate(doc, { name = doc.Name, sourceId, itemId }) {
+  const Sources = doc.Sources.map((s) => ({ SourceId: s.SourceId }));
+  if (itemId && doc.Sources.some((s) => s.ItemId && dash(s.ItemId) === dash(itemId))) { return null; }
+  if (sourceId) {
+    const index = Sources.findIndex((s) => s.SourceId === sourceId);
+    if (index < 0) { return null; }
+    if (itemId) { Sources[index].ItemId = itemId; } else { Sources.splice(index, 1); }
+  } else if (itemId) { Sources.push({ ItemId: itemId }); }
+  return Sources.length && Sources.length <= 100 ? { Name: name, Sources } : null;
+}
+
 export async function open(ctx) {
   const { container } = ctx;
   let list = [], libs = [], selected = null, tab = 'overview', filter = '', navOpen = false, banner = null;
@@ -65,15 +74,17 @@ export async function open(ctx) {
   selected = saved.id || null;
   tab = TABS.some((t) => t[0] === saved.tab) ? saved.tab : 'overview';
 
+  let showDates = saved.tab === 'dates' || !!saved.showDates;
+  if (saved.tab === 'dates') { tab = 'orders'; }
   const isDirty = () => !!draft && JSON.stringify(draft) !== base;
-  // The Appearance draft and the viewing-order draft are separate (each has its own Save); leaving the franchise or the page must respect both.
+  // General and Appearance share a settings draft. Orders and dates each have their own Save.
   const anyDirty = () => isDirty() || !!ordersEd?.isDirty() || !!datesEd?.isDirty();
   let ordersEd = null, ordersFor = null, ordersLoading = null;
   const dropOrders = () => { ordersEd?.destroy(); ordersEd = null; ordersFor = null; };
   // The date editor (Phase 9.4.2) has its own draft and Save, like the viewing-order editor; it is kept while the administrator visits other tabs.
   let datesEd = null, datesFor = null, datesLoading = null;
   const dropDates = () => { datesEd?.destroy(); datesEd = null; datesFor = null; };
-  const remember = () => { try { sessionStorage.setItem(KEY, JSON.stringify({ id: selected, tab })); } catch { /* private mode */ } };
+  const remember = () => { try { sessionStorage.setItem(KEY, JSON.stringify({ id: selected, tab, showDates })); } catch { /* private mode */ } };
   // Announcements go to the workspace's own live region (never to a visible line, so nothing is said twice on screen).
   const live = h('div', { class: 'foWsLive foWsSr', role: 'status', 'aria-live': 'polite' });
   const say = (text) => { live.textContent = ''; setTimeout(() => { live.textContent = text; }, 30); };
@@ -206,15 +217,139 @@ export async function open(ctx) {
           presentation.Warning ? h('p', { class: 'foWarning' }, presentation.Warning) : null)));
   };
 
-  const members = () => h('div', {},
-    h('div', { class: 'foWsBanner' }, h('b', {}, 'Membership'), ' is what belongs to the franchise. A ', h('b', {}, 'viewing order'), ' decides which entries it shows and where. Members are added and removed in the Viewing orders tab, where the search and the order are side by side.'),
-    h('p', { class: 'foHint' }, plural(sources().length, 'member')),
-    h('div', { class: 'foWsGrid' }, sources().map((s) => {
-      const item = s.ItemId ? names[dash(s.ItemId)] : null;
-      return h('div', { class: 'foWsMember' }, thumb(s.ItemId, nameOf(s), 56, 80), h('div', {}, h('b', {}, nameOf(s)),
-        h('small', {}, [item?.Type || s.Reference?.Kind, item?.ProductionYear].filter(Boolean).join(' · ')),
-        h('span', { class: `foWsChip ${s.Status === 'Resolved' ? 'ok' : 'warn'}` }, s.Status === 'Resolved' ? 'in library' : s.Status === 'Missing' ? 'missing' : 'needs approval')));
-    })));
+  // The franchise endpoint takes a complete list. Only the changed source gets an ItemId.
+  const action = (label, onclick, disabled = false) => h('button', { type: 'button', class: 'emby-button raised', disabled, onclick }, label);
+  const canEdit = () => {
+    if (!anyDirty() && !uploading) { return true; }
+    banner = { kind: 'fail', text: 'Save or cancel pending changes before editing the franchise name or sources.' };
+    draw(); return false;
+  };
+  const commitDefinition = async (doc, change, message) => {
+    if (doc !== detail) { banner = { kind: 'fail', text: 'Franchise changed. Review the current members before retrying.' }; draw(); return; }
+    if (!canEdit()) { return; }
+    const body = definitionUpdate(doc, change);
+    if (!body || !doc.ETag) { banner = { kind: 'fail', text: 'Invalid or duplicate source. Check the current members and try again.' }; draw(); return; }
+    container.inert = true;
+    try {
+      const result = await api('PUT', `${FR}/${doc.Id}`, body, doc.ETag);
+      const projection = result.Projection;
+      banner = projection && projection.Status !== 'InSync'
+        ? { kind: 'warn', text: `${message} Collection status: ${projection.Status}. ${projection.Detail || ''}` }
+        : { kind: 'ok', text: message };
+      say(message); await reload();
+    } catch (e) {
+      if (e?.status === 412) {
+        banner = { kind: 'fail', text: 'Another administrator saved first. The latest version has been loaded. Review it before retrying.' };
+        await reload();
+      } else { await fail(e); }
+    } finally { container.inert = false; }
+  };
+
+  const nameField = () => {
+    const edit = () => {
+      if (!canEdit()) { return; }
+      const doc = detail;
+      const input = h('input', { type: 'text', value: doc.Name, class: 'foInput', 'aria-label': 'Franchise name', required: true });
+      const dialog = h('dialog', { class: 'foSourceDialog foWorkspace', 'aria-label': 'Rename franchise' });
+      const submit = (event) => {
+        event.preventDefault();
+        const name = input.value.trim();
+        if (!name) { input.focus(); return; }
+        dialog.close();
+        if (name !== doc.Name) { commitDefinition(doc, { name }, 'Franchise renamed.'); }
+      };
+      dialog.append(h('form', { onsubmit: submit }, h('h3', {}, 'Rename franchise'), input,
+        h('div', { class: 'foRowActions' }, h('button', { class: 'emby-button raised button-submit', type: 'submit' }, 'Save name'),
+          action('Cancel', () => dialog.close()))));
+      dialog.addEventListener('close', () => dialog.remove(), { once: true });
+      document.body.append(dialog); dialog.showModal();
+      input.focus(); input.select();
+    };
+    return h('div', { class: 'foSourceRow' }, h('h3', {}, detail.Name), action('Rename', edit));
+  };
+  const findMedia = (source = null) => {
+    if (!canEdit()) { return; }
+    const doc = detail;
+    const kind = source?.Reference?.Kind;
+    const title = source ? `Relink ${nameOf(source)}` : 'Add media';
+    const results = h('div', { class: 'foSourceResults', 'aria-live': 'polite' });
+    const term = h('input', { type: 'search', class: 'foInput', 'aria-label': 'Library title', placeholder: 'Search by title' });
+    const types = kind ? [kind] : ['Series', 'Movie', 'Episode'];
+    const filterType = h('select', { class: 'foInput', 'aria-label': 'Media type' },
+      kind ? null : h('option', { value: types.join(',') }, 'All types'), types.map((t) => h('option', { value: t }, t)));
+    const dialog = h('dialog', { class: 'foSourceDialog foWorkspace', 'aria-label': title });
+    let seq = 0;
+    const row = (item) => {
+      const id = item.ItemId || item.Id;
+      const used = doc.Sources.some((s) => s.ItemId && dash(s.ItemId) === dash(id));
+      const info = [item.SeriesName, item.Type || kind, item.ProductionYear, item.Path].filter(Boolean).join(' · ');
+      const approve = async () => {
+        dialog.close();
+        const text = source
+          ? `Use “${item.Name}” (${info || id}) for “${nameOf(source)}” in every viewing order? Existing placements and overrides will be kept.`
+          : `Add “${item.Name}” to this franchise and every viewing order?`;
+        if (await confirmDialog({ title, text, ok: source ? 'Approve replacement' : 'Add media' })) {
+          await commitDefinition(doc, { sourceId: source?.SourceId, itemId: id }, source ? 'Source relinked.' : 'Member added.');
+        }
+      };
+      return h('div', { class: 'foSourceRow' }, h('div', {}, h('strong', {}, item.Name), h('small', {}, info || id)),
+        action(used ? 'Already linked' : source ? 'Review' : 'Add', approve, used));
+    };
+    const search = async (start = 0) => {
+      const mine = ++seq;
+      results.textContent = 'Searching…';
+      try {
+        const r = await ApiClient.getItems(ApiClient.getCurrentUserId(), { SearchTerm: term.value.trim(), Recursive: true,
+          IncludeItemTypes: filterType.value, Fields: 'Path,ProductionYear,SeriesName', StartIndex: start, Limit: 20, EnableTotalRecordCount: true });
+        if (mine !== seq || !dialog.open) { return; }
+        results.replaceChildren(...r.Items.map(row));
+        if (!r.Items.length) { results.textContent = 'No matching titles.'; }
+        if (start) { results.append(action('Previous', () => search(start - 20))); }
+        if (start + 20 < r.TotalRecordCount) { results.append(action('Next', () => search(start + 20))); }
+      } catch (e) { if (mine === seq) { results.textContent = await explain(e); } }
+    };
+    dialog.append(h('h3', {}, title));
+    if (source?.Reference?.Path) { dialog.append(h('p', {}, `Previous location: ${source.Reference.Path}`)); }
+    if (source?.Candidates?.length) { dialog.append(h('h4', {}, 'Possible matches'), ...source.Candidates.map(row)); }
+    if (!source || kind) {
+      dialog.append(h('form', { class: 'foRowActions', onsubmit: (e) => { e.preventDefault(); search(); } },
+        term, filterType, h('button', { class: 'emby-button raised', type: 'submit' }, 'Search')), results);
+    }
+    dialog.append(action('Cancel', () => dialog.close()));
+    dialog.addEventListener('close', () => dialog.remove(), { once: true });
+    document.body.append(dialog); dialog.showModal();
+    if (!source) { search(); }
+  };
+  const remove = async (source) => {
+    if (!canEdit()) { return; }
+    const doc = detail;
+    if (await confirmDialog({ title: `Remove “${nameOf(source)}”?`, text: 'This removes the member from every viewing order and clears its overrides and any placements anchored to it. Media files stay in your library.', ok: 'Remove member' })) {
+      await commitDefinition(doc, { sourceId: source.SourceId }, 'Member removed.');
+    }
+  };
+  const members = () => {
+    const grid = h('div', { class: 'foWsGrid' });
+    const search = h('input', { type: 'search', class: 'foInput', 'aria-label': 'Search members', placeholder: 'Search members' });
+    const issues = h('input', { type: 'checkbox' });
+    const render = () => {
+      const matches = sources().filter((s) => (!issues.checked || s.Status !== 'Resolved') && nameOf(s).toLowerCase().includes(search.value.trim().toLowerCase()));
+      grid.replaceChildren(...matches.map((s) => {
+        const item = s.ItemId ? names[dash(s.ItemId)] : null;
+        const ok = s.Status === 'Resolved';
+        return h('div', { class: 'foWsMember' }, thumb(s.ItemId, nameOf(s), 56, 80), h('div', {}, h('b', {}, nameOf(s)),
+          h('small', {}, [item?.Type || s.Reference?.Kind, item?.ProductionYear].filter(Boolean).join(' · ')),
+          h('span', { class: `foWsChip ${ok ? 'ok' : 'warn'}` }, ok ? 'In library' : s.Status === 'Missing' ? 'Missing' : 'Needs approval'),
+          h('div', { class: 'foRowActions' },
+            action(ok ? 'Relink' : 'Review source', () => findMedia(s), !s.Reference && !s.Candidates?.length),
+            action('Remove', () => remove(s), sources().length <= 1))));
+      }));
+      if (!matches.length) { grid.textContent = 'No matching members.'; }
+    };
+    search.addEventListener('input', render); issues.addEventListener('change', render); render();
+    return h('div', {}, h('div', { class: 'foRowActions' }, search, h('label', {}, issues, ' Needs review'), action('Add media', () => findMedia(), sources().length >= 100)),
+      h('p', { class: 'foHint' }, `${plural(sources().length, 'member')}. Changes here affect every viewing order. Use Viewing Orders to edit just one.`), grid);
+  };
+
 
   // The visual viewing-order editor (orders.js). One editor per franchise, kept while the user visits other tabs, so its draft, its search and its picker survive.
   const orders = () => {
@@ -253,7 +388,14 @@ export async function open(ctx) {
     return host;
   };
 
-  const appearance = () => {
+  const orderTools = () => {
+    const switchTo = (datesMode) => { showDates = datesMode; remember(); draw(); };
+    const button = (label, datesMode, dirty) => h('button', { type: 'button', class: 'emby-button raised', 'aria-pressed': String(showDates === datesMode), onclick: () => switchTo(datesMode) }, label, dirty ? ' • Unsaved' : '');
+    return h('div', { class: 'foOrderTools' }, h('div', { class: 'foRowActions', role: 'group', 'aria-label': 'Order tools' },
+      button('Order editor', false, ordersEd?.isDirty()), button('Date diagnostics', true, datesEd?.isDirty())), showDates ? dates() : orders());
+  };
+
+  const settings = (general = false) => {
     const d = draft;
     const touch = () => { draw(true); };
     const eligible = () => sources().filter((s) => s.ItemId && s.Status === 'Resolved' && String(s.Reference?.Kind) !== 'Episode' && names[dash(s.ItemId)]);
@@ -328,7 +470,6 @@ export async function open(ctx) {
     };
     // Viewing modes: which of the franchise page's four modes users can choose. At least one stays enabled and the default is always an enabled mode. Presentation only:
     // it changes what the page offers, not who can see the franchise or play its items.
-    const MODE_LIST = [['flat', 'Seasons'], ['grouped', 'By series'], ['manual', 'Timeline'], ['chronological', 'Chronological']];
     const enabled = MODE_LIST.filter(([m]) => !d.hiddenModes.includes(m));
     const setMode = (m, on) => {
       const hidden = MODE_LIST.map(([k]) => k).filter((k) => (k === m ? !on : d.hiddenModes.includes(k)));
@@ -350,21 +491,21 @@ export async function open(ctx) {
           h('option', { value: '', selected: !d.defaultMode }, 'Automatic (Seasons when shown)'),
           enabled.map(([m, label]) => h('option', { value: m, selected: d.defaultMode === m }, label)))),
       h('p', { class: 'foHint' }, 'Shown to users who have not chosen a mode yet, or whose remembered mode is hidden.'));
-    // Inline episode viewer: in which viewing modes the franchise page offers it (all / seasons = Seasons and By series only / disabled). Presentation only, like the modes above.
-    const VIEWER_LIST = [['all', 'All viewing modes'], ['seasons', 'Seasons and By series only'], ['disabled', 'Disabled']];
+    // Inline episode viewer: in which viewing modes the franchise page offers it (all / seasons = Seasons and Shows only / disabled). Presentation only, like the modes above.
+    const VIEWER_LIST = [['all', 'All viewing modes'], ['seasons', 'Seasons and Shows only'], ['disabled', 'Disabled']];
     const viewerCard = h('div', { class: 'foWsCard foViewerCard' }, h('h3', {}, 'Inline episode viewer'),
       h('div', { class: 'foFormRow' }, h('label', { for: 'foWsInlineViewer' }, 'Inline episode viewer '),
         h('select', { id: 'foWsInlineViewer', class: 'foInput', 'aria-describedby': 'foWsInlineViewerHint', onchange: (e) => { d.inlineViewer = e.target.value; touch(); } },
           VIEWER_LIST.map(([v, label]) => h('option', { value: v, selected: d.inlineViewer === v }, label)))),
       h('p', { class: 'foHint', id: 'foWsInlineViewerHint' }, 'Where users can browse episodes inline on the franchise page; elsewhere episodes open on their own page. Nothing is deleted.'));
-    return h('div', {},
-      modesCard,
-      viewerCard,
+    if (!general) { return h('div', { class: 'foWsCard' }, h('h3', {}, 'Artwork'), h('p', { class: 'foHint' }, 'Automatic, taken from one of this franchise’s own series or movies (it follows the member if its file is renamed or moved), or an image you upload. Uploads are kept by this plugin only; no media, metadata or library artwork is ever written.'),
+        slotUi('poster', 'Poster'), slotUi('backdrop', 'Backdrop')); }
+    return h('div', { class: 'foGeneral' },
+      h('div', { class: 'foWsCard' }, nameField(),
+        h('details', {}, h('summary', {}, 'Overview, links and sync status'), overview())),
       h('div', { class: 'foWsCard' }, h('h3', {}, 'Description'),
         h('textarea', { class: 'foInput foDescription', rows: 3, maxlength: 4000, 'aria-label': 'Description', oninput: (e) => { d.description = e.target.value; bar(); } }, d.description),
         h('p', { class: 'foHint' }, 'Left empty, the first member’s own description is shown. Stored in this plugin only.')),
-      h('div', { class: 'foWsCard' }, h('h3', {}, 'Artwork'), h('p', { class: 'foHint' }, 'Automatic, taken from one of this franchise’s own series or movies (it follows the member if its file is renamed or moved), or an image you upload. Uploads are kept by this plugin only; no media, metadata or library artwork is ever written.'),
-        slotUi('poster', 'Poster'), slotUi('backdrop', 'Backdrop')),
       h('div', { class: 'foWsCard' }, h('h3', {}, 'Library listings'),
         h('p', { class: 'foHint' }, 'Where the media lives is not the same as where the franchise card is shown.'),
         h('label', { class: 'foWsRow' }, h('input', { type: 'checkbox', checked: d.showInLibrary, onchange: (e) => { d.showInLibrary = e.target.checked; if (!d.showInLibrary) { d.hideOriginals = false; } touch(); } }), ' Show the franchise card in library listings'),
@@ -374,24 +515,19 @@ export async function open(ctx) {
         h('p', { class: 'foHint' }, 'None ticked = automatic: every library that holds a member.'),
         presentation.Warning ? h('p', { class: 'foWarning' }, presentation.Warning) : null,
         h('div', { class: 'foFormRow' }, h('label', { for: 'foWsSort' }, 'Sort name '), h('input', { id: 'foWsSort', class: 'foInput', type: 'text', maxlength: 200, placeholder: detail.Name, value: d.sortName, oninput: (e) => { d.sortName = e.target.value; bar(); } })),
-        h('p', { class: 'foHint' }, 'Used for the card’s place in a library sorted by name. Empty = the franchise name.')));
+        h('p', { class: 'foHint' }, 'Used for the card’s place in a library sorted by name. Empty = the franchise name.')), modesCard, viewerCard);
   };
 
   const advanced = () => {
     const s = summary();
     return h('div', {},
       h('div', { class: 'foWsCard' }, h('h3', {}, 'This franchise'), h('div', { class: 'foRowActions' },
-        h('button', { type: 'button', class: 'emby-button raised', onclick: async () => { try { await api('POST', `${FR}/${selected}/Sync`, undefined, undefined, 'text'); banner = { kind: 'ok', text: 'Collection re-projected.' }; await loadList(); await loadOne(); draw(); } catch (e) { fail(e); } } }, 'Reconcile this franchise'),
-        h('button', { type: 'button', class: 'emby-button raised', onclick: async () => {
-          const name = window.prompt('Franchise name', detail.Name);
-          if (!name || !name.trim() || name.trim() === detail.Name) { return; }
-          try { await api('PUT', `${FR}/${selected}`, { Name: name.trim(), Sources: detail.Sources.map((x) => ({ SourceId: x.SourceId })) }, detail.ETag, 'text'); await loadList(); await loadOne(); draw(); } catch (e) { fail(e); }
-        } }, 'Rename'),
-        null),
+        h('button', { type: 'button', class: 'emby-button raised', onclick: async () => { if (!canEdit()) { return; } try { await api('POST', `${FR}/${selected}/Sync`, undefined, undefined, 'text'); banner = { kind: 'ok', text: 'Collection sync requested.' }; await loadList(); await loadOne(); draw(); } catch (e) { fail(e); } } }, 'Sync this franchise')),
         h('p', { class: 'foHint' }, 'Troubleshooting: franchise id ', h('code', {}, detail.Id), ' · revision ', detail.Revision, ' · collection id ', h('code', {}, detail.CollectionId || 'none'))),
       h('div', { class: 'foWsDanger' }, h('h3', {}, 'Danger zone'),
         h('p', {}, 'Deleting removes this franchise and its collection. Series, movies, watched state and resume positions are not touched.'),
         h('button', { type: 'button', class: 'emby-button raised button-delete', onclick: async () => {
+          if (!canEdit()) { return; }
           if (!(await confirmDialog({ title: `Delete “${s.Name}”?`, text: 'Type the franchise name to confirm. A backup of the franchise definition is kept by the plugin.', ok: 'Delete franchise', typed: s.Name }))) { return; }
           try { await api('DELETE', `${FR}/${selected}?deleteCollection=true`, undefined, detail.ETag, 'text'); banner = { kind: 'ok', text: `“${s.Name}” deleted.` }; selected = null; await reload(); } catch (e) { fail(e); }
         } }, 'Delete franchise…')));
@@ -423,18 +559,18 @@ export async function open(ctx) {
       h('span', { class: `foWsDot ${f.Status}`, role: 'img', 'aria-label': STATUS[f.Status], title: STATUS[f.Status] })))));
     let work;
     if (!detail) {
-      work = h('main', { class: 'foWsWork' }, bannerEl(banner, 'status'), h('p', {}, list.length ? 'Select a franchise.' : 'No franchises yet. Create one below.'));
+      work = h('main', { class: 'foWsWork' }, bannerEl(banner, 'status'), h('p', {}, list.length ? 'Select a franchise.' : 'No franchises yet. Create one above.'));
     } else {
-      const s = summary(); const body = { overview, members, orders, dates, appearance, advanced }[tab]();
+      const s = summary(); const body = { overview: () => settings(true), members, orders: orderTools, appearance: () => settings(), advanced }[tab]();
       work = h('main', { class: 'foWsWork' },
-        h('header', { class: 'foWsHead' }, h('h2', {}, s.Name, ' ', h('span', { class: 'foWsChip warn foWsUnsaved', hidden: !anyDirty() }, 'unsaved')), h('span', { class: `foWsChip ${s.Status}` }, STATUS[s.Status])),
+        h('header', { class: 'foWsHead' }, h('h2', {}, s.Name, ' ', h('span', { class: 'foWsChip warn foWsUnsaved', hidden: !anyDirty() }, 'unsaved')), s.Unresolved ? action(`${s.Unresolved} to review`, () => { tab = 'members'; remember(); draw(); }) : h('span', { class: `foWsChip ${s.Status}` }, STATUS[s.Status])),
         h('div', { class: 'foTabs', role: 'tablist' }, TABS.map(([k, t]) => h('button', { type: 'button', class: `foTab ${k === tab ? 'foActive' : ''}`, role: 'tab', id: `foWsTab-${k}`, 'aria-selected': String(k === tab), tabindex: k === tab ? 0 : -1,
           onclick: () => { tab = k; if (banner?.kind === 'ok') { banner = null; } remember(); draw(); },
           onkeydown: (e) => { const i = TABS.findIndex((x) => x[0] === tab); const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (step) { tab = TABS[(i + step + TABS.length) % TABS.length][0]; remember(); draw(); container.querySelector(`#foWsTab-${tab}`).focus(); } } }, t))),
         h('div', { class: 'foWsPanel', role: 'tabpanel', 'aria-labelledby': `foWsTab-${tab}` }, problemEl(), bannerEl(banner), body),
-        h('div', { class: 'foWsSavebar', role: 'region', 'aria-label': 'Unsaved changes', hidden: !isDirty() }, h('span', { class: 'foWsChip warn' }, icon('edit'), ' Unsaved changes'), h('span', { class: 'foHint foWsNeeds', role: 'status' }, missing() || ''), h('span', { style: 'flex:1' }),
+        h('div', { class: 'foWsSavebar', role: 'region', 'aria-label': 'Unsaved changes', hidden: !isDirty() }, h('span', { class: 'foWsChip warn' }, icon('edit'), ' Unsaved settings'), h('span', { class: 'foHint foWsNeeds', role: 'status' }, missing() || ''), h('span', { style: 'flex:1' }),
           h('button', { type: 'button', class: 'emby-button raised', onclick: () => { draft = JSON.parse(base); dropPreviews(); banner = null; draw(); } }, 'Cancel'),
-          h('button', { type: 'button', class: 'emby-button raised button-submit', disabled: !!presentation?.SettingsProblem || !!missing(), onclick: save }, 'Save changes')));
+          h('button', { type: 'button', class: 'emby-button raised button-submit', disabled: !!presentation?.SettingsProblem || !!missing(), onclick: save }, 'Save settings')));
     }
     container.replaceChildren(h('button', { type: 'button', class: 'emby-button raised foWsMobile', 'aria-expanded': String(navOpen), onclick: () => { navOpen = !navOpen; draw(); } }, icon('menu'), ` ${detail ? detail.Name : 'Franchises'}`), h('div', { class: 'foWsShell' }, nav, work), live);
     if (keepScroll) { const p = container.querySelector('.foWsPanel'); if (p) { p.scrollTop = panelScroll; } }

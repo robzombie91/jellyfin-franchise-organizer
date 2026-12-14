@@ -22,7 +22,7 @@ Yes. A franchise can reference multiple series and organize their seasons and ep
 
 ## Can movies or specials appear between episodes?
 
-Yes. Supported entries can be placed into a manual or chronological viewing order, including between episodes. The exact placement controls depend on the view and plugin version.
+Yes. In **Viewing Order**, you can place films and specials between episodes. **Release Order** sorts entries by release date.
 
 ## Can a franchise contain only movies?
 

@@ -32,12 +32,12 @@
       </details>
       <div id="foFranchises" class="foWorkspace"></div>
       <details id="foPluginMgmt" class="foPluginMgmt">
-        <summary>Plugin management <span class="foHint">(reconcile all, export and import, before uninstalling)</span></summary>
-      <h3>Reconciliation (all franchises)</h3>
+        <summary>Plugin settings <span class="foHint">(sync, export, import and cleanup)</span></summary>
+      <h3>Sync all franchises</h3>
       <p id="foSummary"></p>
       <div id="foList"></div>
       <p>
-        <button is="emby-button" type="button" id="foReconcile" class="raised button-submit"><span>Reconcile now</span></button>
+        <button is="emby-button" type="button" id="foReconcile" class="raised button-submit"><span>Sync now</span></button>
         <button is="emby-button" type="button" id="foExport" class="raised"><span>Export</span></button>
         <button is="emby-button" type="button" id="foImportButton" class="raised"><span>Import</span></button>
         <input type="file" id="foImport" accept="application/json,.json" hidden />
@@ -135,7 +135,7 @@
       var workspace = null;
       function renderFranchises() {
         ensureStyle();
-        if (workspace) { return workspace.reload(); }
+        if (workspace) { return workspace.isDirty() ? Promise.resolve() : workspace.reload(); }
         var box = el('foFranchises');
         return import(ApiClient.getUrl('FranchiseOrganizer/Client/workspace.js')).then(function (module) {
           return module.open({ container: box, message: el('foMessage') });
@@ -183,6 +183,7 @@
       el('foSearchClear').addEventListener('click', function () { el('foSearch').value = ''; found = null; paintResults(); });
       el('foSearch').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); el('foSearchGo').click(); } });
       el('foCreate').addEventListener('click', function () {
+        if (workspace && workspace.isDirty()) { el('foMessage').textContent = 'Save or cancel your edits before creating a franchise.'; return; }
         var name = el('foNewName').value.trim();
         if (!name || !picked.length) { el('foMessage').textContent = 'Give the franchise a name and add at least one series or movie.'; return; }
         json('POST', admin, { Name: name, SeriesIds: picked.map(function (p) { return p.Id; }) }).then(function () {

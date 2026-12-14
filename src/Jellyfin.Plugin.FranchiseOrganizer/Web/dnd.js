@@ -13,7 +13,15 @@ export function scrollSpeed(y, top, bottom, zone = 56, max = 18) {
   return 0;
 }
 
-export function enableDrag(root, { canDrop, onDrop, say, selected = () => [], scroller = () => root.closest('.foWsPanel') || document.scrollingElement }) {
+// The dashboard may scroll a containing Jellyfin page instead of the editor panel.
+export function scrollHost(root) {
+  for (let el = root.parentElement; el; el = el.parentElement) {
+    if (el.scrollHeight > el.clientHeight && /^(auto|scroll|overlay)$/.test(getComputedStyle(el).overflowY)) { return el; }
+  }
+  return document.scrollingElement;
+}
+
+export function enableDrag(root, { canDrop, onDrop, say, selected = () => [], scroller = () => scrollHost(root) }) {
   let drag = null;
   let raf = 0;
 
@@ -48,19 +56,19 @@ export function enableDrag(root, { canDrop, onDrop, say, selected = () => [], sc
   const tick = () => {
     raf = 0;
     if (!drag) { return; }
-    const sc = scroller();
+    const sc = drag.sc;
     const box = sc === document.scrollingElement ? { top: 0, bottom: innerHeight } : sc.getBoundingClientRect();
-    const v = scrollSpeed(drag.y, box.top, box.bottom);
+    const v = scrollSpeed(drag.y, Math.max(0, box.top), Math.min(innerHeight, box.bottom));
     if (v) { sc.scrollTop += v; show(target(drag.x, drag.y)); raf = requestAnimationFrame(tick); }
   };
 
   root.addEventListener('pointerdown', (e) => {
     const handle = e.target.closest?.('[data-handle]');
-    if (!handle || e.button > 0) { return; }
+    if (drag || !handle || e.button > 0) { return; }
     const row = handle.closest('[data-row]');
     if (!row) { return; }
     const picked = selected();
-    drag = { ids: picked.includes(row.dataset.row) ? picked : [row.dataset.row], x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, started: false, pointer: e.pointerId, handle,
+    drag = { sc: scroller(), ids: picked.includes(row.dataset.row) ? picked : [row.dataset.row], x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, started: false, pointer: e.pointerId, handle,
       line: document.createElement('div'), ghost: document.createElement('div'), marks: [], last: null };
     handle.setPointerCapture?.(e.pointerId);
   });
@@ -87,7 +95,7 @@ export function enableDrag(root, { canDrop, onDrop, say, selected = () => [], sc
     if (!drag || e.pointerId !== drag.pointer) { return; }
     const d = drag;
     const t = d.started && !cancel ? (d.last || target(e.clientX, e.clientY)) : null;
-    d.handle.releasePointerCapture?.(e.pointerId);
+    if (d.handle.hasPointerCapture?.(e.pointerId)) { d.handle.releasePointerCapture(e.pointerId); }
     const verdict = t ? canDrop({ ids: d.ids, parentId: t.parentId, index: t.index }) : null;
     clear();
     if (!t) { return; }
@@ -95,7 +103,10 @@ export function enableDrag(root, { canDrop, onDrop, say, selected = () => [], sc
   };
   root.addEventListener('pointerup', (e) => finish(e, false));
   root.addEventListener('pointercancel', (e) => finish(e, true));
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && drag?.started) { clear(); say?.('Move cancelled.'); } });
+  root.addEventListener('lostpointercapture', (e) => finish(e, true));
+  const escape = (e) => { if (e.key === 'Escape' && drag?.started) { clear(); say?.('Move cancelled.'); } };
+  document.addEventListener('keydown', escape);
   // A handle must not scroll the page on touch while it is being dragged; everything else on the row still scrolls normally.
   root.addEventListener('contextmenu', (e) => { if (drag?.started) { e.preventDefault(); } });
+  return () => { document.removeEventListener('keydown', escape); if (drag) { clear(); } };
 }

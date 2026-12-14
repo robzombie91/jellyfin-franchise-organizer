@@ -11,16 +11,16 @@ Franchise Organizer is a Jellyfin server plugin that presents media you already 
 - **One franchise, many sources.** Combine series, movies, specials, OVAs and other items into a franchise. Franchises appear as cards in your library listings (optionally hiding the originals) and have their own page.
 - **Four ways to browse**, switchable on the franchise page:
   - **Seasons**: every season of every series.
-  - **By series**: each series, with its seasons.
-  - **Timeline**: the viewing order you set, with films and specials placed between episodes.
-  - **Chronological**: everything in release-date order.
+  - **Shows**: each series, with its seasons.
+  - **Viewing Order**: the viewing order you set, with films and specials placed between episodes.
+  - **Release Order**: everything in release-date order.
 - **Inline episode browser** on the franchise page: a series and season selector with a horizontally scrolling row of episodes, with watched marks, resume progress and Play buttons. Your series and season are remembered.
-- **List, Grid and Carousel layouts** for the main content of every mode, remembered per user, franchise and mode.
+- **List and Grid layouts** for the main content of every mode, remembered per user, franchise and mode.
 - **Play, Resume and Next Up** across the whole franchise, with the following episodes queued in viewing order.
 - **Visual viewing-order editor** in the Jellyfin dashboard: drag and drop, groups, hiding episodes or seasons, placing a film or special at an exact point between episodes, several viewing orders per franchise, and a draft with preview, undo and redo before you save.
 - **Franchise cards that follow your library's sort, filters and letter picker** (Name, Date added, Release date, Date episode added), on every page of the listing.
-- **Timeline navigation:** timelines load more as you scroll, with a bar to search the viewing order and jump to a series, season, position or Next Up.
-- **Date diagnostics** for administrators: advisory warnings for the Chronological order and bulk date corrections, kept in the franchise only (Jellyfin's metadata is never changed).
+- **Navigation:** Viewing Order and Release Order load more entries as you scroll, with a bar to search the viewing order and jump to a series, season, position or Next Up.
+- **Date diagnostics** for administrators: advisory warnings for Release Order and bulk date corrections, kept in the franchise only (Jellyfin's metadata is never changed).
 - **Visibility controls:** administrators can hide viewing modes or individual viewing orders from users and choose a default mode.
 - **Custom artwork** for a franchise (poster, backdrop and library card).
 - **Per-user preferences.** Each user's chosen mode, viewing order and layouts are kept on the server. Users only see what their Jellyfin permissions allow.
@@ -46,7 +46,7 @@ Back up your Jellyfin data first, and read [INSTALL.md](INSTALL.md) for manual i
 
 ## Known limitations
 
-- Tested in Firefox and on the author's server only. It has not been tested on the Jellyfin mobile apps; a user report says some icons render incorrectly there.
+- Mobile layouts and icons were updated in 0.7.3.2. Compatibility can vary by client and device.
 - In library listings, sorts that have no single meaning for a franchise (Random, ratings, runtime, play count, date played) show its card once, first on the first page.
 - If two copies of an episode exist in your library, Jellyfin lists them as two episodes and so does the franchise. The plugin does not hide duplicates, because items from different series legitimately share season and episode numbers. Remove or hide the extra copy.
 - Downgrading is only safe between versions whose release notes say so.

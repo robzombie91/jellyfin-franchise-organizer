@@ -58,7 +58,8 @@ export function createEpisodeBrowser(ctx) {
     chips.hidden = list.length > 14;   // many entries: the select only (no chips are built)
     chips.replaceChildren(...(chips.hidden ? [] : list.map((s, n) => chip(s, n))));
     controls.hidden = bySeries && list.length < 2;
-    panel.setAttribute('role', chips.hidden ? 'group' : 'tabpanel');
+    panel.removeAttribute('aria-labelledby');
+    panel.setAttribute('role', chips.hidden || controls.hidden ? 'group' : 'tabpanel');
   }
   function chip(s, n) {
     return h('button', { type: 'button', role: 'tab', id: `${uid}-tab${n}`, 'aria-controls': `${uid}-panel`, class: 'foChip' + (isSeason(s) ? '' : ' foChipItem'), 'data-key': entryKey(s), 'aria-selected': 'false', tabindex: '-1',
@@ -195,7 +196,7 @@ export function createEpisodeBrowser(ctx) {
       if (g) { seriesSelect.value = g.id; }
     }
     for (const o of select.options) { o.selected = o.value === key; }
-    chips?.querySelectorAll('.foChip').forEach((b) => { const on = b.dataset.key === key; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; b.classList.toggle('foOn', on); if (on) { panel.setAttribute('aria-labelledby', b.id); } });
+    chips?.querySelectorAll('.foChip').forEach((b) => { const on = b.dataset.key === key; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; b.classList.toggle('foOn', on); if (on && !controls.hidden) { panel.setAttribute('aria-labelledby', b.id); } });
     chips?.querySelector('.foChip.foOn')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
     row.replaceChildren(); row.hidden = true; say('Loading…');
     row.scrollLeft = 0;

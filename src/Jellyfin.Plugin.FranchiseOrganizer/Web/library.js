@@ -8,7 +8,7 @@
 // playback, nor any request. Anything that goes wrong leaves the stock listing as Jellyfin drew it.
 import { sortKeyOf, detectOrderWith, placementWith } from './order.js';
 import { listingOf, sortOf, filterParams, letterParams, letterMatches, valueOf, franchiseValue, compareTuple, follows, FIELDS } from './sorting.js';
-import { artworkImage, routeClick, routeTo } from './dom.js';
+import { artworkImage, routeClick, routeTo, icon } from './dom.js';
 const LISTING = /^#\/(movies|tv|list)(\?|$|\/)/;
 const dash = (id) => (id || '').replace(/-/g, '').toLowerCase();
 let observer = null;
@@ -61,11 +61,7 @@ function build(template, entry) {
     image.replaceChildren(); // the template's lazy-loaded <img> and blurhash wrapper carry its artwork
     const content = c.querySelector('.cardContent');
     if (content && !/defaultCardBackground\d/.test(content.className)) { content.classList.add('defaultCardBackground', 'defaultCardBackground' + (1 + ([...entry.Name].reduce((n, ch) => n + ch.charCodeAt(0), 0) % 5))); }
-    {
-      const icon = Object.assign(document.createElement('span'), { className: 'material-icons cardImageIcon', textContent: template.dataset.type === 'Movie' ? 'movie' : 'tv' });
-      icon.setAttribute('aria-hidden', 'true');
-      image.append(icon);
-    }
+    image.append(icon(template.dataset.type === 'Movie' ? 'movie' : 'tv', 'cardImageIcon'));
     // An uploaded poster (if the administrator chose one) first; if it cannot be loaded the automatic or member image below is used instead.
     const itemUrl = ApiClient.getImageUrl(entry.ImageItemId, { type: 'Primary', maxHeight: 500, quality: 90 });
     const paint = (url, onFail) => {

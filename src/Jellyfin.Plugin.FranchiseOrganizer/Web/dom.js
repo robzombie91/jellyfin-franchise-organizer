@@ -1,5 +1,8 @@
 // Small DOM helpers shared by the franchise page and the dashboard editor. Text only, never innerHTML: names come from
 // the library and from administrators.
+// Display labels only. The keys are also used in URLs and saved preferences.
+export const BROWSE_MODES = [['flat', 'Seasons'], ['grouped', 'Shows'], ['manual', 'Viewing Order'], ['chronological', 'Release Order']];
+
 export function h(tag, attrs, ...kids) {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs || {})) {
@@ -10,8 +13,60 @@ export function h(tag, attrs, ...kids) {
   return e;
 }
 
-// A Material icon (the font Jellyfin Web itself loads), always decorative: the control that holds it carries the accessible name.
-export const icon = (name, extra = '') => h('span', { class: `material-icons foIc ${extra}`.trim(), 'aria-hidden': 'true' }, name);
+// Local paths avoid depending on the host app's Material Icons font in a WebView.
+// Buttons and badges carry their own accessible labels.
+const paths = {
+  play_arrow: 'M7 4L20 12L7 20Z', check: 'M4 12L10 18L21 6',
+  replay: 'M5 8A9 9 0 1 1 4 16M5 3V8H10',
+  skip_next: 'M5 5L15 12L5 19ZM19 5V19',
+  vertical_align_top: 'M4 4H20M12 21V8M6 14L12 8L18 14',
+  arrow_back: 'M20 12H4M11 5L4 12L11 19', arrow_upward: 'M12 20V4M5 11L12 4L19 11',
+  arrow_downward: 'M12 4V20M5 13L12 20L19 13',
+  expand_less: 'M5 15L12 8L19 15', expand_more: 'M5 9L12 16L19 9',
+  chevron_left: 'M15 5L8 12L15 19', chevron_right: 'M9 5L16 12L9 19',
+  view_list: 'M4 5H5M9 5H20M4 12H5M9 12H20M4 19H5M9 19H20',
+  grid_view: 'M3 3H10V10H3ZM14 3H21V10H14ZM3 14H10V21H3ZM14 14H21V21H14Z',
+  tv: 'M2 5H22V18H2ZM8 21H16', movie: 'M3 4H21V20H3ZM3 10H21M5 4L8 10M12 4L15 10',
+  videocam: 'M2 6H15V18H2ZM15 10L22 6V18L15 14Z',
+  folder: 'M2 5H9L12 8H22V20H2Z', folder_off: 'M2 5H9L12 8H22V20H2ZM3 2L22 22',
+  create_new_folder: 'M2 5H9L12 8H22V20H2ZM12 11V17M9 14H15',
+  menu: 'M3 6H21M3 12H21M3 18H21', add: 'M4 12H20M12 4V20',
+  drag_indicator: 'M8 5H9M15 5H16M8 12H9M15 12H16M8 19H9M15 19H16',
+  edit: 'M4 16L17 3L21 7L8 20L3 21ZM14 6L18 10',
+  delete: 'M3 6H21M9 6V3H15V6M6 6L7 21H17L18 6M10 10V17M14 10V17',
+  content_copy: 'M8 8H21V21H8ZM4 16H3V3H16V4',
+  undo: 'M4 10H14Q21 10 21 19M10 4L4 10L10 16',
+  redo: 'M20 10H10Q3 10 3 19M14 4L20 10L14 16',
+  star: 'M12 2L15 9L22 9L17 14L18 21L12 17L6 21L7 14L2 9L9 9Z',
+  drive_file_move: 'M2 5H9L12 8H22V20H2ZM7 14H17M14 11L17 14L14 17',
+  place: 'M12 22Q4 14 4 10A8 8 0 1 1 20 10Q20 14 12 22ZM9 10A3 3 0 1 0 15 10A3 3 0 1 0 9 10',
+  tune: 'M3 6H21M3 12H21M3 18H21M8 4V8M16 10V14M10 16V20',
+  visibility: 'M2 12Q12 -3 22 12Q12 27 2 12ZM9 12A3 3 0 1 0 15 12A3 3 0 1 0 9 12',
+  visibility_off: 'M2 12Q12 -3 22 12Q12 27 2 12ZM3 3L21 21',
+  warning: 'M12 2L22 21H2ZM12 9V14M12 17V17.2',
+  help_outline: 'M2 12A10 10 0 1 0 22 12A10 10 0 1 0 2 12M9 9A3 3 0 1 1 13 12L12 14M12 17V17.2',
+  auto_fix_high: 'M3 18L14 7L17 10L6 21ZM17 2V6M15 4H19M19 15V19M17 17H21'
+};
+
+export function icon(name, extra = '') {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  const path = document.createElementNS(ns, 'path');
+  svg.setAttribute('class', ('foIc ' + extra).trim());
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('focusable', 'false');
+  svg.setAttribute('width', '1em');
+  svg.setAttribute('height', '1em');
+  path.setAttribute('d', paths[name] || paths.help_outline);
+  path.setAttribute('fill', name === 'play_arrow' || name === 'skip_next' ? 'currentColor' : 'none');
+  path.setAttribute('stroke', 'currentColor');
+  path.setAttribute('stroke-width', '2');
+  path.setAttribute('stroke-linecap', 'round');
+  path.setAttribute('stroke-linejoin', 'round');
+  svg.append(path);
+  return svg;
+}
 
 // What Jellyfin Web's item menu reads from a card (its itemShortcuts, on a right-click inside an emby-itemscontainer): the original item's id, type and server.
 // Only cards that open a Jellyfin item carry it.

@@ -24,7 +24,7 @@ const LAYOUT_DEFAULT = { flat: 'grid', grouped: 'grid', manual: 'list', chronolo
 // "carousel" reads as Grid and is never rewritten by a read, so a rollback still finds it.
 const WIDE = ['list', 'grid'];
 const known = (v) => (v === 'carousel' ? 'grid' : v);
-// The inline episode browser's layout is remembered apart from the timeline's, under "inline.<mode>" (0.7.0.0). Before that, Seasons and By series kept it under the mode
+// The inline episode browser's layout is remembered apart from the timeline's, under "inline.<mode>" (0.7.0.0). Before that, Seasons and Shows kept it under the mode
 // itself; a "list" there is still honoured until the user chooses again.
 const inlineLayoutOf = (mode) => {
   const v = known(state.saved?.layouts?.['inline.' + mode]);
@@ -48,7 +48,7 @@ let unplace = null; // stops mount()'s header tracking (observers, listeners, fr
 const api = (path, params) => ApiClient.ajax({ type: 'GET', url: ApiClient.getUrl('FranchiseOrganizer/' + path, params), dataType: 'json' });
 const TICKS = 10000000;
 
-import { h, toast, icon, plural, artworkImage, sweepArtwork, loads, formatDay, itemData, itemHref, routeClick, routeTo, headerBottom } from './dom.js';
+import { BROWSE_MODES as MODES, h, toast, icon, plural, artworkImage, sweepArtwork, loads, formatDay, itemData, itemHref, routeClick, routeTo, headerBottom } from './dom.js';
 let sweepTimer = 0; const FRESH_SWEEP = 20000;
 import { createEpisodeBrowser } from './episodes.js';
 import { readState, writeState, isStandalone, episodeNumber, isSeason, isGroup, entryKey, entryLabel, seriesCount, chooseDefault } from './seasons.js';
@@ -96,7 +96,7 @@ function remember() {
   writeState(sessionStorage, state.franchise.Id, state.browserPage, { key: state.browser.key(), left: state.browser.left(), top: root.scrollTop });
 }
 
-// The session-state key of a page's inline browser: the Seasons page keeps the key it always had, By series its own.
+// The session-state key of a page's inline browser: the Seasons page keeps the key it always had, Shows its own.
 // Whether this franchise offers the inline episode viewer in a mode (its InlineViewer setting, T18). Unavailable: no viewerSection, no viewer.<mode>/inline.<mode> reads.
 const viewerHere = (mode) => viewerAvailable(state.franchise?.InlineViewer, mode);
 const pageKey = (view, mode) => (mode === 'flat' ? view.Id : `${view.Id}.${mode}`);
@@ -253,9 +253,8 @@ async function sourceItem(franchise) {
     genres: [...new Set(ordered.flatMap((m) => m.Genres || []))].slice(0, 4) };
 }
 
-const MODES = [['flat', 'Seasons'], ['grouped', 'By series'], ['manual', 'Timeline'], ['chronological', 'Chronological']];
 
-// The modes an administrator left enabled for this franchise (Appearance > Viewing modes; a presentation choice, not access control). A remembered mode that is hidden is neither used
+// The modes an administrator left enabled for this franchise (General > Viewing modes; a presentation choice, not access control). A remembered mode that is hidden is neither used
 // nor forgotten (it applies again if the mode is shown again); the page then opens in the configured default, else the first shown mode. The server never lets all four be hidden.
 function shownModes() {
   const hidden = state.franchise?.HiddenModes || [];
@@ -277,7 +276,7 @@ function years(items) {
 
 // Jellyfin's own placeholder: a theme-coloured card background with a Material icon, as native cards without artwork.
 const placeholderClass = (name) => 'defaultCardBackground defaultCardBackground' + (1 + ([...String(name)].reduce((n, c) => n + c.charCodeAt(0), 0) % 5));
-const placeholderIcon = (icon) => h('span', { class: 'material-icons cardImageIcon foIcon', 'aria-hidden': 'true' }, icon);
+const placeholderIcon = (name) => icon(name, 'foIcon');
 
 function header(view, mode) {
   const src = state.source || {};
@@ -453,9 +452,9 @@ function layoutControl(mode, onChange, choices = WIDE, current = layoutOf(mode, 
   return h('div', { class: 'foLayoutControl', role: 'group', 'aria-label': mode.startsWith('inline.') ? 'Episode layout' : 'Layout' }, buttons);
 }
 
-// The inline episode browser of a mode (Seasons or By series), fed by the flat sections. Where it opens: the position remembered for a return, else the entry this user
+// The inline episode browser of a mode (Seasons or Shows), fed by the flat sections. Where it opens: the position remembered for a return, else the entry this user
 // last chose here (saved on the server), else the entry holding Next Up.
-// In Timeline and Chronological (`beside`), the same browser sits above the timeline as a companion: a series selector when there is more than one series, its own List/Grid/
+// In Viewing Order and Release Order (`beside`), the same browser sits above the timeline as a companion: a series selector when there is more than one series, its own List/Grid/
 // List/Grid control (remembered apart from the timeline's), the season remembered under the timeline's mode. It never changes the timeline.
 function inlineBrowser(token, view, mode, sections, next, back, beside = false) {
   const chosen = state.saved?.entries?.[mode];
@@ -491,7 +490,7 @@ function viewerSection(token, view, mode, sections, next, back, beside = false) 
   const panel = h('div', { class: 'foViewerPanel', id: 'foViewer-' + mode });
   const current = h('span', { class: 'foViewerCurrent foSub' });
   const text = h('span', {});
-  const ic = h('span', { class: 'material-icons', 'aria-hidden': 'true' });
+  const ic = h('span', { class: 'foChevron', 'aria-hidden': 'true' });
   const toggle = h('button', { type: 'button', class: 'foViewerToggle emby-button', 'aria-controls': panel.id, onclick: () => { set(!open); keep(); } }, ic, text);
   const stand = {
     key: () => (real ? real.key() : startKey),
@@ -508,7 +507,7 @@ function viewerSection(token, view, mode, sections, next, back, beside = false) 
   }
   function draw() {
     toggle.setAttribute('aria-expanded', String(open));
-    ic.textContent = open ? 'expand_less' : 'expand_more';
+    ic.replaceChildren(icon(open ? 'expand_less' : 'expand_more'));
     text.textContent = open ? 'Hide episodes' : 'Show episodes';
     panel.hidden = !open;
     const s = entries.find((x) => entryKey(x) === stand.key());
@@ -560,7 +559,7 @@ function shelfSection(mode, title, sections, view) {
   return h('div', { class: 'foSection' }, h('div', { class: 'foNoteRow' }, h('h2', { class: 'sectionTitle foSectionTitle' }, title), h('div', { class: 'foBrowserTools' }, control)), box);
 }
 
-// ---- By series: the inline episode browser (series selector, then that series' seasons), then the series as cards (the way to a series' seasons page)
+// ---- Shows: the inline episode browser (series selector, then that series' seasons), then the series as cards (the way to a series' seasons page)
 async function renderSections(token, body, view, back) {
   body.replaceChildren(status('loading', 'Loading…'));
   const grid = h('div', { class: 'foGrid' });
@@ -582,7 +581,7 @@ async function renderSections(token, body, view, back) {
   if (!viewerHere('grouped')) { state.plainPage = pageKey(view, 'grouped'); }
   if (viewer) { parts.push(viewer.el); }
   const only = all.every((s) => s.Kind === 'Item');
-  const heading = only ? (all.every((s) => s.Category === 'Movie') ? 'Movies' : 'Entries') : 'Series';
+  const heading = only ? (all.every((s) => s.Category === 'Movie') ? 'Movies' : 'Entries') : 'Shows';
   parts.push(!viewer && only ? shelfSection('grouped', heading, all, view) : h('div', { class: 'foSection' }, h('h2', { class: 'sectionTitle foSectionTitle' }, heading), grid));
   body.replaceChildren(...parts);
   state.sections = all;
@@ -679,7 +678,7 @@ function episodeRow(i, ids, n) {
 }
 
 // ---- timelines
-// Timeline and Chronological (Phase 9.4.1B): a window of the timeline is rendered, never the whole of it. Pages are fetched as the user nears either end (List and Grid:
+// Viewing Order and Release Order (Phase 9.4.1B): a window of the timeline is rendered, never the whole of it. Pages are fetched as the user nears either end (List and Grid:
 // the page scrolls), with Load more / Show earlier entries kept as fallbacks. At most MAX_RENDERED entries stay in the page; the far end is
 // dropped (and fetched again when the user comes back), keeping what is on screen still. Search and jump work on the server's outline of the whole order, so a distant
 // entry is reached by loading the page around it, not every page before it. Indexes, order and item IDs are the server's; Play always queues from the server.
@@ -689,6 +688,7 @@ const tlKey = (view, mode) => `fo.tl.${state.franchise?.Id}.${view.Id}.${mode}`;
 function readTimeline(view, mode) { try { return JSON.parse(sessionStorage.getItem(tlKey(view, mode)) || 'null'); } catch { return null; } }
 
 async function renderTimeline(token, body, view, order) {
+  const orderLabel = MODES.find(([key]) => key === order)[1];
   const franchise = state.franchise.Id;
   const base = `Franchises/${franchise}/Views/${view.Id}/Timeline`;
   let layout = layoutOf(order);
@@ -700,7 +700,7 @@ async function renderTimeline(token, body, view, order) {
   const foot = h('div', { class: 'foFoot' });
   const head = h('div', { class: 'foFoot' });
   const counter = h('div', { class: 'foTlCount', role: 'status', 'aria-live': 'polite' });
-  body.replaceChildren(status('loading', 'Loading timeline…'));
+  body.replaceChildren(status('loading', 'Loading entries…'));
   const back = state.returning && !state.params.get('from') ? readTimeline(view, state.mode) : null;
   // Coming back: the page around the entry that was first on screen (not the old window's top, which may be far above it after scrolling).
   const from = back ? Math.max(0, (Number.isInteger(back.at) ? back.at - LEAD : back.top | 0)) : Math.max(0, parseInt(state.params.get('from') || '0', 10) || 0);
@@ -718,7 +718,7 @@ async function renderTimeline(token, body, view, order) {
       return page;
     } catch (e) {
       if (e?.status !== 412 || !live()) { throw e; }
-      toast('The franchise changed, so the timeline was reloaded.');
+      toast('The franchise changed, so the list was reloaded.');
       revision = null; outline = null; outlineLoad = null;
       setTimeout(() => live() && reset(top), 0);
       return null;
@@ -841,7 +841,7 @@ async function renderTimeline(token, body, view, order) {
       failed ? status('error', 'Could not load more.', () => { failed = false; (retry || more)(); })
         : busy === 'end' || busy === 'jump' ? h('div', { class: 'foEnd foLoading' }, 'Loading…')
         : next < total ? h('button', { type: 'button', class: 'emby-button raised foMore', onclick: () => more() }, `Load more (${lastIndex() + 1} of ${total})`)
-        : h('div', { class: 'foEnd' }, `End of the ${order === 'chronological' ? 'chronological list' : 'timeline'} · ${total} entries`));
+        : h('div', { class: 'foEnd' }, `End of ${orderLabel} · ${total} entries`));
     head.replaceChildren(top > 0 ? (busy === 'start' ? h('div', { class: 'foEnd foLoading' }, 'Loading…') : h('button', { type: 'button', class: 'emby-button raised foMore', onclick: () => earlier() }, 'Show earlier entries')) : '');
   }
 
@@ -855,7 +855,7 @@ async function renderTimeline(token, body, view, order) {
   const say = h('span', { class: 'foSr', role: 'status', 'aria-live': 'polite' });
   const closeResults = () => { results.hidden = true; results.replaceChildren(); };
   const pick = (e) => { closeResults(); jumpTo(e.Index); };
-  const searchBox = h('input', { type: 'search', class: 'foInput foTlSearch', placeholder: 'Search this order: title, series, S01E15…', 'aria-label': 'Search this viewing order', autocomplete: 'off',
+  const searchBox = h('input', { type: 'search', class: 'foInput foTlSearch', placeholder: 'Search this order: title, series, S01E15…', 'aria-label': 'Search ' + orderLabel, autocomplete: 'off',
     oninput: () => { clearTimeout(searchBox._t); searchBox._t = setTimeout(runSearch, 150); },
     onkeydown: (e) => { if (e.key === 'ArrowDown' && !results.hidden) { e.preventDefault(); results.querySelector('button')?.focus(); } else if (e.key === 'Escape') { closeResults(); } else if (e.key === 'Enter') { e.preventDefault(); runSearch(true); } } });
   async function runSearch(first) {
@@ -890,7 +890,7 @@ async function renderTimeline(token, body, view, order) {
   const goPos = () => { const i = Nav.positionIndex(posBox.value, total); if (i === null) { toast(`Enter a position from 1 to ${total}.`); return; } jumpTo(i); };
   async function jumpNext() { const n = await nextFor(view, order); if (!live()) { return; } if (n && n.Index >= 0) { jumpTo(n.Index); } else { toast('Everything here is watched.'); } } // the bar's Next up, and the hero's chip when there is no viewer
   const btn = (text, title, fn, ic) => h('button', { type: 'button', class: 'emby-button raised foTlBtn', title, 'aria-label': title, onclick: fn }, ic ? icon(ic) : '', ic ? h('span', { class: 'foTlBtnText' }, text) : text); // with an icon, the text is hidden on narrow screens
-  const nav = h('div', { class: 'foTlNav', role: 'search', 'aria-label': 'Find in this timeline' },
+  const nav = h('div', { class: 'foTlNav', role: 'search', 'aria-label': 'Find in ' + orderLabel },
     h('div', { class: 'foTlFind' }, searchBox, results, say),
     seriesSel, seasonSel,
     h('span', { class: 'foTlGo' }, posBox, btn('Go', 'Go to the position', goPos)),
@@ -908,7 +908,7 @@ async function renderTimeline(token, body, view, order) {
   let first = await load(from);
   if (first && !first.Items.length && from > 0 && total > 0) { first = await load(0); } // a remembered window beyond a timeline that has since become shorter
   if (!first) { return; }
-  if (!first.Items.length && total === 0) { body.replaceChildren(status('empty', 'Nothing in this timeline is available to you.')); return; }
+  if (!first.Items.length && total === 0) { body.replaceChildren(status('empty', 'No entries are available to you in this order.')); return; }
   loaded.push(...first.Items);
   top = first.Items[0]?.Index ?? from;
   list.append(...rows(first.Items));
@@ -931,9 +931,9 @@ async function renderTimeline(token, body, view, order) {
   const [haveSections, nextUp] = await Promise.all([companionReady, companionNext]);
   if (!live()) { return; }
   const viewer = haveSections ? viewerSection(token, view, order, companion, nextUp, null, true) : null;
-  body.replaceChildren(h('div', { class: 'foNoteRow' }, h('div', { class: 'foNote' }, order === 'chronological' ? 'In date order. Entries without a date come last.' : 'In the order this view sets.'), h('div', { class: 'foBrowserTools' }, control)),
+  body.replaceChildren(h('div', { class: 'foNoteRow' }, h('div', { class: 'foNote' }, order === 'chronological' ? 'Sorted by release date. Entries without a date come last.' : 'In the sequence set for this view.'), h('div', { class: 'foBrowserTools' }, control)),
     viewer ? viewer.el : '',
-    viewer ? h('h2', { class: 'sectionTitle foSectionTitle' }, order === 'chronological' ? 'Chronological' : 'Timeline') : '', h('div', { class: 'foTlSection' }, nav, head, list, foot)); // the bar sticks while its timeline is on screen
+    viewer ? h('h2', { class: 'sectionTitle foSectionTitle' }, orderLabel) : '', h('div', { class: 'foTlSection' }, nav, head, list, foot)); // the bar sticks while its timeline is on screen
   // The bar's height, for the entries' scroll margin: a jump lands below the sticky bar, whatever its wrapped height.
   const section = nav.parentElement;
   section.style.setProperty('--fo-tl-nav', `${nav.offsetHeight}px`); // now, not on the observer's first callback: the restore below runs before it
