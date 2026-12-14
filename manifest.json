@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "0.7.3.2",
+        "changelog": "Manage membership and review replacements in Content. Date diagnostics now sit alongside the viewing order editor. Browse by Seasons, Shows, Viewing Order or Release Order. Mobile updates improve touch controls, icons, scrolling and dialogs.",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://github.com/robzombie91/jellyfin-franchise-organizer/releases/download/v0.7.3.2/FranchiseOrganizer_0.7.3.2.zip",
+        "checksum": "D43A647283523AD6277AB8A32580FCBA",
+        "timestamp": "2026-12-14T11:50:16Z"
+      },
+      {
         "version": "0.7.2.9",
         "changelog": "0.7.2.9: administrators choose where the inline episode browser appears for each franchise (every mode, season groups only, or off; new franchises start with season groups only), and each user's choice of a collapsed or expanded inline browser, landscape or portrait posters, and original or uniform artwork is remembered per mode. 0.7.2.0: franchise cards in the Movies and Shows libraries follow the active sort, filters and letter on every page, appear only on the main and Favorites tabs, and library pages no longer flash the hidden original titles. 0.7.1.0: a Dates tab for administrators (date diagnostics and bulk corrections; Jellyfin metadata is never changed).",
         "targetAbi": "12.4.0.0",
