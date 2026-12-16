@@ -103,6 +103,8 @@ Templates other people shared, checked automatically and approved by the maintai
 1. Open a franchise, then **Advanced → Save as template… → Submit to the community…**. GitHub's *Submit a franchise template* form opens with your template filled in (or copied to your clipboard if it is too long: paste it into the **Template** field). You need a GitHub account. You can also open the form directly from the repository's **Issues → New issue**.
    - **Large templates** (long-running shows with years of seasons and many date corrections): an issue holds at most 65,536 characters, so a template over about 60,000 is downloaded instead. Create a [gist](https://gist.github.com) with that file as its only file (secret is fine), and paste the gist's link into the form's **Template link** field, leaving **Template** empty. The gist must be your own. The revision that is checked is the one published: if you change the gist later, edit the issue (any change) so the new revision is checked.
 2. Within a minute a bot comments whether the template passed the checks. If not, edit the issue to fix it; it is checked again on every edit.
+   - If much of it is already published or waiting for review (the same titles, by their IDs, or the same name), the bot says which and adds `possible-duplicate`. That is not a refusal: if your template adds something, such as another viewing order or corrections, say so in a comment.
+   - At most 3 of your submissions can wait for review at once. A further one is closed, labelled `too-many-pending`, with the reason; open it again once one of the others is published or closed (or ask a maintainer to reopen it).
 3. A maintainer reviews it and adds the `approved` label. The bot publishes it, comments with its name, and every server can find it.
 
 **Voting and reviewing** happen on the template's GitHub issue (**Vote or review on GitHub** in the list):
@@ -113,5 +115,8 @@ Templates other people shared, checked automatically and approved by the maintai
 **For maintainers.**
 - `approved` publishes or, after an edit, republishes a submission (remove and re-add the label). Only people with write access can approve; anyone else's label is removed.
 - `removed` takes a template out of the collection. Close or lock the issue as usual for spam.
+- `possible-duplicate` is a hint, not a block: compare the issues it links and decide. A story-order and a release-order version of one franchise can both be worth keeping.
+- `too-many-pending`: the submitter had 3 unapproved submissions open, so this one was closed. Reopening it yourself lets it through and checks it. People with write access are never limited.
+- Reopening any submission checks it again. Editing a closed one does too, except one closed for `too-many-pending`.
 - The `templates` branch is written only by the workflow. Do not edit it by hand: the nightly run would undo it.
 - Labels are created by the workflow the first time it runs.

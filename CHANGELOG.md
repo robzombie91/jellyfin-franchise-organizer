@@ -2,6 +2,10 @@
 
 Not every development change is a published release. Check the [GitHub Releases](https://github.com/robzombie91/jellyfin-franchise-organizer/releases) page for tagged builds and downloadable artifacts.
 
+## Unreleased
+
+- Community templates (GitHub workflow only, no plugin change): a submission that repeats a published or waiting template (the same titles by ID, or the same name) is flagged `possible-duplicate` with links, for the maintainer to judge; each person can have at most 3 submissions waiting, and a further one is closed with the reason; reopening a submission checks it again.
+
 ## 0.7.5.1 — 2026-12-16
 
 - **Fix: franchises missing from the admin page.** In 0.7.5.0 the franchise list loaded the new template tools up front, so if that one script failed to load (a proxy, a browser extension, a stale cache) the whole list disappeared behind "The franchise workspace could not be loaded". The template tools now load only when you use them, and the list no longer depends on them.
