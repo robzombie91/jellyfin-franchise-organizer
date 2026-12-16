@@ -341,9 +341,12 @@ public sealed class ReconcilerTests : IDisposable
             _w.Reconciler, _w.Projector, () => false, () => TimeSpan.FromMilliseconds(10), NullLogger<ReconcileScheduler>.Instance);
 
         await _w.Reconciler.RunAsync();
-        await Task.Delay(600);
+        // Wait for the verifications (a busy machine can be slow to run them), then make sure no more follow.
+        var expected = 1 + ReconcileScheduler.MaxVerifications;
+        for (var waited = 0; Volatile.Read(ref runs) < expected && waited < 5000; waited += 20) { await Task.Delay(20); }
+        await Task.Delay(300);
 
-        Assert.Equal(1 + ReconcileScheduler.MaxVerifications, runs);
+        Assert.Equal(expected, Volatile.Read(ref runs));
     }
 
     [Fact]
