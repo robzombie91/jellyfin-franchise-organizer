@@ -1,0 +1,690 @@
+{
+  "format": "franchise-organizer-template",
+  "templateVersion": 1,
+  "name": "Pokemon",
+  "titles": [
+    {
+      "key": "pokemon",
+      "kind": "series",
+      "title": "Pokémon",
+      "year": 1997,
+      "ids": {
+        "Imdb": "tt0168366",
+        "Tmdb": "60572",
+        "Tvdb": "76703"
+      }
+    },
+    {
+      "key": "pokemon-3-the-movie",
+      "kind": "movie",
+      "title": "Pokémon 3: The Movie",
+      "year": 2000,
+      "ids": {
+        "Imdb": "tt0235679",
+        "Tmdb": "10991"
+      }
+    },
+    {
+      "key": "pokemon-4ever",
+      "kind": "movie",
+      "title": "Pokémon 4Ever",
+      "year": 2001,
+      "ids": {
+        "Imdb": "tt0287635",
+        "Tmdb": "12600"
+      }
+    },
+    {
+      "key": "pokemon-chronicles",
+      "kind": "series",
+      "title": "Pokémon Chronicles",
+      "year": 2002,
+      "ids": {
+        "Imdb": "tt1294022",
+        "Tmdb": "13230",
+        "Tvdb": "72975"
+      }
+    },
+    {
+      "key": "pokemon-concierge",
+      "kind": "series",
+      "title": "Pokémon Concierge",
+      "year": 2023,
+      "ids": {
+        "Imdb": "tt26916286",
+        "Tmdb": "221301",
+        "Tvdb": "431703"
+      }
+    },
+    {
+      "key": "pokemon-detective-pikachu",
+      "kind": "movie",
+      "title": "Pokémon Detective Pikachu",
+      "year": 2019,
+      "ids": {
+        "Imdb": "tt5884052",
+        "Tmdb": "447404"
+      }
+    },
+    {
+      "key": "pokemon-generations",
+      "kind": "series",
+      "title": "Pokémon Generations",
+      "year": 2016,
+      "ids": {
+        "Imdb": "tt6071336",
+        "Tmdb": "67882",
+        "Tvdb": "316998"
+      }
+    },
+    {
+      "key": "pokemon-heroes",
+      "kind": "movie",
+      "title": "Pokémon Heroes",
+      "year": 2002,
+      "ids": {
+        "Imdb": "tt0347791",
+        "Tmdb": "33875"
+      }
+    },
+    {
+      "key": "pokemon-the-movie-2000",
+      "kind": "movie",
+      "title": "Pokémon the Movie 2000",
+      "year": 1999,
+      "ids": {
+        "Imdb": "tt0210234",
+        "Tmdb": "12599"
+      }
+    },
+    {
+      "key": "pokemon-the-movie-black-victini",
+      "kind": "movie",
+      "title": "Pokémon the Movie: Black - Victini and Reshiram",
+      "year": 2011,
+      "ids": {
+        "Imdb": "tt1961324",
+        "Tmdb": "115223"
+      }
+    },
+    {
+      "key": "pokemon-the-movie-diancie-and-th",
+      "kind": "movie",
+      "title": "Pokémon the Movie: Diancie and the Cocoon of Destruction",
+      "year": 2014,
+      "ids": {
+        "Imdb": "tt3918368",
+        "Tmdb": "303903"
+      }
+    },
+    {
+      "key": "pokemon-the-movie-genesect-and-t",
+      "kind": "movie",
+      "title": "Pokémon the Movie: Genesect and the Legend Awakened",
+      "year": 2013,
+      "ids": {
+        "Imdb": "tt3257582",
+        "Tmdb": "227679"
+      }
+    },
+    {
+      "key": "pokemon-the-movie-hoopa-and-the",
+      "kind": "movie",
+      "title": "Pokémon the Movie: Hoopa and the Clash of Ages",
+      "year": 2015,
+      "ids": {
+        "Imdb": "tt4503906",
+        "Tmdb": "350499"
+      }
+    },
+    {
+      "key": "pokemon-the-movie-i-choose-you",
+      "kind": "movie",
+      "title": "Pokémon the Movie: I Choose You!",
+      "year": 2017,
+      "ids": {
+        "Imdb": "tt6595896",
+        "Tmdb": "436931"
+      }
+    },
+    {
+      "key": "pokemon-the-movie-kyurem-vs-the",
+      "kind": "movie",
+      "title": "Pokémon the Movie: Kyurem vs. the Sword of Justice",
+      "year": 2012,
+      "ids": {
+        "Imdb": "tt2549540",
+        "Tmdb": "150213"
+      }
+    },
+    {
+      "key": "pokemon-the-movie-mewtwo-strikes",
+      "kind": "movie",
+      "title": "Pokémon the Movie: Mewtwo Strikes Back - Evolution",
+      "year": 2019,
+      "ids": {
+        "Imdb": "tt8856470",
+        "Tmdb": "571891"
+      }
+    },
+    {
+      "key": "pokemon-the-movie-the-power-of-u",
+      "kind": "movie",
+      "title": "Pokémon the Movie: The Power of Us",
+      "year": 2018,
+      "ids": {
+        "Imdb": "tt8108230",
+        "Tmdb": "494407"
+      }
+    },
+    {
+      "key": "pokemon-the-movie-secrets-of-the",
+      "kind": "movie",
+      "title": "Pokémon the Movie: Secrets of the Jungle",
+      "year": 2020,
+      "ids": {
+        "Imdb": "tt11819890",
+        "Tmdb": "662708"
+      }
+    },
+    {
+      "key": "pokemon-the-movie-volcanion-and",
+      "kind": "movie",
+      "title": "Pokémon the Movie: Volcanion and the Mechanical Marvel",
+      "year": 2016,
+      "ids": {
+        "Imdb": "tt5889204",
+        "Tmdb": "382190"
+      }
+    },
+    {
+      "key": "pokemon-the-movie-white-victini",
+      "kind": "movie",
+      "title": "Pokémon the Movie: White - Victini and Zekrom",
+      "year": 2011,
+      "ids": {
+        "Imdb": "tt1739212",
+        "Tmdb": "88557"
+      }
+    },
+    {
+      "key": "pokemon-ranger-and-the-temple-of",
+      "kind": "movie",
+      "title": "Pokémon Ranger and the Temple of the Sea",
+      "year": 2006,
+      "ids": {
+        "Imdb": "tt1000095",
+        "Tmdb": "16808"
+      }
+    },
+    {
+      "key": "pokemon-arceus-and-the-jewel-of",
+      "kind": "movie",
+      "title": "Pokémon: Arceus and the Jewel of Life",
+      "year": 2009,
+      "ids": {
+        "Imdb": "tt1468843",
+        "Tmdb": "39057"
+      }
+    },
+    {
+      "key": "pokemon-destiny-deoxys",
+      "kind": "movie",
+      "title": "Pokémon: Destiny Deoxys",
+      "year": 2004,
+      "ids": {
+        "Imdb": "tt0435286",
+        "Tmdb": "34065"
+      }
+    },
+    {
+      "key": "pokemon-eevee-friends",
+      "kind": "movie",
+      "title": "Pokémon: Eevee & Friends",
+      "year": 2013,
+      "ids": {
+        "Imdb": "tt3707958",
+        "Tmdb": "377909"
+      }
+    },
+    {
+      "key": "pokemon-the-first-movie",
+      "kind": "movie",
+      "title": "Pokémon: The First Movie",
+      "year": 1998,
+      "ids": {
+        "Imdb": "tt0190641",
+        "Tmdb": "10228"
+      }
+    },
+    {
+      "key": "pokemon-giratina-and-the-sky-war",
+      "kind": "movie",
+      "title": "Pokémon: Giratina and the Sky Warrior",
+      "year": 2008,
+      "ids": {
+        "Imdb": "tt1160525",
+        "Tmdb": "47292"
+      }
+    },
+    {
+      "key": "pokemon-jirachi-wish-maker",
+      "kind": "movie",
+      "title": "Pokémon: Jirachi Wish Maker",
+      "year": 2003,
+      "ids": {
+        "Imdb": "tt0420076",
+        "Tmdb": "36218"
+      }
+    },
+    {
+      "key": "pokemon-lucario-and-the-mystery",
+      "kind": "movie",
+      "title": "Pokémon: Lucario and the Mystery of Mew",
+      "year": 2005,
+      "ids": {
+        "Imdb": "tt0875609",
+        "Tmdb": "34067"
+      }
+    },
+    {
+      "key": "pokemon-zoroark-master-of-illusi",
+      "kind": "movie",
+      "title": "Pokémon: Zoroark - Master of Illusions",
+      "year": 2010,
+      "ids": {
+        "Imdb": "tt1690470",
+        "Tmdb": "50087"
+      }
+    },
+    {
+      "key": "pokemon-the-rise-of-darkrai",
+      "kind": "movie",
+      "title": "Pokémon: The Rise of Darkrai",
+      "year": 2007,
+      "ids": {
+        "Imdb": "tt1226251",
+        "Tmdb": "25961"
+      }
+    },
+    {
+      "key": "pokemon-pikachu-s-rescue-adventu",
+      "kind": "movie",
+      "title": "Pokémon: Pikachu's Rescue Adventure",
+      "year": 1999,
+      "ids": {
+        "Imdb": "tt0210235",
+        "Tmdb": "36756"
+      }
+    },
+    {
+      "key": "pokemon-pikachu-what-s-this-key",
+      "kind": "movie",
+      "title": "Pokémon: Pikachu, What's This Key?",
+      "year": 2014,
+      "ids": {
+        "Imdb": "tt4422136",
+        "Tmdb": "332485"
+      }
+    },
+    {
+      "key": "pokemon-pikachu-and-the-pokemon",
+      "kind": "movie",
+      "title": "Pokémon: Pikachu and the Pokémon Music Squad",
+      "year": 2015,
+      "ids": {
+        "Imdb": "tt6018104",
+        "Tmdb": "389621"
+      }
+    },
+    {
+      "key": "pokemon-the-mastermind-of-mirage",
+      "kind": "movie",
+      "title": "Pokémon: The Mastermind of Mirage Pokémon",
+      "year": 2006,
+      "ids": {
+        "Imdb": "tt1371721",
+        "Tmdb": "137773"
+      }
+    },
+    {
+      "key": "pokemon-mewtwo-returns",
+      "kind": "movie",
+      "title": "Pokémon: Mewtwo Returns",
+      "year": 2001,
+      "ids": {
+        "Imdb": "tt0304564",
+        "Tmdb": "36897"
+      }
+    },
+    {
+      "key": "pokemon-origins",
+      "kind": "series",
+      "title": "Pokémon Origins",
+      "year": 2013,
+      "ids": {
+        "Imdb": "tt3218680",
+        "Tmdb": "61295",
+        "Tvdb": "273616"
+      }
+    },
+    {
+      "key": "pikachu-s-vacation",
+      "kind": "movie",
+      "title": "Pikachu's Vacation",
+      "year": 1998,
+      "ids": {
+        "Imdb": "tt0210233",
+        "Tmdb": "33376"
+      }
+    },
+    {
+      "key": "pikachu-pichu",
+      "kind": "movie",
+      "title": "Pikachu & Pichu",
+      "year": 2000,
+      "ids": {
+        "Imdb": "tt0235680",
+        "Tmdb": "36753"
+      }
+    }
+  ],
+  "orders": [
+    {
+      "name": "Default",
+      "presentation": "grouped",
+      "entries": [
+        {
+          "series": "pokemon",
+          "hiddenSeasons": [
+            0
+          ]
+        },
+        {
+          "item": "pikachu-s-vacation",
+          "category": "movie",
+          "anchor": {
+            "series": "pokemon",
+            "season": 1,
+            "episode": 54
+          }
+        },
+        {
+          "item": "pokemon-the-first-movie",
+          "category": "movie",
+          "anchor": {
+            "series": "pokemon",
+            "season": 1,
+            "episode": 54
+          }
+        },
+        {
+          "item": "pokemon-pikachu-s-rescue-adventu",
+          "category": "movie",
+          "anchor": {
+            "series": "pokemon",
+            "season": 2,
+            "episode": 24
+          }
+        },
+        {
+          "item": "pokemon-the-movie-2000",
+          "category": "movie",
+          "anchor": {
+            "series": "pokemon",
+            "season": 2,
+            "episode": 24
+          }
+        },
+        {
+          "item": "pikachu-pichu",
+          "category": "movie",
+          "anchor": {
+            "series": "pokemon",
+            "season": 3,
+            "episode": 39
+          }
+        },
+        {
+          "item": "pokemon-3-the-movie",
+          "category": "movie",
+          "anchor": {
+            "series": "pokemon",
+            "season": 3,
+            "episode": 39
+          }
+        },
+        {
+          "item": "pokemon-mewtwo-returns",
+          "category": "movie",
+          "anchor": {
+            "series": "pokemon",
+            "season": 4,
+            "episode": 21
+          }
+        },
+        {
+          "item": "pokemon-4ever",
+          "category": "movie",
+          "anchor": {
+            "series": "pokemon",
+            "season": 4,
+            "episode": 48
+          }
+        },
+        {
+          "item": "pokemon-heroes",
+          "category": "movie",
+          "anchor": {
+            "series": "pokemon",
+            "season": 5,
+            "episode": 47
+          }
+        },
+        {
+          "item": "pokemon-jirachi-wish-maker",
+          "category": "movie",
+          "anchor": {
+            "series": "pokemon",
+            "season": 6,
+            "episode": 34
+          }
+        },
+        {
+          "item": "pokemon-destiny-deoxys",
+          "category": "movie",
+          "anchor": {
+            "series": "pokemon",
+            "season": 7,
+            "episode": 45
+          }
+        },
+        {
+          "item": "pokemon-lucario-and-the-mystery",
+          "category": "movie",
+          "anchor": {
+            "series": "pokemon",
+            "season": 8,
+            "episode": 42
+          }
+        },
+        {
+          "item": "pokemon-the-mastermind-of-mirage",
+          "category": "movie",
+          "anchor": {
+            "series": "pokemon",
+            "season": 9,
+            "episode": 28
+          }
+        },
+        {
+          "item": "pokemon-ranger-and-the-temple-of",
+          "category": "movie",
+          "anchor": {
+            "series": "pokemon",
+            "season": 9,
+            "episode": 37
+          }
+        },
+        {
+          "item": "pokemon-the-rise-of-darkrai",
+          "category": "movie",
+          "anchor": {
+            "series": "pokemon",
+            "season": 10,
+            "episode": 39
+          }
+        },
+        {
+          "item": "pokemon-giratina-and-the-sky-war",
+          "category": "movie",
+          "anchor": {
+            "series": "pokemon",
+            "season": 11,
+            "episode": 34
+          }
+        },
+        {
+          "item": "pokemon-arceus-and-the-jewel-of",
+          "category": "movie",
+          "anchor": {
+            "series": "pokemon",
+            "season": 12,
+            "episode": 31
+          }
+        },
+        {
+          "item": "pokemon-zoroark-master-of-illusi",
+          "category": "movie",
+          "anchor": {
+            "series": "pokemon",
+            "season": 13,
+            "episode": 26
+          }
+        },
+        {
+          "item": "pokemon-the-movie-black-victini",
+          "category": "movie",
+          "anchor": {
+            "series": "pokemon",
+            "season": 14,
+            "episode": 39
+          }
+        },
+        {
+          "item": "pokemon-the-movie-white-victini",
+          "category": "movie",
+          "anchor": {
+            "series": "pokemon",
+            "season": 14,
+            "episode": 39
+          }
+        },
+        {
+          "item": "pokemon-the-movie-kyurem-vs-the",
+          "category": "movie",
+          "anchor": {
+            "series": "pokemon",
+            "season": 15,
+            "episode": 39
+          }
+        },
+        {
+          "item": "pokemon-eevee-friends",
+          "category": "movie",
+          "anchor": {
+            "series": "pokemon",
+            "season": 16,
+            "episode": 36
+          }
+        },
+        {
+          "item": "pokemon-the-movie-genesect-and-t",
+          "category": "movie",
+          "anchor": {
+            "series": "pokemon",
+            "season": 16,
+            "episode": 36
+          }
+        },
+        {
+          "item": "pokemon-pikachu-what-s-this-key",
+          "category": "movie",
+          "anchor": {
+            "series": "pokemon",
+            "season": 17,
+            "episode": 34
+          }
+        },
+        {
+          "item": "pokemon-the-movie-diancie-and-th",
+          "category": "movie",
+          "anchor": {
+            "series": "pokemon",
+            "season": 17,
+            "episode": 34
+          }
+        },
+        {
+          "item": "pokemon-pikachu-and-the-pokemon",
+          "category": "movie",
+          "anchor": {
+            "series": "pokemon",
+            "season": 18,
+            "episode": 33
+          }
+        },
+        {
+          "item": "pokemon-the-movie-hoopa-and-the",
+          "category": "movie",
+          "anchor": {
+            "series": "pokemon",
+            "season": 18,
+            "episode": 33
+          }
+        },
+        {
+          "item": "pokemon-the-movie-volcanion-and",
+          "category": "movie",
+          "anchor": {
+            "series": "pokemon",
+            "season": 19,
+            "episode": 33
+          }
+        },
+        {
+          "series": "pokemon-chronicles"
+        },
+        {
+          "item": "pokemon-the-movie-i-choose-you",
+          "category": "movie"
+        },
+        {
+          "item": "pokemon-the-movie-the-power-of-u",
+          "category": "movie"
+        },
+        {
+          "item": "pokemon-the-movie-mewtwo-strikes",
+          "category": "movie"
+        },
+        {
+          "item": "pokemon-the-movie-secrets-of-the",
+          "category": "movie"
+        },
+        {
+          "series": "pokemon-origins"
+        },
+        {
+          "series": "pokemon-generations"
+        },
+        {
+          "series": "pokemon-concierge"
+        },
+        {
+          "item": "pokemon-detective-pikachu",
+          "category": "movie"
+        }
+      ]
+    }
+  ]
+}

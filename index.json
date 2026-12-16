@@ -1,7 +1,7 @@
 {
   "format": "franchise-organizer-template-index",
   "indexVersion": 1,
-  "generatedAt": "2026-12-16T21:48:24.844Z",
+  "generatedAt": "2026-12-16T21:51:13.785Z",
   "templates": [
     {
       "slug": "avatar-9",
@@ -32,6 +32,21 @@
       "latestReviews": [],
       "submitter": "robzombie91",
       "approvedAt": "2026-12-16T17:26:09.140Z"
+    },
+    {
+      "slug": "pokemon-18",
+      "name": "Pokemon",
+      "titles": 38,
+      "orders": 1,
+      "sha256": "736a8a72fa591c64c70424f0ab3d3bdbac9baa154071fc77aed96dd4bced5d47",
+      "issue": 18,
+      "votesUp": 0,
+      "votesDown": 0,
+      "ratings": 0,
+      "reviews": 0,
+      "latestReviews": [],
+      "submitter": "robzombie91",
+      "approvedAt": "2026-12-16T21:51:12.729Z"
     },
     {
       "slug": "wwe-universe-17",
