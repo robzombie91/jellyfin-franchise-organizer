@@ -149,6 +149,16 @@ public sealed class CollectionProjector : IDisposable
             try
             {
                 result = await SyncLockedAsync(stored.Document, run).ConfigureAwait(false);
+
+                // Review finding M-3: the document is read before the Jellyfin writes, so an edit saved meanwhile would
+                // otherwise show only after the next sync. If anything but this sync's own collection-ID records changed
+                // the franchise, project the latest version once more. Bounded to one repeat; the edit's own sync follows.
+                var latest = await _store.GetAsync(franchiseId).ConfigureAwait(false);
+                if (latest is not null && latest.Document.Revision > stored.Document.Revision + run.Records)
+                {
+                    run = new Run { Writes = run.Writes };
+                    result = await SyncLockedAsync(latest.Document, run).ConfigureAwait(false);
+                }
             }
             catch (Exception ex)
             {
@@ -336,7 +346,7 @@ public sealed class CollectionProjector : IDisposable
 
             // Record the ID before creating, so an interruption cannot leave a collection that is not recorded.
             var planned = _collections.PlannedId(document.Name, marker);
-            document = await RecordAsync(document, planned).ConfigureAwait(false);
+            document = await RecordAsync(document, planned, run).ConfigureAwait(false);
             run.Writes++;
             var created = await _collections.CreateAsync(document.Name, marker).ConfigureAwait(false);
             if (created != planned)
@@ -355,7 +365,7 @@ public sealed class CollectionProjector : IDisposable
                 return run.Result(ProjectionStatus.Failed, "The new collection could not be verified. Nothing else was modified.");
             }
 
-            document = await RecordAsync(document, created).ConfigureAwait(false);
+            document = await RecordAsync(document, created, run).ConfigureAwait(false);
         }
 
         // A write can silently do nothing (C6), so verify and retry once.
@@ -396,10 +406,16 @@ public sealed class CollectionProjector : IDisposable
         }
     }
 
-    private async Task<FranchiseDocument> RecordAsync(FranchiseDocument document, Guid collectionId)
-        => document.CollectionId == collectionId
-            ? document
-            : (await _store.SetCollectionIdAsync(document.Id, collectionId).ConfigureAwait(false)).Document;
+    private async Task<FranchiseDocument> RecordAsync(FranchiseDocument document, Guid collectionId, Run run)
+    {
+        if (document.CollectionId == collectionId)
+        {
+            return document;
+        }
+
+        run.Records++;
+        return (await _store.SetCollectionIdAsync(document.Id, collectionId).ConfigureAwait(false)).Document;
+    }
 
     private static UnresolvedReason Reason(ResolutionStatus status) => status switch
     {
@@ -419,6 +435,9 @@ public sealed class CollectionProjector : IDisposable
     private sealed class Run
     {
         public int Writes { get; set; }
+
+        // Collection-ID records this sync wrote to the franchise; each raises its revision by one.
+        public int Records { get; set; }
 
         public List<UnresolvedSource> Unresolved { get; } = [];
 

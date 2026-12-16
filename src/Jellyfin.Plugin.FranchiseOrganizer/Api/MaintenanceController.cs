@@ -2,6 +2,7 @@ using System.Text.Json;
 using Jellyfin.Plugin.FranchiseOrganizer.Projection;
 using Jellyfin.Plugin.FranchiseOrganizer.Reconciliation;
 using Jellyfin.Plugin.FranchiseOrganizer.Services;
+using Jellyfin.Plugin.FranchiseOrganizer.Storage;
 using MediaBrowser.Common.Api;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -11,7 +12,8 @@ namespace Jellyfin.Plugin.FranchiseOrganizer.Api;
 /// <summary>Current reconciliation state.</summary>
 /// <param name="Suspended">Whether projection is suspended.</param>
 /// <param name="Report">Last run, if any.</param>
-public record ReconciliationStatus(bool Suspended, ReconcileReport? Report);
+/// <param name="BackupProblems">Franchises whose latest backup could not be written.</param>
+public record ReconciliationStatus(bool Suspended, ReconcileReport? Report, IReadOnlyList<BackupProblem> BackupProblems);
 
 /// <summary>Cleanup confirmation.</summary>
 /// <param name="Confirm">Must be true.</param>
@@ -28,13 +30,16 @@ public class MaintenanceController : ControllerBase
     private readonly Reconciler _reconciler;
     private readonly CollectionProjector _projector;
     private readonly BackupService _backup;
+    private readonly FranchiseStore _store;
 
     /// <summary>Initializes a new instance of the <see cref="MaintenanceController"/> class.</summary>
     /// <param name="reconciler">Reconciler.</param>
     /// <param name="projector">Projector.</param>
     /// <param name="backup">Backup service.</param>
-    public MaintenanceController(Reconciler reconciler, CollectionProjector projector, BackupService backup)
+    /// <param name="store">Franchise store.</param>
+    public MaintenanceController(Reconciler reconciler, CollectionProjector projector, BackupService backup, FranchiseStore store)
     {
+        _store = store;
         _reconciler = reconciler;
         _projector = projector;
         _backup = backup;
@@ -43,7 +48,7 @@ public class MaintenanceController : ControllerBase
     /// <summary>Gets the last reconciliation report.</summary>
     /// <returns>Status.</returns>
     [HttpGet("Reconciliation")]
-    public ActionResult<ReconciliationStatus> Status() => new ReconciliationStatus(_projector.IsSuspended, _reconciler.LastReport);
+    public ActionResult<ReconciliationStatus> Status() => new ReconciliationStatus(_projector.IsSuspended, _reconciler.LastReport, _store.BackupProblems);
 
     /// <summary>Reconciles now.</summary>
     /// <returns>Status.</returns>
@@ -52,7 +57,7 @@ public class MaintenanceController : ControllerBase
     {
         // Not tied to the request: a disconnecting client must not cut a run short.
         var report = await _reconciler.RunAsync(CancellationToken.None).ConfigureAwait(false);
-        return new ReconciliationStatus(_projector.IsSuspended, report);
+        return new ReconciliationStatus(_projector.IsSuspended, report, _store.BackupProblems);
     }
 
     /// <summary>Downloads all franchise definitions. Contains the stored titles and paths of referenced media.</summary>

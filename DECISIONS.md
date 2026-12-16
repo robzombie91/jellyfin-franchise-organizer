@@ -144,10 +144,13 @@ Format: ID · status · decision · rationale (evidence IDs from `FEASIBILITY.md
 - A stuck thread cannot be cancelled. It ends when the filesystem call returns or the server stops.
 - This bounds the plugin only. Jellyfin's own scans and requests may still block on the same mount.
 
-## D-030 · ACCEPTED · Deferred review findings
+## D-030 · ACCEPTED · CLOSED (2026-12-16) · Deferred review findings
 - **R-4** (L-2: newer-schema franchises should return 404 on browse routes; repair-on-read) is deferred, not required before supervised testing.
 - **R-5** (M-3, M-5, L-3, L-4) is deferred to Phase 4 or later.
 - Owners and phases are listed in `ROADMAP.md`.
+- **Closed 2026-12-16.**
+  - R-4: done. Browse routes answer 404 for a franchise with a newer schema (`FranchisesController`).
+  - R-5: M-3 is fixed. A sync re-reads the franchise after its writes and syncs once more if something else changed it. L-4 is fixed: a failed backup is listed in the reconciliation status and on the admin page until the next good backup. M-5 is mitigated by delayed and scheduled verification (`LostWriteIsRepairedByTheScheduledVerification`), and nothing further is planned. L-3 (no resolution cache for the browse list) is kept as the performance item under D-037 and is not needed at current library sizes.
 
 ## D-031 · ACCEPTED · An unexposed collection is reported, not repaired (finding N-1, option A)
 - A BoxSet that no library would list gives the status **LibraryScanRequired** instead of InSync or Partial. Conflict, Failed and Suspended take precedence.
@@ -155,7 +158,7 @@ Format: ID · status · decision · rationale (evidence IDs from `FEASIBILITY.md
 - Membership is still maintained as usual. For this condition itself the plugin writes nothing: it does not recreate or delete the collection, start a scan, or call Jellyfin initialisation methods.
 - The dashboard page shows instructions to run "Scan All Libraries". The status clears at the next reconciliation after a scan, which the post-scan task runs automatically.
 
-## D-032 · PROPOSED (Phase 4) · Entries, groups and schema version 2
+## D-032 · ACCEPTED (shipped by the first tagged release, 0.3.2.2-beta.1; closed 2026-12-16) · Phase 4 · Entries, groups and schema version 2
 - A view is a tree of nodes: `series` (all seasons of a series, discovered at run time), `season` (one season of a series), `item` (one movie or episode, with a label: Movie, Special, Ova, Short, Featurette, Other), and `group` (a named container of items, one level deep: category, arc, era or virtual season). Nodes reference franchise sources; items and series are never copied.
 - Sources may now be series, movies or episodes. Episode references resolve by the same rules as series (D-010, D-011, D-028); matching uses the episode's own provider IDs or its path.
 - Schema version 2 adds the new node types. Version 1 files load unchanged and are never rewritten by reading; their backups stay version 1. A build older than this one treats version 2 as newer and leaves it untouched (D-014 gate), so rolling back to 0.1.0.0 is safe. *Amended by D-034: a file is written with the lowest version its content needs; an edit migrates it only if the edit uses a newer feature.*
@@ -164,7 +167,7 @@ Format: ID · status · decision · rationale (evidence IDs from `FEASIBILITY.md
 - Flat presentation lists every season of every series node directly; grouped lists the series. Names, numbers and artwork come from Jellyfin; overrides add a virtual name, number, position or hidden flag.
 - Limits: 500 nodes per view, 20 views, 100 sources.
 
-## D-033 · PROPOSED (Phase 5) · Ordering and chronological timelines
+## D-033 · ACCEPTED (shipped by 0.3.2.2-beta.1; closed 2026-12-16) · Phase 5 · Ordering and chronological timelines
 - **Two orderings per view** (`Manual`, `Chronological`, the view's default; a request may choose). Each view orders independently. The timeline is one stream of playable items: episodes of series and season nodes, standalone items, and a group's items. An item reachable twice appears once, at its first place.
 - **Manual order** = sections in view order (the Phase 4 flat sections, with position overrides), each expanded to its entries: episodes by number, a group's items in order.
 - **Anchors** place an item between individual episodes. An item node may carry `(series source, season, episode, after|before)`. By number, not identity, so it holds when episodes are renamed, added or missing: after the last episode numbered up to the anchor (or before the first numbered from it). The item joins the section of the first node that shows that series and season; if the view does not show it, the item keeps its own place. Anchored items follow their section's hidden state.
@@ -176,7 +179,7 @@ Format: ID · status · decision · rationale (evidence IDs from `FEASIBILITY.md
 - **Schema 3** adds the view ordering, anchors and entry overrides. Files of version 1 and 2 still load and are never rewritten by reading. *Amended by D-034: they are migrated only by an edit that needs schema 3, not by any edit.*
 - **Rolling back to the 0.1.0.0 plugin (schema 1 only):** it treats version 2 and 3 files as newer and leaves them untouched. For those franchises it cannot browse (409), edit or delete them; the reconciler reports them as unreadable; their collections stay as last written and are not updated, and its cleanup reports them as failed and does not remove their collections. Nothing is lost. Reinstalling a newer build resumes them. A franchise edited by a newer build that uses a newer feature cannot be read by the old one even if it was created by it; its version 1 backup stays in `backups/` and can be restored by hand, losing later edits. Before a downgrade, run cleanup in the newer build, export, or restore the pre-upgrade backup. *Corrected by D-034: files that use only series nodes stay schema 1 and remain readable by 0.1.0.0, whatever the newer build did to them (reconciliation, restore, rename). Importing an export keeps each file's own lowest schema, so restoring a version 1 export through import now works.*
 
-## D-034 · PROPOSED (Phase 4–5 remediation) · Ordering, hosts, schema and paging corrections
+## D-034 · ACCEPTED (shipped by 0.3.2.2-beta.1; closed 2026-12-16) · Phase 4–5 remediation · Ordering, hosts, schema and paging corrections
 Answers the Phase 4–5 targeted review (`CODE_REVIEW.md`, findings `P5-*`). Where it differs from D-032 and D-033, this decision wins.
 - **Ordering (P5-H-1).** Season keys are never folded into a decimal. Entries compare as a tuple: position (a node's index, or an explicit override), node index, season order, place among the episodes, Jellyfin's own order within the node, item ID. Season order: numbered seasons by number, then unnumbered ones in Jellyfin's order. Any season number up to **9999** is accepted (years). *Consequence:* the seasons of one node share its index as their default position; an explicit position now moves a season relative to other nodes, and to sibling seasons only if those have positions too.
 - **Multi-episode files (P5-M-1).** An episode carries its last number (`IndexNumberEnd`). An anchor "before N" goes before the file whose range covers N, "after N" after it; if no file covers N, by number. An entry override addresses a file by any number in its range. If several overrides address one file, the one on the file's first number wins, else the lowest number; it applies whole (a date and a hidden flag are not merged).
@@ -194,7 +197,7 @@ Answers the Phase 4–5 targeted review (`CODE_REVIEW.md`, findings `P5-*`). Whe
 - **Anchor-only series (P5-Q-1).** A series that a view refers to only as the target of an anchor is **not** a collection member (it was before). It is kept as a source so the anchor resolves and is reported if missing.
 - **Phase 6 requirements** (approved, not implemented): see `ROADMAP.md`, "Phase 6 requirements recorded at the P5-G review".
 
-## D-035 · PROPOSED (Phase 6) · Web client, hiding and the editor
+## D-035 · ACCEPTED (shipped by 0.3.2.2-beta.1; closed 2026-12-16) · Phase 6 · Web client, hiding and the editor
 - **Delivery [RUN]:** File Transformation injects one `<script type="module">` into `index.html` in memory (`Web/WebIntegration.cs`, safe: any doubt returns the original). Client files are embedded and served from an allow-listed anonymous route `FranchiseOrganizer/Client/{file}` (static code, no data). Nothing is written to disk; no request is intercepted.
 - **Browser [RUN]:** a plugin-owned hash route `#/franchise?id=` drawn as an overlay under Jellyfin's header (unknown hashes do not redirect in jellyfin-web). Entry: one button on the franchise's native collection page. All ordering, paging and revisions come from the existing API; the client only draws. 412 restarts the window with a notice.
 - **Playback [RUN]:** jellyfin-web 12.4 has no global playbackManager, so playback goes through the browser's own session (`sendPlayCommand` with original item IDs and resume ticks), falling back to the item page.
@@ -202,7 +205,7 @@ Answers the Phase 4–5 targeted review (`CODE_REVIEW.md`, findings `P5-*`). Whe
 - **Editor:** a panel over the existing Admin routes with If-Match; no ordering logic in JS. Unnumbered-season references are shown with a warning and can be cleared/removed but not created.
 - **Limits:** native/third-party clients and search/home rows are unaffected by hiding. Group entries cannot be dragged (↑/↓ only).
 
-## D-036 · ACCEPTED, implemented in the isolated instance (Phase 6.1) · Franchises presented like series; management only in the dashboard
+## D-036 · ACCEPTED (Phase 6.1; shipped by 0.3.2.2-beta.1; closed 2026-12-16) · Franchises presented like series; management only in the dashboard
 Context: Phase 6 works, but a franchise is reached through the Collections list or a hidden-original replacement card, then the native collection page, then an "Open unified franchise" button, and the browser opens on series cards with an Edit button. The wanted experience is a franchise beside the ordinary series in its library, opening straight onto its unified seasons, looking like a series page, with all organization in the dashboard. Evidence W10–W13.
 - **Library presence, client side (W12).** The franchise card is inserted into the series (or movies) grid of each library that holds at least one of its members the user can see, linking to `#/franchise?id=`. On by default per franchise, switchable off ("Show in library"); stored in `settings.json` beside the hiding flag as an opt-out list, so an absent file still means on and 0.3.0.0 ignores the new property. Hiding originals stays a separate, optional, off-by-default switch; when on, the franchise card takes the first hidden member's place. Presentation only; nothing on the server is filtered or written.
 - **Direct entry.** Opening the franchise's native collection (`#/details?id=<collection>` from Collections, search, home rows) is replaced in history by `#/franchise?id=…`, so there is no intermediate page or button; `&fo=native` (used by the dashboard) skips the redirect. The native BoxSet stays as supporting infrastructure: membership, other clients, ownership.
@@ -237,7 +240,7 @@ Accepted from the Opus review of the 9.1 checkpoint (`PHASE_9_1_REVIEW.md`). Imp
 - **Rollback caveat.** 0.4.0.0 ignores the new nested fields and drops them on its next settings write, leaving the image files orphaned (harmless, not served). Export/import carries images only, not other presentation settings (as before).
 - **UI note [RUN]:** the upload uses `fetch`, because `ApiClient.ajax` corrupts binary bodies. Jellyfin's real light theme (Settings > Display > Theme and Server Dashboard theme, then reload) defines the `--jf-palette-*` variables the workspace uses; contrast verified.
 
-## D-039 · PROPOSED (2026-12-04) · Phase 9.3 franchise page and inline episode browser (0.5.0.0)
+## D-039 · ACCEPTED (released in 0.5.0.0; closed 2026-12-16) · Phase 9.3 franchise page and inline episode browser (0.5.0.0)
 - **No backend or schema change.** The browser is fed by existing user routes: `Views/{v}/Sections?presentation=flat` (one entry per season/film), `Sections/{node}/Items?season` (50 per page, only for the selected season), `Timeline/Next` (Next Up). A standalone entry (film) uses its own item with no request.
 - **Season selection never touches the URL** (`replaceState` re-renders the whole page via the route watcher). The selection and row scroll are kept in `sessionStorage` (`foPage:<franchise>:<view>`) and restored only on a pop (Back/Forward from the player or item page), not on a fresh visit.
 - **Entry identity** is `<nodeId>:<seasonNumber|''>`, so overlapping season numbers, year-numbered seasons (S2003) and unnumbered seasons never collide; labels are prefixed with the series name when the view holds more than one series. Up to 14 entries show as chips (tablist), more as a native select; mobile always uses the select.
@@ -269,7 +272,7 @@ Accepted from the Opus review of the 9.1 checkpoint (`PHASE_9_1_REVIEW.md`). Imp
 - **Archived release artifacts are immutable.** Nothing may write into an `artifact-*` folder: Jellyfin rewrites `meta.json` in any plugin directory it loads (observed once, 2026-12-05, from a test that mounted the 0.5.0.0 artifact read-write). Tests mount copies, `jfu-server.sh` only copies out, the rehearsals verify the folders before and after, and the folders are write-protected.
 
 
-## D-043 · ACCEPTED for release 0.6.1.0 (2026-12-05, the user's release instruction after the focused review) · Phase 9.2.1 browsing layouts, saved entries and the Play control (0.6.1.0)
+## D-043 · ACCEPTED (2026-12-05, the user's release instruction after the focused review; released in 0.6.1.0) · Phase 9.2.1 browsing layouts, saved entries and the Play control (0.6.1.0)
 - **Layout is separate from mode.** Four modes, each with a List or Grid layout, switched without a request and without touching order, queues or ids (the same loaded items are re-arranged). Defaults keep what 0.6.0.0 showed (Seasons and By series: Grid; Timeline and Chronological: List).
 - **Inline Grid is the existing card row; List is new** (vertical). The wrapping grid exists only in the timelines. Chosen to keep the accepted 9.3 behaviour (arrows, horizontal restore, bounded paging) and to avoid a second position-restore scheme; revisit in 9.4.
 - **By series reuses the inline browser** (`mode: 'grouped'`), fed by the flat sections (one extra request), with a series selector in front of the season controls. No second renderer.
@@ -280,7 +283,7 @@ Accepted from the Opus review of the 9.1 checkpoint (`PHASE_9_1_REVIEW.md`). Imp
 - **Layout switch keeps the first visible entry's screen position** (review M1), rather than scrolling it to the top.
 - **Layout buttons are 44 px up to 1024 px wide** (a tablet cannot be told apart from a narrow desktop window by CSS alone).
 
-## D-044 · ACCEPTED for development (2026-12-06, the user's Phase 9.4.1A instruction) · Viewing visibility: modes in the settings file, orders in the franchise document
+## D-044 · ACCEPTED (2026-12-06, the user's Phase 9.4.1A instruction; released in 0.6.2.0) · Viewing visibility: modes in the settings file, orders in the franchise document
 - **Presentation, not access control.** Hiding a mode or an order only changes what the franchise page offers. Library permissions, playback item IDs and franchise membership are untouched, and hidden orders are still served by the Sections/Timeline endpoints (so administrators can preview them).
 - **Modes** (`flat`, `grouped`, `manual`, `chronological`) are stored per franchise in `settings.json` as optional `Modes` (`{Hidden: [...], Default}`), written only when something is hidden or a default is chosen, so an older file round-trips byte for byte. They travel with the Appearance draft: `PUT Admin/Franchises/{id}/Presentation` with `HiddenModes`/`DefaultMode` and the same `If-Match` version (the canonical version string gains `m=` only when set). Rules: valid names only; at least one mode stays enabled; the default cannot be a hidden mode (empty = automatic). All four modes apply to movie-only and mixed franchises alike. Users read them from `Franchises/{id}` (`HiddenModes`, `DefaultMode`); a hidden remembered or URL mode falls back to the default, else Seasons, else the first shown mode; the remembered mode is never rewritten, so showing the mode again restores it.
 - **Orders** carry `Hidden` on `FranchiseView` (the franchise document, so the draft, undo/redo, preview and ETag protection apply unchanged). Serialized only when true, so documents without hidden orders are byte-identical. Rules (server, `ViewEditor` and `DocumentValidator`): the default (first) order and the last visible order cannot be hidden; a hidden order cannot be made the default; deleting the default promotes the first visible order; deleting the last visible order is refused; a copy starts visible. Users' `Views` and preference validation skip hidden orders; a remembered hidden order is reported as none (default applies) but not marked stale or erased, and returns when the order is shown.

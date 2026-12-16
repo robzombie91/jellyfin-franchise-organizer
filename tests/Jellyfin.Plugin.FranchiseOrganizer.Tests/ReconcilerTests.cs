@@ -284,6 +284,25 @@ public sealed class ReconcilerTests : IDisposable
         Assert.Equal([kai.Id], Members);
     }
 
+    /// <summary>M-3: a sync that read the franchise before an edit projects the edit itself, without waiting for the next sync.</summary>
+    [Fact]
+    public async Task EditDuringASyncIsProjectedByThatSync()
+    {
+        var (id, kai, _) = await Franchise();
+        var hold = _w.Collections.HoldAdd = new TaskCompletionSource();
+        var run = _w.Reconciler.RunAsync();
+        await _w.Collections.AddStarted.Task;
+
+        var current = (await _w.Store.GetAsync(id))!;
+        await _w.Store.UpdateAsync(id, current.ETag, d => _w.Editor.Apply(d, "Edited", [new SourceInput(d.Sources[0].Id, null)], _ => true));
+        _w.Collections.HoldAdd = null;
+        hold.SetResult();
+        await run; // no sync of its own for the edit
+
+        Assert.Equal("Edited", Assert.Single(_w.Collections.Sets.Values).Name);
+        Assert.Equal([kai.Id], Members);
+    }
+
     [Fact]
     public async Task CancelledRunDoesNotSatisfyLaterRequests()
     {

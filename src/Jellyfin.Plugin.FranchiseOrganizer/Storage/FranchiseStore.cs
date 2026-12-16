@@ -34,12 +34,19 @@ public sealed class FranchiseStore
     };
 
     private readonly ConcurrentDictionary<Guid, SemaphoreSlim> _locks = new();
+    private readonly ConcurrentDictionary<Guid, BackupProblem> _backupProblems = new();
     private long _generation;
 
     /// <summary>Gets a counter that changes whenever any franchise is written, restored or deleted. Caches key on it.</summary>
     public long Generation => Interlocked.Read(ref _generation);
     private readonly string _root;
     private readonly ILogger<FranchiseStore> _logger;
+
+    /// <summary>
+    /// Gets the franchises whose last backup could not be written (review finding L-4). The edit itself was saved;
+    /// an entry clears when a later backup of that franchise succeeds or the franchise is deleted.
+    /// </summary>
+    public IReadOnlyList<BackupProblem> BackupProblems => [.. _backupProblems.Values.OrderBy(p => p.Since)];
 
     /// <summary>Initializes a new instance of the <see cref="FranchiseStore"/> class.</summary>
     /// <param name="root">Plugin data directory.</param>
@@ -233,6 +240,7 @@ public sealed class FranchiseStore
             }
 
             MoveAside(MainPath(id), "deleted", id);
+            _backupProblems.TryRemove(id, out _);
             Interlocked.Increment(ref _generation);
 
             return true;
@@ -322,11 +330,18 @@ public sealed class FranchiseStore
             {
                 File.Delete(old);
             }
+
+            _backupProblems.TryRemove(document.Id, out _);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            // The edit is already committed; failing the request now would misreport it.
+            // The edit is already committed; failing the request now would misreport it. It is reported in the
+            // reconciliation status instead, so it is not only in the log.
             _logger.LogError(ex, "Backup of franchise {Id} failed", document.Id);
+            _backupProblems.AddOrUpdate(
+                document.Id,
+                _ => new BackupProblem(document.Id, document.Name, DateTimeOffset.UtcNow, ex.Message),
+                (_, old) => old with { Name = document.Name, Reason = ex.Message });
         }
 
         return new StoredFranchise(document, ETagOf(document.Revision, bytes));
@@ -438,3 +453,10 @@ public sealed class FranchiseStore
         }
     }
 }
+
+/// <summary>A franchise whose latest backup could not be written.</summary>
+/// <param name="Id">Franchise ID.</param>
+/// <param name="Name">Franchise name when the backup failed.</param>
+/// <param name="Since">When backups first started failing.</param>
+/// <param name="Reason">The latest error.</param>
+public record BackupProblem(Guid Id, string Name, DateTimeOffset Since, string Reason);

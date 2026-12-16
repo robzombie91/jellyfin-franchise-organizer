@@ -104,6 +104,11 @@
           });
         });
         (report ? report.Unreadable : []).forEach(function (id) { line(list, 'p', 'Unreadable franchise file: ' + id); });
+        (status.BackupProblems || []).forEach(function (b) {
+          line(list, 'p', 'Backup failed for ' + b.Name + ' since ' + new Date(b.Since).toLocaleString()
+            + ': ' + b.Reason + '. Your changes were saved, but there is no backup of them yet. '
+            + 'Check that the plugin data folder is writable; this clears after the next successful save.');
+        });
       }
 
       function run(work, done) {

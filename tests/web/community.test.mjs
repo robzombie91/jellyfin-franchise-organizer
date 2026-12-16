@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { readTemplate, parseStrict, extractTemplate, extractGistLink, gistTemplate, slugFor, canonical, summarize, buildIndex, plain, MAX_BYTES, overlap, findDuplicates, MAX_PENDING, DUPLICATE_SHARE } from '../../tools/templates/lib.mjs';
+import { readTemplate, parseStrict, extractTemplate, extractGistLink, gistTemplate, slugFor, canonical, summarize, buildIndex, plain, MAX_BYTES, overlap, findDuplicates, MAX_PENDING, DUPLICATE_SHARE, policyProblem, readCommunityTemplate } from '../../tools/templates/lib.mjs';
 
 const dir = new URL('../templates/', import.meta.url);
 const files = (kind) => readdirSync(new URL(`${kind}/`, dir)).map((f) => [f, readFileSync(new URL(`${kind}/${f}`, dir), 'utf8')]);
@@ -137,3 +137,26 @@ test('the same name is a possible duplicate even with different titles, and the 
   assert.deepEqual(found.map((f) => [f.issue, f.sameName]), [[9, false], [2, true]]);
   assert.equal(MAX_PENDING, 3);
 });
+
+test('community policy refuses links and e-mail addresses anywhere in a template, not ordinary titles', () => {
+  for (const name of ['Star Wars', 'Dr. Stone', 'Mr.Robot', 'S.H.I.E.L.D.', 'Ghost in the Shell 2.0', 'Vol.2', 'Episode 9.5']) {
+    assert.equal(policyProblem({ name }), null, name);
+  }
+  for (const name of ['Visit https://example.test', 'www.example.com', 'write to me@example.com', 'cheap.com/deals']) {
+    assert.match(policyProblem({ name }) || '', /not allowed/, name);
+  }
+  const deep = policyProblem({ name: 'Fine', orders: [{ name: 'Order', entries: [{ name: 'see http://x.test' }] }] });
+  assert.match(deep, /orders\[0\]\.entries\[0\]\.name/);
+});
+
+test('every valid example passes the community policy, and a link in one is refused', () => {
+  const dir = new URL('../templates/valid/', import.meta.url);
+  for (const file of readdirSync(dir).filter((f) => f.endsWith('.json'))) {
+    const raw = readFileSync(new URL(file, dir), 'utf8');
+    assert.ok(readCommunityTemplate(raw).template, file);
+    const t = JSON.parse(raw);
+    t.description = 'More at https://example.test';
+    assert.match(readCommunityTemplate(JSON.stringify(t)).problem, /description/, file);
+  }
+});
+

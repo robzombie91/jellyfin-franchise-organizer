@@ -4,7 +4,7 @@
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
-import { readTemplate, extractTemplate, extractGistLink, gistTemplate, slugFor, canonical, summarize, buildIndex, findDuplicates, MAX_PENDING } from './lib.mjs';
+import { readTemplate, readCommunityTemplate, extractTemplate, extractGistLink, gistTemplate, slugFor, canonical, summarize, buildIndex, findDuplicates, MAX_PENDING } from './lib.mjs';
 
 const repo = process.env.GITHUB_REPOSITORY;
 const token = process.env.GITHUB_TOKEN;
@@ -132,7 +132,7 @@ async function duplicates(template) {
     if (publishedIssues.has(other.number)) { continue; }
     if (extractGistLink(other.body) && ++gists > 30) { continue; } // keep the number of gist reads bounded
     const source = await submitted({ of: other }).catch(() => ({ problem: 'unreadable' }));
-    const read = source.problem ? source : readTemplate(source.raw);
+    const read = source.problem ? source : readCommunityTemplate(source.raw);
     if (read.template) { others.push({ issue: other.number, name: read.template.name, published: false, template: read.template }); }
   }
   return findDuplicates(template, others);
@@ -146,7 +146,7 @@ async function check() {
   if (!hasLabel('template-submission')) { await addLabels(['template-submission']); }
   if (await overLimit()) { return; }
   const source = await submitted();
-  const result = source.problem ? source : readTemplate(source.raw);
+  const result = source.problem ? source : readCommunityTemplate(source.raw);
   const from = source.gist ? `\n\nChecked from the gist at revision [\`${source.gist.revision.slice(0, 7)}\`](${source.gist.url}); this exact revision is what gets published. If you change the gist, edit this issue (any change) so the new revision is checked.\n<!-- gist-revision: ${source.gist.revision} -->` : '';
   const after = hasLabel('published') ? '\n\n_Edited after publishing: the published version is unchanged until a maintainer approves the new one (remove and add the `approved` label)._' : '';
   if (result.problem) {
@@ -173,7 +173,7 @@ async function publish() {
     return;
   }
   const source = await submitted({ pinned: true });
-  const result = source.problem ? source : readTemplate(source.raw);
+  const result = source.problem ? source : readCommunityTemplate(source.raw);
   if (result.problem) {
     await removeLabel('approved');
     await comment(`Not published: ${quote(result.problem)}`);
