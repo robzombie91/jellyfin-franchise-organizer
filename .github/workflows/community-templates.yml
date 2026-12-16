@@ -27,11 +27,11 @@ jobs:
       contents: read
       issues: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           sparse-checkout: tools/templates
           persist-credentials: false
-      - uses: actions/checkout@v4 # the published templates, read to spot duplicates
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0; the published templates, read to spot duplicates
         with:
           ref: templates
           path: catalog
@@ -60,11 +60,11 @@ jobs:
       contents: write
       issues: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           sparse-checkout: tools/templates
           persist-credentials: false
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: templates
           path: catalog

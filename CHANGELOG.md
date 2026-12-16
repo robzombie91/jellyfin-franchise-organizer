@@ -4,7 +4,9 @@ Not every development change is a published release. Check the [GitHub Releases]
 
 ## Unreleased
 
-- Community templates (GitHub workflow only, no plugin change): a submission that repeats a published or waiting template (the same titles by ID, or the same name) is flagged `possible-duplicate` with links, for the maintainer to judge; each person can have at most 3 submissions waiting, and a further one is closed with the reason; reopening a submission checks it again.
+- Community templates (GitHub workflow only, no plugin change): a submission that repeats a published or waiting template (the same titles by ID, or the same name) is flagged `possible-duplicate` with links, for the maintainer to judge; each person can have at most 3 submissions waiting, and a further one is closed with the reason; reopening a submission checks it again. Links and e-mail addresses are refused in community templates. The workflow's actions are pinned to a fixed commit.
+- **A failed backup is shown, not only logged.** If the plugin saves a franchise but cannot write its backup copy (for example, the data folder is not writable), the admin page's reconciliation section now says which franchise and why. It clears after the next successful save.
+- **An edit made while a collection was syncing is applied by that sync.** Before, the collection could show the old name or titles for a few seconds, until the next sync.
 
 ## 0.7.5.1 — 2026-12-16
 

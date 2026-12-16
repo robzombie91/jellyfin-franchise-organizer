@@ -211,6 +211,28 @@ export function validateTemplate(t) {
 }
 
 // Reads a template from text: size, strict JSON, then the rules. Returns { template } or { problem }.
+// Community policy, on top of the format rules: the shared collection carries no links or e-mail addresses, so a
+// template cannot be used to advertise or to send people elsewhere. Applies to every text in the template.
+const LINK = /\b(?:https?|ftp):\/\/|\bwww\.[a-z0-9-]+\.|\b[a-z0-9-]+\.(?:com|net|org|io|xyz|ru|cn|top|link|click|info|biz|me|tv|gg|co|ly|to|cc)\/\S|[\w.+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}/i;
+export function policyProblem(template) {
+  const found = [];
+  const walk = (value, at) => {
+    if (typeof value === 'string') { if (LINK.test(value)) { found.push(at); } return; }
+    if (Array.isArray(value)) { value.forEach((v, i) => walk(v, `${at}[${i}]`)); return; }
+    if (value && typeof value === 'object') { for (const [k, v] of Object.entries(value)) { walk(v, at ? `${at}.${k}` : k); } }
+  };
+  walk(template, '');
+  return found.length ? `Links and e-mail addresses are not allowed in community templates (found in ${found.slice(0, 3).join(', ')}${found.length > 3 ? ', …' : ''}). Put them in a comment on the issue instead.` : null;
+}
+
+// A template for the community collection: the format rules, then the community policy.
+export function readCommunityTemplate(raw) {
+  const result = readTemplate(raw);
+  if (result.problem) { return result; }
+  const problem = policyProblem(result.template);
+  return problem ? { problem } : result;
+}
+
 export function readTemplate(raw) {
   if (Buffer.byteLength(raw, 'utf8') > MAX_BYTES) { return { problem: `The template is larger than ${MAX_BYTES / 1024 / 1024} MB.` }; }
   let template;

@@ -179,4 +179,43 @@ public sealed class FranchiseStoreTests : IDisposable
         Assert.Equal(FranchiseStore.BackupsKept, backups.Length);
         Assert.Empty(Directory.GetFiles(_w.Root, "*.tmp", SearchOption.AllDirectories));
     }
+
+    /// <summary>L-4: a failed backup keeps the edit, is reported, and clears after the next good backup.</summary>
+    [Fact]
+    public async Task FailedBackupIsReportedUntilTheNextGoodBackup()
+    {
+        var stored = await Create();
+        var backups = Path.Combine(_w.Root, "backups", stored.Document.Id.ToString("N"));
+        Directory.Delete(backups, true);
+        File.WriteAllText(backups, "not a folder"); // the backup folder cannot be created
+
+        stored = await _w.Store.UpdateAsync(stored.Document.Id, stored.ETag, d => d with { Name = "Renamed" });
+
+        Assert.Equal("Renamed", (await _w.NewStore().GetAsync(stored.Document.Id))!.Document.Name);
+        var problem = Assert.Single(_w.Store.BackupProblems);
+        Assert.Equal(stored.Document.Id, problem.Id);
+        Assert.Equal("Renamed", problem.Name);
+
+        File.Delete(backups);
+        await _w.Store.UpdateAsync(stored.Document.Id, stored.ETag, d => d);
+
+        Assert.Empty(_w.Store.BackupProblems);
+        Assert.Single(Directory.GetFiles(backups));
+    }
+
+    [Fact]
+    public async Task DeletingAFranchiseClearsItsBackupProblem()
+    {
+        var stored = await Create();
+        var backups = Path.Combine(_w.Root, "backups", stored.Document.Id.ToString("N"));
+        Directory.Delete(backups, true);
+        File.WriteAllText(backups, "not a folder");
+        stored = await _w.Store.UpdateAsync(stored.Document.Id, stored.ETag, d => d);
+        Assert.Single(_w.Store.BackupProblems);
+        File.Delete(backups);
+
+        await _w.Store.DeleteAsync(stored.Document.Id, stored.ETag);
+
+        Assert.Empty(_w.Store.BackupProblems);
+    }
 }
