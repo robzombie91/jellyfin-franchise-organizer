@@ -1,0 +1,21 @@
+name: Publish Franchise Organizer 0.7.5.0
+on:
+  push:
+    branches: [publish-v0.7.5.0]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify package and publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for file in FranchiseOrganizer_0.7.5.0.zip SHA256SUMS release-notes.md; do
+            gh api --jq .content "repos/$GITHUB_REPOSITORY/contents/packages/0.7.5.0/$file?ref=$GITHUB_SHA" | base64 --decode > "$file"
+          done
+          echo "69cf4d434f549fd685b31c505a130b8b53c5f9a110f846aaa33e158eedd4cd7c  FranchiseOrganizer_0.7.5.0.zip" | sha256sum --check
+          gh release create v0.7.5.0 FranchiseOrganizer_0.7.5.0.zip SHA256SUMS --repo "$GITHUB_REPOSITORY" --target babf1443249d1eb58475019235b8fcd4d7800204 --title "Franchise Organizer 0.7.5.0" --notes-file release-notes.md
