@@ -16,6 +16,64 @@ export const entryOverrides = (view, nodeId) => view.EntryOverrides.filter((o) =
 export const sourceOf = (franchise, sourceId) => franchise.Sources.find((s) => s.SourceId === sourceId) || null;
 export const sourceItemOf = (franchise, node) => sourceOf(franchise, node.SourceId)?.ItemId || null;
 
+// ---- episode ranges of season entries (FirstEpisode / LastEpisode; either end may be open). Mirrors ViewBrowser.RangeLabel and SeasonNode.Includes on the server.
+const end = (v) => (v === null || v === undefined ? null : v);
+export const isRanged = (node) => node?.type === 'season' && (end(node.FirstEpisode) !== null || end(node.LastEpisode) !== null);
+export function rangeLabel(node) {
+  const a = end(node?.FirstEpisode); const b = end(node?.LastEpisode);
+  if (a === null && b === null) { return null; }
+  if (a !== null && b !== null) { return a === b ? `Episode ${a}` : `Episodes ${a}\u2013${b}`; }
+  return a !== null ? `Episodes ${a} onwards` : `Episodes up to ${b}`;
+}
+// Whether an episode number belongs to a season entry: the whole season holds everything; a range holds only numbered episodes inside it.
+export const inRange = (node, episode) => !isRanged(node) || (episode !== null && episode !== undefined && (end(node.FirstEpisode) === null || episode >= node.FirstEpisode) && (end(node.LastEpisode) === null || episode <= node.LastEpisode));
+
+// Why a split point cannot be used for a season entry, or null when it can. "after" is the last episode of the first part.
+export function splitProblem(node, after) {
+  if (node?.type !== 'season') { return 'Only a season entry can be split. Add the season on its own first.'; }
+  if (!Number.isInteger(after) || after < 0) { return 'Enter the number of the last episode of the first part.'; }
+  if (end(node.FirstEpisode) !== null && after < node.FirstEpisode) { return `This entry starts at episode ${node.FirstEpisode}; split after an episode from there on.`; }
+  if (end(node.LastEpisode) !== null && after >= node.LastEpisode) { return `This entry ends at episode ${node.LastEpisode}; split before its last episode.`; }
+  return null;
+}
+
+// The operations that split a season entry after an episode: the entry keeps the first part (and its name, number, position and visibility), a new entry for the rest
+// goes right after it (seriesItemId: the library series the entry shows), and the date corrections and hidden episodes of the second part move with their episodes. One undo step. Pure: tested in tests/web/ranges.test.mjs.
+export function splitOps(view, node, after, newId, seriesItemId) {
+  const parent = parentOf(view, node.Id);
+  const at = (parent ? parent.Children : view.Nodes).findIndex((n) => n.Id === node.Id);
+  const moved = entryOverrides(view, node.Id).filter((o) => o.Key.Season === node.SeasonNumber && o.Key.Episode > after);
+  return [
+    { Op: 'setEpisodeRange', ViewId: view.Id, NodeId: node.Id, FirstEpisode: end(node.FirstEpisode), LastEpisode: after },
+    { Op: 'addNode', ViewId: view.Id, NodeId: newId, Type: 'season', ItemId: seriesItemId, SeasonNumber: node.SeasonNumber, FirstEpisode: after + 1, LastEpisode: end(node.LastEpisode), Index: at + 1 },
+    ...moved.flatMap((o) => [
+      { Op: 'setEntryOverride', ViewId: view.Id, NodeId: newId, Season: o.Key.Season, Episode: o.Key.Episode, Date: o.Date ?? null, Hidden: !!o.Hidden },
+      { Op: 'setEntryOverride', ViewId: view.Id, NodeId: node.Id, Season: o.Key.Season, Episode: o.Key.Episode, Date: null, Hidden: false }])
+  ];
+}
+
+// The operations that replace a whole-series entry with one entry per season, in season order, where the series stood, so a season can then be split, moved or
+// interleaved on its own. Each season keeps what the series entry said about it: its name, number, position and hidden flag, and its date corrections and hidden
+// episodes. If the whole series was hidden, every season is. seasons: the numbered seasons, in order; ids: one new entry ID per season. One undo step. Pure.
+export function seriesToSeasonsOps(view, node, seasons, ids, seriesItemId) {
+  const parent = parentOf(view, node.Id);
+  const at = (parent ? parent.Children : view.Nodes).findIndex((n) => n.Id === node.Id);
+  const whole = sectionOverride(view, node.Id, null);
+  const adds = []; const settings = [];
+  seasons.forEach((number, i) => {
+    const id = ids[i];
+    adds.push({ Op: 'addNode', ViewId: view.Id, NodeId: id, Type: 'season', ItemId: seriesItemId, SeasonNumber: number, Index: at + i });
+    const o = sectionOverride(view, node.Id, number);
+    if (o || whole?.Hidden) {
+      settings.push({ Op: 'setOverride', ViewId: view.Id, NodeId: id, SeasonNumber: null, DisplayName: o?.DisplayName ?? null, DisplayNumber: o?.DisplayNumber ?? null, Position: o?.Position ?? null, Hidden: !!o?.Hidden || !!whole?.Hidden });
+    }
+    for (const e of entryOverrides(view, node.Id).filter((x) => x.Key.Season === number)) {
+      settings.push({ Op: 'setEntryOverride', ViewId: view.Id, NodeId: id, Season: number, Episode: e.Key.Episode, Date: e.Date ?? null, Hidden: !!e.Hidden });
+    }
+  });
+  return [...adds, ...settings, { Op: 'removeNode', ViewId: view.Id, NodeId: node.Id }];
+}
+
 // "Hide" and friends replace a whole section override, so the other fields travel with it.
 export const overrideOp = (view, nodeId, season, change) => {
   const o = sectionOverride(view, nodeId, season);

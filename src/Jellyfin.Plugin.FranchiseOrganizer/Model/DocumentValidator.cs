@@ -21,6 +21,9 @@ public static class DocumentValidator
     /// <summary>Highest season number: seasons numbered by year (2019) are common.</summary>
     public const int MaxSeasonNumber = 9999;
 
+    /// <summary>Highest episode number accepted in anchors, ranges and entry overrides.</summary>
+    public const int MaxEpisodeNumber = 99999;
+
     /// <summary>Lowest season key: unnumbered seasons are numbered -1, -2, ... in Jellyfin's order.</summary>
     public const int MinSeasonKey = -1000;
 
@@ -67,7 +70,7 @@ public static class DocumentValidator
 
                 if ((node is GroupNode g && (!ValidName(g.Name) || !Enum.IsDefined(g.Kind)))
                     || (node is ItemNode i && !Enum.IsDefined(i.Category))
-                    || (node is SeasonNode s && s.SeasonNumber is < MinSeasonKey or > MaxSeasonNumber)
+                    || (node is SeasonNode s && (s.SeasonNumber is < MinSeasonKey or > MaxSeasonNumber || !ValidRange(s.FirstEpisode, s.LastEpisode)))
                     || (node is ItemNode { Anchor: { } a } && (!kinds.TryGetValue(a.SourceId, out var anchorKind) || anchorKind != MediaKind.Series || a.Season is < MinSeasonKey or > MaxSeasonNumber || a.Episode is < 0 or > 99999 || !Enum.IsDefined(a.Placement))))
                 {
                     return "invalid node";
@@ -101,6 +104,13 @@ public static class DocumentValidator
 
         return null;
     }
+
+    /// <summary>Whether an episode range is usable: each end within 0 to <see cref="MaxEpisodeNumber"/>, and the first not after the last.</summary>
+    /// <param name="first">First episode, or null for the start of the season.</param>
+    /// <param name="last">Last episode, or null for the end of the season.</param>
+    /// <returns>True if usable.</returns>
+    public static bool ValidRange(int? first, int? last)
+        => first is null or (>= 0 and <= MaxEpisodeNumber) && last is null or (>= 0 and <= MaxEpisodeNumber) && (first is null || last is null || first <= last);
 
     /// <summary>Whether a name is usable.</summary>
     /// <param name="name">Name.</param>

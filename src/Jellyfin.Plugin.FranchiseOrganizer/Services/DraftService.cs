@@ -9,7 +9,7 @@ namespace Jellyfin.Plugin.FranchiseOrganizer.Services;
 /// </summary>
 public sealed record DraftOperation
 {
-    /// <summary>Gets the operation: addNode, removeNode, moveNode, updateNode, setOverride, setEntryOverride, setAnchor, clearAnchor, createView, updateView, deleteView or setDefaultView.</summary>
+    /// <summary>Gets the operation: addNode, removeNode, moveNode, updateNode, setOverride, setEntryOverride, setAnchor, clearAnchor, setEpisodeRange, createView, updateView, deleteView or setDefaultView.</summary>
     public string? Op { get; init; }
 
     /// <summary>Gets the view the operation applies to (for createView, the ID the new view gets).</summary>
@@ -26,6 +26,12 @@ public sealed record DraftOperation
 
     /// <summary>Gets the season (addNode for a season entry; setOverride for a section of a series).</summary>
     public int? SeasonNumber { get; init; }
+
+    /// <summary>Gets the first episode of a season entry's range (addNode for a season entry; setEpisodeRange). Null from the start of the season.</summary>
+    public int? FirstEpisode { get; init; }
+
+    /// <summary>Gets the last episode of a season entry's range (addNode for a season entry; setEpisodeRange). Null to the end of the season.</summary>
+    public int? LastEpisode { get; init; }
 
     /// <summary>Gets the label of an item entry.</summary>
     public EntryCategory? Category { get; init; }
@@ -166,7 +172,7 @@ public sealed class DraftService
         {
             case "addnode":
                 return _editor.AddNode(doc, View(), new AddNodeRequest(op.Type, op.ItemId, op.SeasonNumber, op.Category, op.Name, op.GroupKind, op.ParentGroupId, op.Index,
-                    op.AnchorSeriesItemId, op.AnchorSeason, op.AnchorEpisode, op.AnchorPlacement, op.NodeId), canSee);
+                    op.AnchorSeriesItemId, op.AnchorSeason, op.AnchorEpisode, op.AnchorPlacement, op.NodeId, op.FirstEpisode, op.LastEpisode), canSee);
             case "removenode":
                 return _editor.RemoveNode(doc, View(), Node());
             case "movenode":
@@ -182,6 +188,8 @@ public sealed class DraftService
                     op.Episode ?? throw Invalid("An anchor needs an episode."), op.Placement), canSee);
             case "clearanchor":
                 return _editor.ClearAnchor(doc, View(), Node());
+            case "setepisoderange":
+                return _editor.SetEpisodeRange(doc, View(), Node(), new SetEpisodeRangeRequest(op.FirstEpisode, op.LastEpisode));
             case "createview":
                 return _editor.CreateView(doc, new CreateViewRequest(op.Name, op.Presentation, op.CopyFromViewId, op.Ordering, op.ViewId));
             case "updateview":

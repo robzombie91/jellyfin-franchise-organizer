@@ -140,6 +140,17 @@ public class AdminViewsController : ControllerBase
     public Task<ActionResult<WriteResult>> ClearAnchor(Guid id, Guid viewId, Guid nodeId, [FromHeader(Name = "If-Match")] string? ifMatch = null)
         => Edit(id, ifMatch, d => _editor.ClearAnchor(d, viewId, nodeId));
 
+    /// <summary>Limits a season entry to a range of episodes, or shows the whole season again when neither end is sent.</summary>
+    /// <param name="id">Franchise.</param>
+    /// <param name="viewId">View.</param>
+    /// <param name="nodeId">Season entry.</param>
+    /// <param name="request">Range.</param>
+    /// <param name="ifMatch">ETag from the last read.</param>
+    /// <returns>Result.</returns>
+    [HttpPut("{viewId}/Nodes/{nodeId}/Range")]
+    public Task<ActionResult<WriteResult>> SetEpisodeRange(Guid id, Guid viewId, Guid nodeId, [FromBody] SetEpisodeRangeRequest request, [FromHeader(Name = "If-Match")] string? ifMatch = null)
+        => Edit(id, ifMatch, d => _editor.SetEpisodeRange(d, viewId, nodeId, request));
+
     // API keys have no user and already hold full administrative access.
     private bool CanSee(Guid itemId) => ApiRequest.UserId(User) is not { } user || _library.CanSee(user, itemId);
 

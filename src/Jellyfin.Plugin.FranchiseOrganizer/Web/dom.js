@@ -45,7 +45,8 @@ const paths = {
   visibility_off: 'M2 12Q12 -3 22 12Q12 27 2 12ZM3 3L21 21',
   warning: 'M12 2L22 21H2ZM12 9V14M12 17V17.2',
   help_outline: 'M2 12A10 10 0 1 0 22 12A10 10 0 1 0 2 12M9 9A3 3 0 1 1 13 12L12 14M12 17V17.2',
-  auto_fix_high: 'M3 18L14 7L17 10L6 21ZM17 2V6M15 4H19M19 15V19M17 17H21'
+  auto_fix_high: 'M3 18L14 7L17 10L6 21ZM17 2V6M15 4H19M19 15V19M17 17H21',
+  call_split: 'M12 22V12L5 5M12 12L19 5M5 10V5H10M19 10V5H14'
 };
 
 export function icon(name, extra = '') {

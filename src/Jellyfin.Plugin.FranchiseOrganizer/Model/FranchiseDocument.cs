@@ -6,7 +6,7 @@ namespace Jellyfin.Plugin.FranchiseOrganizer.Model;
 public sealed record FranchiseDocument
 {
     /// <summary>The newest schema version this build reads and can write. A file is written with the lowest version its content needs (<see cref="RequiredSchema"/>).</summary>
-    public const int CurrentSchemaVersion = 3;
+    public const int CurrentSchemaVersion = 4;
 
     /// <summary>The oldest schema version this build reads.</summary>
     public const int OldestSchemaVersion = 1;
@@ -16,13 +16,19 @@ public sealed record FranchiseDocument
 
     /// <summary>
     /// The lowest schema version that can hold this content: 1 for series sources with series nodes only, 2 once a view uses
-    /// season, item or group nodes or episode sources, 3 once it uses anchors, entry overrides or a chronological default.
+    /// season, item or group nodes or episode sources, 3 once it uses anchors, entry overrides or a chronological default, 4 once a season
+    /// entry is limited to a range of episodes (an older build would ignore the range and show the whole season).
     /// </summary>
     /// <param name="doc">Document.</param>
-    /// <returns>1, 2 or 3.</returns>
+    /// <returns>1, 2, 3 or 4.</returns>
     public static int RequiredSchema(FranchiseDocument doc)
     {
         var views = doc.Views ?? [];
+        if (views.Any(v => v.All().OfType<SeasonNode>().Any(s => s.IsRanged)))
+        {
+            return 4;
+        }
+
         if (views.Any(v => v.Ordering != ViewOrdering.Manual || v.EntryOverrides.Count > 0 || v.All().OfType<ItemNode>().Any(i => i.Anchor is not null)))
         {
             return 3;
@@ -205,7 +211,10 @@ public sealed record SeriesNode : ViewNode
     public required Guid SourceId { get; init; }
 }
 
-/// <summary>One season of a series source. It is a section of its own, shown beside other seasons or entries.</summary>
+/// <summary>
+/// One season of a series source, or a range of its episodes. It is a section of its own, shown beside other seasons or entries, so a season
+/// can be split into several entries (episodes 1–12, a film, episodes 13–24) or interleaved with another series.
+/// </summary>
 public sealed record SeasonNode : ViewNode
 {
     /// <summary>Gets the referenced series source.</summary>
@@ -213,6 +222,33 @@ public sealed record SeasonNode : ViewNode
 
     /// <summary>Gets the season number.</summary>
     public required int SeasonNumber { get; init; }
+
+    /// <summary>
+    /// Gets the first episode number the entry shows; null starts at the beginning of the season. Written only when set, so documents
+    /// without ranges are unchanged (schema 4).
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? FirstEpisode { get; init; }
+
+    /// <summary>Gets the last episode number the entry shows; null runs to the end of the season. Written only when set.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? LastEpisode { get; init; }
+
+    /// <summary>Gets a value indicating whether the entry shows only part of its season.</summary>
+    [JsonIgnore]
+    public bool IsRanged => FirstEpisode is not null || LastEpisode is not null;
+
+    /// <summary>
+    /// Whether an episode file belongs to this entry. A file belongs to the range that holds its first number, so a multi-episode file
+    /// (S01E12E13) is never split or shown twice. An episode without a number belongs only to an entry for the whole season.
+    /// </summary>
+    /// <param name="episode">The file's first episode number.</param>
+    /// <returns>True if the entry shows it.</returns>
+    public bool Includes(int? episode)
+    {
+        if (!IsRanged) { return true; }
+        return episode is { } n && (FirstEpisode is not { } from || n >= from) && (LastEpisode is not { } to || n <= to);
+    }
 }
 
 /// <summary>What an administrator calls a standalone entry. Jellyfin does not distinguish these.</summary>

@@ -19,7 +19,7 @@
       </div>
       <details id="foNewBox" class="foFranchiseRow foNewBox">
         <summary class="foNewSummary">+ New franchise</summary>
-        <div class="foFormRow"><input id="foNewName" class="foInput" type="text" placeholder="Franchise name" aria-label="Franchise name" size="30" /></div>
+        <div class="foFormRow"><input id="foNewName" class="foInput" type="text" placeholder="Franchise name" aria-label="Franchise name" size="30" maxlength="200" /></div>
         <div class="foFormRow">
           <input id="foSearch" class="foInput" type="search" placeholder="Search series and movies to add" aria-label="Search series and movies" size="30" />
           <button is="emby-button" type="button" id="foSearchGo" class="raised"><span>Search</span></button>
@@ -112,9 +112,6 @@
         if (body !== undefined) { request.data = JSON.stringify(body); request.contentType = 'application/json'; }
         if (etag) { request.headers = { 'If-Match': etag }; }
         return ApiClient.ajax(request);
-      };
-      var text = function (method, url, etag) {
-        return ApiClient.ajax({ type: method, url: ApiClient.getUrl(url), dataType: 'text', headers: etag ? { 'If-Match': etag } : undefined });
       };
       function ensureStyle() {
         if (document.getElementById('foStyle')) { return; }
@@ -210,8 +207,11 @@
           var link = document.createElement('a');
           link.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
           link.download = 'franchise-organizer-export.json';
+          document.body.appendChild(link);
           link.click();
-          URL.revokeObjectURL(link.href);
+          link.remove();
+          // Revoked later: some browsers start reading the file only after click() returns, and an early revoke cancels the download.
+          setTimeout(function () { URL.revokeObjectURL(link.href); }, 60000);
         }), function () { return 'Export downloaded.'; });
       });
 
@@ -221,6 +221,8 @@
         this.value = '';
         if (file) {
           run(file.text().then(function (text) { return call('POST', 'Import', text); }), function (r) {
+            // The workspace lists franchises: show the restored ones now, not after a page reload.
+            if (r.Restored.length) { renderFranchises(); }
             return 'Restored ' + r.Restored.length + ', skipped ' + r.Skipped.length + ' existing.';
           });
         }

@@ -18,8 +18,16 @@ namespace Jellyfin.Plugin.FranchiseOrganizer.Services;
 /// <param name="AnchorEpisode">Number of the anchor episode.</param>
 /// <param name="AnchorPlacement">After or before it.</param>
 /// <param name="NodeId">The ID the new node gets, chosen by a draft so later operations of the same draft can refer to it; a new one if omitted.</param>
+/// <param name="FirstEpisode">For a season node: the first episode it shows; null from the start of the season.</param>
+/// <param name="LastEpisode">For a season node: the last episode it shows; null to the end of the season.</param>
 public record AddNodeRequest(string? Type, Guid? ItemId, int? SeasonNumber, EntryCategory? Category, string? Name, GroupKind? GroupKind, Guid? ParentGroupId, int? Index,
-    Guid? AnchorSeriesItemId = null, int? AnchorSeason = null, int? AnchorEpisode = null, AnchorPlacement? AnchorPlacement = null, Guid? NodeId = null);
+    Guid? AnchorSeriesItemId = null, int? AnchorSeason = null, int? AnchorEpisode = null, AnchorPlacement? AnchorPlacement = null, Guid? NodeId = null,
+    int? FirstEpisode = null, int? LastEpisode = null);
+
+/// <summary>Request to limit a season entry to a range of episodes. Sending neither end shows the whole season again.</summary>
+/// <param name="FirstEpisode">First episode shown; null from the start of the season.</param>
+/// <param name="LastEpisode">Last episode shown; null to the end of the season.</param>
+public record SetEpisodeRangeRequest(int? FirstEpisode, int? LastEpisode);
 
 /// <summary>Request to anchor an item between the episodes of a series.</summary>
 /// <param name="SeriesItemId">The series.</param>
@@ -94,6 +102,14 @@ public sealed class ViewEditor
     private static void RequireNumbered(int? season)
     {
         if (season is < 0) { throw Invalid(UnnumberedSeason); }
+    }
+
+    private static void RequireRange(int? first, int? last)
+    {
+        if (!DocumentValidator.ValidRange(first, last))
+        {
+            throw Invalid($"An episode range needs numbers from 0 to {DocumentValidator.MaxEpisodeNumber}, and the first episode cannot come after the last.");
+        }
     }
 
     /// <summary>The node that lists a source, as when a source is added to a franchise.</summary>
@@ -234,7 +250,8 @@ public sealed class ViewEditor
                 if (request.SeasonNumber is not { } number) { throw Invalid("A season number is required."); }
                 RequireNumbered(number);
                 if (request.ParentGroupId is not null) { throw Invalid("Only items can be placed in a group."); }
-                node = new SeasonNode { Id = request.NodeId ?? Guid.NewGuid(), SourceId = seasonSource, SeasonNumber = number };
+                RequireRange(request.FirstEpisode, request.LastEpisode);
+                node = new SeasonNode { Id = request.NodeId ?? Guid.NewGuid(), SourceId = seasonSource, SeasonNumber = number, FirstEpisode = request.FirstEpisode, LastEpisode = request.LastEpisode };
                 break;
             case "item":
                 (doc, var itemSource) = EnsureSource(doc, request.ItemId, null, canSee);
@@ -260,8 +277,16 @@ public sealed class ViewEditor
                 throw Invalid("Type must be series, season, item or group.");
         }
 
+        if ((request.FirstEpisode is not null || request.LastEpisode is not null) && node is not SeasonNode)
+        {
+            throw Invalid("Only a season entry can be limited to a range of episodes.");
+        }
+
         view = Find(doc, viewId);
-        if (view.All().Any(n => n.GetType() == node.GetType() && Same(doc, n, node))) { throw Invalid("This entry is already in the view."); }
+        if (view.All().Any(n => n.GetType() == node.GetType() && Same(doc, n, node)))
+        {
+            throw Invalid(node is SeasonNode { IsRanged: true } ? "This season already has an entry with the same range of episodes in the view." : "This entry is already in the view.");
+        }
         return Replace(doc, Insert(view, node, request.ParentGroupId, request.Index));
     }
 
@@ -355,6 +380,31 @@ public sealed class ViewEditor
         return Replace(doc, view with { EntryOverrides = rest });
     }
 
+    /// <summary>
+    /// Limits a season entry to a range of episodes, changes its range, or (with neither end) shows the whole season again. Overlapping ranges
+    /// are allowed: an episode two entries hold appears once, in the first (D-034). Nothing in the library changes.
+    /// </summary>
+    /// <param name="doc">Document.</param>
+    /// <param name="viewId">View.</param>
+    /// <param name="nodeId">Season node.</param>
+    /// <param name="request">Range.</param>
+    /// <returns>Document.</returns>
+    public FranchiseDocument SetEpisodeRange(FranchiseDocument doc, Guid viewId, Guid nodeId, SetEpisodeRangeRequest request)
+    {
+        var view = Find(doc, viewId);
+        var node = view.All().FirstOrDefault(n => n.Id == nodeId) ?? throw new FranchiseException(FranchiseError.NotFound, "Node not found.");
+        if (node is not SeasonNode season) { throw Invalid("Only a season entry can be limited to a range of episodes. Add the season on its own first."); }
+        RequireNumbered(season.SeasonNumber);
+        RequireRange(request.FirstEpisode, request.LastEpisode);
+        var changed = season with { FirstEpisode = request.FirstEpisode, LastEpisode = request.LastEpisode };
+        if (view.All().OfType<SeasonNode>().Any(n => n.Id != nodeId && Same(doc, n, changed)))
+        {
+            throw Invalid("Another entry of this season already shows the same range of episodes.");
+        }
+
+        return Replace(doc, view with { Nodes = view.Nodes.Select(n => n.Id == nodeId ? changed : n).ToList() });
+    }
+
     /// <summary>Changes the label of an item entry, or the name and kind of a group. What is not given stays.</summary>
     /// <param name="doc">Document.</param>
     /// <param name="viewId">View.</param>
@@ -416,7 +466,7 @@ public sealed class ViewEditor
     private bool Same(FranchiseDocument doc, ViewNode a, ViewNode b) => (a, b) switch
     {
         (SeriesNode x, SeriesNode y) => SameItem(doc, x.SourceId, y.SourceId),
-        (SeasonNode x, SeasonNode y) => x.SeasonNumber == y.SeasonNumber && SameItem(doc, x.SourceId, y.SourceId),
+        (SeasonNode x, SeasonNode y) => x.SeasonNumber == y.SeasonNumber && x.FirstEpisode == y.FirstEpisode && x.LastEpisode == y.LastEpisode && SameItem(doc, x.SourceId, y.SourceId),
         (ItemNode x, ItemNode y) => SameItem(doc, x.SourceId, y.SourceId),
         _ => false
     };

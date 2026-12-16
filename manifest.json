@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "0.7.4.0",
+        "changelog": "Episode ranges: a season entry can show part of its season (for example episodes 1-12), so a season can be split around a film or two series interleaved; Split on season rows and Split into seasons on series rows. Admin page: imports appear straight away, Export downloads reliably, and leaving with unsaved changes asks first. A franchise that uses a range is saved as schema 4, which earlier versions cannot load.",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://github.com/robzombie91/jellyfin-franchise-organizer/releases/download/v0.7.4.0/FranchiseOrganizer_0.7.4.0.zip",
+        "checksum": "9191BB639CECDDED3A2113418ED60B92",
+        "timestamp": "2026-12-16T13:19:00Z"
+      },
+      {
         "version": "0.7.3.2",
         "changelog": "Manage membership and review replacements in Content. Date diagnostics now sit alongside the viewing order editor. Browse by Seasons, Shows, Viewing Order or Release Order. Mobile updates improve touch controls, icons, scrolling and dialogs.",
         "targetAbi": "12.4.0.0",

@@ -56,6 +56,7 @@ All playback uses the **original item IDs**. This is option 4 from the brief, im
 
 - A view has a default `presentation`: **grouped** (series, then seasons) or **flat** (seasons from all sources side by side).
 - The unit of a flat view is a **section**. A series node yields one section per season, discovered at run time. A future movie, specials or category node yields one section itself. All sections share one ordering space, so they can be interleaved.
+- A season node may be limited to a range of episodes (`firstEpisode`, `lastEpisode`; schema 4, D-052). Several season nodes of one season split it into sections that can be placed apart.
 - A section has a stable key, `(nodeId, seasonNumber)`, with a null season number meaning "the node itself". It does not use season item IDs, which change on rename (I3).
 - **Section overrides** hold the virtual name, virtual number, position and hidden flag. They are stored only as exceptions and never written to Jellyfin metadata. A season with no number cannot be overridden.
 - Schema v1 stores these fields and preserves them across edits. Applying them is Phase 4 (API) and Phase 6 (UI). The ordering rule for `position` is defined in Phase 4.

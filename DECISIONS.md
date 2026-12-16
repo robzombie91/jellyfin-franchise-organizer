@@ -361,3 +361,21 @@ Accepted from the Opus review of the 9.1 checkpoint (`PHASE_9_1_REVIEW.md`). Imp
   - CSS rules hiding members by id up front (ids differ per user and filter, and a stale rule would hide real items).
   - Requesting more on every pass (the prefetched mirror replaces the per-pass facts request).
 - **Measured:** 0 hidden-member frames and 0 plugin rearrangements cold, warm and under rapid switching, admin and restricted user; held 46-65 ms cold, 0 warm; no hold for a library without franchises (`PHASE_9_4_3_REPORT.md` §8).
+
+## D-052 · PROPOSED (2026-12-16, not yet released) · Episode ranges: a season entry may show part of its season
+- **Problem:** a season could only be placed whole. A film that sits in the middle of a season could be anchored between two episodes, but a season could not be split around a *series* (crossovers, two shows watched in alternation) or presented as separate parts.
+- **Decision:**
+  - `SeasonNode` gains optional `firstEpisode` and `lastEpisode` (inclusive; either end open). Nothing else changes: series nodes stay whole, and another part of a season is simply another season node of the same season.
+  - A file belongs to the range that holds its **first** number, so a multi-episode file (S01E12E13) is never split or shown twice. Unnumbered episodes belong only to whole-season entries.
+  - Overlapping ranges are allowed; an episode reachable twice appears once, at its first place (the existing rule, D-034). Two entries with the same season *and* the same range are refused, as two whole-season entries were.
+  - An anchored item joins the first season entry whose range holds its anchor episode (by the file that covers it); if no range holds it, the first entry of that season, as before.
+  - Ranged sections are always listed from the timeline engine, so the section list, the timeline and the Play queue agree. Their name is the season's own plus the range ("Season 1 · Episodes 1–12") unless the administrator renamed the section.
+  - **Schema 4**, written only when a range is used (a document without ranges keeps its version). An older build refuses a schema 4 file instead of silently showing whole seasons.
+  - Editing: `addNode` (season) takes the range; new `setEpisodeRange` draft operation and `PUT …/Nodes/{nodeId}/Range`. The editor adds the range to the season dialog and the entry settings, and a **Split** action (one undo step) that moves the second part's date corrections and hidden episodes with their episodes.
+  - Diagnostics warn (`RangeEmpty`) when a range holds no episode of the season.
+- **Rejected:**
+  - Ranges on series nodes (a range across seasons): the same result is reached with season nodes, and section keys of series nodes are per season.
+  - Ranges by episode ID: numbers survive renames and re-scans; IDs do not (I3).
+  - Refusing overlaps: harmless under the existing de-duplication, and a refusal would make editing ranges one at a time awkward.
+- **Rollback:** a franchise that uses ranges is schema 4, which 0.7.3.2 and earlier refuse to load. Remove the ranges (or restore the pre-upgrade backup) before going back.
+
