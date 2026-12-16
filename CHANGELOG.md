@@ -2,6 +2,17 @@
 
 Not every development change is a published release. Check the [GitHub Releases](https://github.com/robzombie91/jellyfin-franchise-organizer/releases) page for tagged builds and downloadable artifacts.
 
+## 1.0.0.2 — 2026-12-16
+
+Appearance release. No storage or API changes.
+
+- **Franchise cards** in the Movies and Shows libraries keep Jellyfin's hover state, so they zoom, darken or highlight like the cards around them under the stock theme and under skins (ElegantFin, NetFin and the KefinTweaks skins). Clicking still opens the franchise; the card has no play or menu buttons.
+- **Franchise page:**
+  - Uses the skin's accent colour (for example NetFin's red) for the active mode, the selected season, the layout toggle, Next up, progress bars and badges, instead of Jellyfin blue. The admin page uses the same colour.
+  - The franchise name is styled by the skin as a series title is, and the year, season and genre row stays under the name.
+  - Card rounding, muted text and the hover outline follow the skin; cards zoom slightly on hover.
+  - With the stock theme the page looks as before, apart from the slight zoom on hover.
+
 ## 1.0.0.1 — 2026-12-16
 
 Maintenance release. No new features and no storage changes.

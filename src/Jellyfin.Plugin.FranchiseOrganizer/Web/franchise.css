@@ -11,7 +11,7 @@
 .foTabs { display: flex; flex-wrap: wrap; gap: .25em; }
 .foTab { border: 0; background: transparent; color: inherit; padding: .5em .9em; border-radius: .4em; cursor: pointer; font: inherit; opacity: .75; }
 .foTab:hover, .foTab:focus-visible { background: rgba(128,128,128,.2); opacity: 1; }
-.foTab.foActive { background: rgba(0,164,220,.25); opacity: 1; box-shadow: inset 0 -2px 0 #00a4dc; }
+.foTab.foActive { background: color-mix(in srgb, var(--fo-ws-accent, #00a4dc) 25%, transparent); opacity: 1; box-shadow: inset 0 -2px 0 var(--fo-ws-accent, #00a4dc); }
 .foNext { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: .5em; align-items: center; min-height: 2.4em; }
 .foNextButton { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .foBody { padding: 1em 3%; }
@@ -25,11 +25,11 @@
 .foText { padding: .4em .1em 0; }
 .foName { font-size: .95em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: inherit; text-decoration: none; }
 .foSub { font-size: .8em; opacity: .65; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.foBadge { position: absolute; top: .4em; right: .4em; min-width: 1.6em; height: 1.6em; padding: 0 .3em; box-sizing: border-box; border-radius: 1em; display: flex; align-items: center; justify-content: center; font-size: .8em; background: #00a4dc; color: #fff; }
+.foBadge { position: absolute; top: .4em; right: .4em; min-width: 1.6em; height: 1.6em; padding: 0 .3em; box-sizing: border-box; border-radius: 1em; display: flex; align-items: center; justify-content: center; font-size: .8em; background: var(--fo-accent, #00a4dc); color: #fff; }
 .foPlayed { background: #52b54b; }
 .foTag { position: absolute; left: .4em; top: .4em; background: rgba(0,0,0,.7); color: #fff; font-size: .7em; padding: .15em .5em; border-radius: .3em; }
 .foProgress { position: absolute; left: 0; right: 0; bottom: 0; height: .3em; background: rgba(0,0,0,.6); }
-.foProgress > div { height: 100%; background: #00a4dc; }
+.foProgress > div { height: 100%; background: var(--fo-accent, #00a4dc); }
 .foPlay { position: absolute; right: .4em; top: calc(.4em); width: 2.4em; height: 2.4em; border-radius: 50%; border: 0; background: rgba(0,0,0,.65); color: #fff; cursor: pointer; opacity: 0; transition: opacity .15s; font-size: 1em; }
 .foCell:hover .foPlay, .foPlay:focus-visible, .foRow .foPlay { opacity: 1; }
 .foCell:has(.foBadge) .foPlay { top: 2.4em; }
@@ -46,7 +46,7 @@
 .foEnd { opacity: .55; }
 .foCrumb { background: transparent; border: 0; color: inherit; cursor: pointer; font: inherit; padding: .3em 0; margin-bottom: .8em; opacity: .8; }
 .foStatus { text-align: center; padding: 4em 1em; opacity: .85; }
-.foSpinner { width: 2.2em; height: 2.2em; margin: 0 auto 1em; border: .25em solid rgba(128,128,128,.35); border-top-color: #00a4dc; border-radius: 50%; animation: foSpin 1s linear infinite; }
+.foSpinner { width: 2.2em; height: 2.2em; margin: 0 auto 1em; border: .25em solid rgba(128,128,128,.35); border-top-color: var(--fo-accent, #00a4dc); border-radius: 50%; animation: foSpin 1s linear infinite; }
 @keyframes foSpin { to { transform: rotate(360deg); } }
 .foToast { position: fixed; left: 50%; bottom: 2em; transform: translateX(-50%); background: #333; color: #fff; padding: .7em 1.2em; border-radius: .4em; z-index: 3000; box-shadow: 0 .3em 1em rgba(0,0,0,.5); }
 a.foOpen { text-decoration: none; }
@@ -208,7 +208,7 @@ a.foOpen { text-decoration: none; }
   --fo-ws-text: var(--jf-palette-text-primary, #fff);
   --fo-ws-muted: var(--jf-palette-text-secondary, rgba(255,255,255,.7));
   --fo-ws-line: var(--jf-palette-divider, rgba(128,128,128,.4));
-  --fo-ws-accent: var(--jf-palette-primary-main, #00a4dc);
+  --fo-ws-accent: var(--uiAccentColor, var(--activeColor, var(--jf-palette-primary-main, #00a4dc)));
 }
 .foWorkspace .foInput, .foWsModal .foInput, .foWorkspace textarea, .foNewBox .foInput { background: var(--fo-ws-bg); color: var(--fo-ws-text); border: 1px solid var(--fo-ws-line); border-radius: .3em; padding: .4em .6em; }
 .foWorkspace .foInput::placeholder, .foWsModal .foInput::placeholder, .foNewBox .foInput::placeholder { color: var(--fo-ws-muted); }
@@ -263,7 +263,8 @@ a.foOpen { text-decoration: none; }
 }
 
 /* ---- Phase 9.3: franchise page (hero, inline episode browser). Colours come from the theme; accent from Jellyfin's palette when present. ---- */
-.foApp { --fo-accent: var(--jf-palette-primary-main, #00a4dc); --fo-line: rgba(128,128,128,.35); }
+/* The accent: a skin's own (ElegantFin, NetFin and the KefinTweaks skins set --uiAccentColor / --activeColor), else Jellyfin's palette, else Jellyfin blue. */
+.foApp { --fo-accent: var(--uiAccentColor, var(--activeColor, var(--jf-palette-primary-main, #00a4dc))); --fo-line: rgba(128,128,128,.35); }
 .foSr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .foIc { font-size: 1.3em; line-height: 1; vertical-align: middle; }
 .foLink { background: transparent; border: 0; color: var(--fo-accent); cursor: pointer; font: inherit; padding: .2em .1em; text-decoration: underline; }
@@ -379,7 +380,7 @@ a.foOpen { text-decoration: none; }
 .foDragging { opacity: .4; }
 .foDropOk { outline: 2px dashed var(--fo-ws-accent); outline-offset: 2px; }
 .foDropNo { outline: 2px dashed #d9534f; outline-offset: 2px; }
-.foInsert { height: 3px; background: var(--jf-palette-primary-main, #00a4dc); border-radius: 2px; z-index: 10001; pointer-events: none; box-shadow: 0 0 0 1px rgba(0,0,0,.25); }
+.foInsert { height: 3px; background: var(--uiAccentColor, var(--activeColor, var(--jf-palette-primary-main, #00a4dc))); border-radius: 2px; z-index: 10001; pointer-events: none; box-shadow: 0 0 0 1px rgba(0,0,0,.25); }
 .foInsertNo { background: #d9534f; }
 .foGhost { z-index: 10002; pointer-events: none; padding: .35em .8em; border-radius: .4em; background: var(--jf-palette-background-paper, #202020); color: var(--jf-palette-text-primary, #fff); border: 1px solid var(--jf-palette-primary-main, #00a4dc); box-shadow: 0 4px 14px rgba(0,0,0,.35); max-width: 60vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .foNoSelect { user-select: none; -webkit-user-select: none; }
@@ -423,7 +424,7 @@ a.foOpen { text-decoration: none; }
 .foContext { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .2em; }
 .foContext li { padding: .3em .6em; border-radius: .3em; border: 1px solid var(--fo-ws-line); }
 .foContextAnchor { border-color: var(--fo-ws-accent) !important; }
-.foContextInserted { background: rgba(0,164,220,.18); border-color: var(--fo-ws-accent) !important; display: flex; flex-direction: column; }
+.foContextInserted { background: color-mix(in srgb, var(--fo-ws-accent) 18%, transparent); border-color: var(--fo-ws-accent) !important; display: flex; flex-direction: column; }
 .foDetailSeasons { display: flex; flex-direction: column; gap: .3em; }
 .foFormRow { display: flex; flex-wrap: wrap; gap: .5em .8em; align-items: flex-end; margin: .3em 0; }
 /* timeline preview */
@@ -435,7 +436,7 @@ a.foOpen { text-decoration: none; }
 .foTlName { display: flex; flex-direction: column; min-width: 0; }
 .foTlName small { color: var(--fo-ws-muted); }
 .foTlOther { background: rgba(185,138,224,.12); }
-.foTlPlaced { background: rgba(0,164,220,.15); border-color: var(--fo-ws-accent); }
+.foTlPlaced { background: color-mix(in srgb, var(--fo-ws-accent) 15%, transparent); border-color: var(--fo-ws-accent); }
 @media (max-width: 700px) {
   .foSeqMain { flex-wrap: wrap; }
   .foSeqText { flex-basis: 55%; }
@@ -541,8 +542,8 @@ a.foOpen { text-decoration: none; }
 .foTlResults .foHint { padding: .4em .6em; }
 .foLoading { opacity: .75; }
 .foFlash { animation: foFlash 2s ease-out 1; border-radius: .4em; }
-@keyframes foFlash { 0%, 35% { box-shadow: 0 0 0 3px rgba(0,164,220,.95); background-color: rgba(0,164,220,.18); } 100% { box-shadow: 0 0 0 3px rgba(0,164,220,0); } }
-@media (prefers-reduced-motion: reduce) { .foFlash { animation: none; box-shadow: 0 0 0 3px rgba(0,164,220,.95); } }
+@keyframes foFlash { 0%, 35% { box-shadow: 0 0 0 3px var(--fo-accent, #00a4dc); background-color: color-mix(in srgb, var(--fo-accent, #00a4dc) 18%, transparent); } 100% { box-shadow: 0 0 0 3px transparent; } }
+@media (prefers-reduced-motion: reduce) { .foFlash { animation: none; box-shadow: 0 0 0 3px var(--fo-accent, #00a4dc); } }
 @media (max-width: 640px) {
   /* Two rows: the search with a compact counter at its right end; then series, season, position + Go, and icon-only Next Up and Beginning. */
   .foTlNav { gap: .4em; padding-top: 6px; }
@@ -745,7 +746,7 @@ a.foOpen { text-decoration: none; }
 .foTplFoot { position: sticky; bottom: -1em; background: var(--fo-ws-surface); padding: .6em 0 .2em; align-items: center; }
 .foTplGrow { flex: 1; }
 .foTplFile { display: flex; gap: .8em; align-items: center; }
-.foTplFileIcon { width: 2.4em; height: 2.4em; border-radius: .4em; display: grid; place-items: center; font-weight: 700; color: var(--fo-ws-accent); background: rgba(0,164,220,.15); flex: none; }
+.foTplFileIcon { width: 2.4em; height: 2.4em; border-radius: .4em; display: grid; place-items: center; font-weight: 700; color: var(--fo-ws-accent); background: color-mix(in srgb, var(--fo-ws-accent) 15%, transparent); flex: none; }
 .foTplChip { display: inline-block; padding: 0 .6em; border-radius: 1em; font-size: .8em; border: 1px solid var(--fo-ws-line); color: var(--fo-ws-muted); }
 .foTplTargets { display: grid; grid-template-columns: repeat(auto-fit, minmax(14em, 1fr)); gap: .7em; }
 .foTplTarget { display: flex; flex-direction: column; gap: .4em; border: 1px solid var(--fo-ws-line); border-radius: .5em; padding: .7em .8em; cursor: pointer; }
@@ -775,3 +776,22 @@ a.foOpen { text-decoration: none; }
 .foTplReviews { margin: .4em 0; padding-left: 1.2em; font-size: .9em; } .foTplReviews li { margin: .2em 0; overflow-wrap: anywhere; }
 .foTplFoot .foTplBlocked { color: #f0b04a; opacity: 1; }
 .foTplWarn { border-left: 3px solid #f0b04a; padding: .45em .75em; margin: .4em 0; background: rgba(240,176,74,.1); border-radius: 0 .4em .4em 0; font-size: .9em; }
+
+/* ---- 1.0.0.2: follow the active skin. Skins built on ElegantFin (NetFin and the KefinTweaks skins among them) keep their look in variables (--uiAccentColor,
+   --smallRadius, --highlightOutlineColor, --dimTextColor); where a skin has none, the stock Jellyfin values below apply, so the stock theme looks as before. ---- */
+.foApp { --fo-radius: var(--smallRadius, .4em); }
+.foApp .foImage, .foApp .foEpImage, .foApp .foEpLink, .foApp .foPoster, .foApp .foNextChip { border-radius: var(--fo-radius); }
+.foApp .foThumb .foImage { border-radius: var(--smallerRadius, .3em); }
+/* Skins lay out their detail page's info rows in their own way (NetFin centres them under a large title); the franchise page's row stays at the start, under the name. */
+.foApp .foMeta.itemMiscInfo { justify-content: flex-start !important; align-items: center !important; }
+.foNameContainer { display: block; }
+.foNameContainer > .foItemName { margin: 0 0 .3em; }
+/* Muted text in the skin's dimmed colour where it has one. */
+.foApp .foSub, .foApp .foEpMeta, .foApp .foEpNum, .foApp .foHint, .foApp .foNote, .foApp .foNextLabel { color: var(--dimTextColor, inherit); }
+/* The cards answer the pointer the way the skin's own cards do: a slight zoom, and the skin's highlight outline where it has one (none in the stock theme). */
+.foApp .foImage, .foApp .foEpImage { transition: transform .2s ease, box-shadow .2s ease; }
+@media (hover: hover) {
+  .foApp .foCell:hover .foImage, .foApp .foThumb:hover .foImage, .foApp .foEpLink:hover .foEpImage { transform: scale(1.02); box-shadow: 0 0 0 calc(var(--borderWidth, 0em) * 2) var(--highlightOutlineColor, transparent); }
+}
+.foApp .foNextUp .foEpImage { box-shadow: 0 0 0 2px var(--fo-accent); }
+@media (prefers-reduced-motion: reduce) { .foApp .foImage, .foApp .foEpImage { transition: none; } .foApp .foCell:hover .foImage, .foApp .foThumb:hover .foImage, .foApp .foEpLink:hover .foEpImage { transform: none; } }

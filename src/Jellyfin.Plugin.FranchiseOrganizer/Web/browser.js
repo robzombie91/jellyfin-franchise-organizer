@@ -296,7 +296,7 @@ function header(view, mode) {
     h('div', { class: 'foHeroInner' },
       h('div', { class: 'foPoster' + (poster ? '' : ' foNoPoster ' + placeholderClass(state.franchise.Name)), style: poster ? `background-image:url("${poster}")` : null }, poster ? null : placeholderIcon('tv')),
       h('div', { class: 'foInfo foHeroText' },
-        h('h1', { class: 'itemName foItemName' }, h('bdi', {}, state.franchise.Name)),
+        h('div', { class: 'nameContainer foNameContainer' }, h('h1', { class: 'itemName foItemName' }, h('bdi', {}, state.franchise.Name))), // Jellyfin's title wrapper: skins style the name as on a series page
         h('div', { class: 'itemMiscInfo foMeta', id: 'foMeta' }, src.rating ? h('span', { class: 'mediaInfoItem mediaInfoOfficialRating' }, src.rating) : null,
           src.genres?.length ? h('span', { class: 'mediaInfoItem foGenres' }, src.genres.join(', ')) : null),
         h('div', { class: 'foActions' }, h('div', { id: 'foNext', class: 'foNext' })),
