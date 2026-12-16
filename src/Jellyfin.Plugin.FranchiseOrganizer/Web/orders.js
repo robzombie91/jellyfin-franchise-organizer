@@ -140,7 +140,7 @@ export function createOrdersEditor({ franchiseId, detail, names: seedNames, conf
   const bannerBox = h('div', {});
   const list = h('ul', { class: 'foSeqList', 'data-list': '', 'aria-label': 'Entries in this viewing order' });
   const moreBtn = h('button', { type: 'button', class: 'emby-button raised foSeqMore', onclick: () => { shown += SHOWN; paintList(); } }, 'Show more entries');
-  const empty = h('p', { class: 'foSeqEmpty' }, 'This viewing order has no entries yet. Search the library below and add series, seasons, movies or specials.');
+  const empty = h('p', { class: 'foSeqEmpty' }, 'This viewing order has no entries yet. Use Add to this order to search the library and add series, seasons, movies or specials.');
   const problems = h('div', { class: 'foSeqProblems' });
   const bar = h('div', { class: 'foWsSavebar foOrdersBar', role: 'region', 'aria-label': 'Unsaved viewing-order changes' });
   const pickerHost = h('div', { class: 'foSeqPickerHost' });
@@ -698,7 +698,8 @@ export function createOrdersEditor({ franchiseId, detail, names: seedNames, conf
   }
   function paintAll() { paintToolbar(); paintList(); paintBar(); paintBanner(); paintTimeline(); }
 
-  root.append(bannerBox, toolbar, bulk, h('p', { class: 'foHint foSeqHelp' }, 'Drag the handle, or use the arrow buttons, or Alt+↑/↓ on a focused entry, to reorder. Space selects an entry. Changes stay in this draft until you save.'), problems, list, empty, moreBtn, pickerHost, previewHost, live, bar);
+  // The order and the library picker side by side on a wide screen (the picker stays in view as the order grows, see .foOrdersSplit); stacked on a narrow one.
+  root.append(bannerBox, toolbar, bulk, h('div', { class: 'foOrdersSplit' }, h('div', { class: 'foOrdersMain' }, h('p', { class: 'foHint foSeqHelp' }, 'Drag the handle, or use the arrow buttons, or Alt+↑/↓ on a focused entry, to reorder. Space selects an entry. Changes stay in this draft until you save.'), problems, list, empty, moreBtn), pickerHost), previewHost, live, bar);
   const stopDrag = enableDrag(list, { canDrop: ({ ids, parentId, index }) => dropVerdict(view(), ids, parentId, index), onDrop: ({ ids, parentId, index }) => moveTo(ids, parentId, index), say: (t) => { problem = t; announce(t); paintBar(); }, selected: () => [...selected] });
   paintAll();
   ensureNames();

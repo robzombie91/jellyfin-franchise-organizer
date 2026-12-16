@@ -393,6 +393,17 @@ a.foOpen { text-decoration: none; }
 /* picker */
 .foSeqPickerHost { border: 1px solid var(--fo-ws-line); border-radius: .4em; padding: .6em .8em; }
 .foSeqPickerHost h3 { margin: 0 0 .4em; }
+/* Viewing-order tab: the order and the picker. Stacked by default; on a wide screen the picker is a column beside the order that stays in view while the page
+   scrolls (below Jellyfin's header) and is as tall as the window allows, so its results no longer shrink off screen as the order grows. */
+.foOrdersSplit, .foOrdersMain { display: flex; flex-direction: column; gap: .7em; min-width: 0; }
+.foOrders { container-type: inline-size; } /* the tab's own width decides, not the window's (the dashboard menu and franchise list sit beside it) */
+@container (min-width: 70em) {
+  .foOrdersSplit { display: grid; grid-template-columns: minmax(0, 1fr) minmax(24em, 40%); gap: 1em; align-items: start; }
+  .foOrdersSplit > .foSeqPickerHost { --fo-pick-top: calc(var(--appBarHeight, 4em) + .75em); position: sticky; top: var(--fo-pick-top); z-index: 2; box-sizing: border-box;
+    max-height: calc(100vh - var(--fo-pick-top) - 4.5em); max-height: calc(100dvh - var(--fo-pick-top) - 4.5em); display: flex; flex-direction: column; background: var(--fo-ws-bg); }
+  .foOrdersSplit > .foSeqPickerHost .foPicker { flex: 1 1 auto; min-height: 0; }
+  .foOrdersSplit > .foSeqPickerHost .foPickList { flex: 1 1 auto; min-height: 10em; max-height: none; grid-template-columns: 1fr; }
+}
 .foPicker { display: flex; flex-direction: column; gap: .5em; }
 .foPickBar { display: flex; gap: .5em; }
 .foPickQ { flex: 1; min-width: 0; }
@@ -400,7 +411,9 @@ a.foOpen { text-decoration: none; }
 .foPickFilters label { display: flex; flex-direction: column; font-size: .85em; gap: .1em; }
 .foPickFilters label > span { color: var(--fo-ws-muted); }
 .foPickSeason { width: 6em; }
-.foPickList { list-style: none; margin: 0; padding: 0; max-height: 26em; overflow: auto; display: flex; flex-direction: column; gap: .3em; }
+/* The results take the room the screen has: up to 70% of its height (never less than before), and on a wide screen as many columns as fit. */
+.foPickList { list-style: none; margin: 0; padding: 0; max-height: max(26em, 70vh); max-height: max(26em, 70dvh); overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 36em), 1fr)); gap: .3em .5em; align-content: start; }
+.foPickText > .foWsChip { align-self: flex-start; } /* the tag fits its text, not the row */
 .foPickRow { display: flex; align-items: center; gap: .6em; padding: .3em .4em; border: 1px solid var(--fo-ws-line); border-radius: .3em; }
 .foPickAdded { opacity: .8; }
 .foPickThumb { width: 40px; height: 60px; font-size: 1.1em; }

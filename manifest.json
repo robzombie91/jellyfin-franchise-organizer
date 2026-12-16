@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "1.0.0.3",
+        "changelog": "Viewing-order editor: Add to this order stays in view beside the order on wide screens, with results that fill the window's height, instead of moving further down as the order grows. Admin page only; no storage changes from 1.0.0.2.",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://github.com/robzombie91/jellyfin-franchise-organizer/releases/download/v1.0.0.3/FranchiseOrganizer_1.0.0.3.zip",
+        "checksum": "2F6CBE827AF27CE187AB192552F4892B",
+        "timestamp": "2026-12-16T18:00:00Z"
+      },
+      {
         "version": "1.0.0.2",
         "changelog": "Appearance: the franchise page and franchise cards follow the active skin (ElegantFin, NetFin and the KefinTweaks skins): accent colour instead of Jellyfin blue, the skin's title style, rounding and card hover. Web interface only; no storage changes from 1.0.0.1.",
         "targetAbi": "12.4.0.0",
