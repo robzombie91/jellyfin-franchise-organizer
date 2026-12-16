@@ -1,0 +1,36 @@
+name: Franchise template
+description: Share a franchise template (titles and viewing orders) with every Franchise Organizer user.
+title: "Template: "
+labels: ["template-submission"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for sharing! In the plugin, open the franchise, then **Advanced → Save as template… → Submit to the community**: the form below is filled in for you (or the template is copied, ready to paste).
+
+        The template is checked automatically when you submit and every time you edit this issue. A maintainer reviews it before it is published. Once published, other users vote with 👍 / 👎 on this post and review it in the comments (`/rate 1` to `/rate 5`).
+  - type: textarea
+    id: template-json
+    attributes:
+      label: Template
+      description: >-
+        The template file's contents. It must start with `{` and contain `"format": "franchise-organizer-template"`.
+      render: json
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes for users
+      description: Optional. Which releases or cuts it expects (for example the TVDB or TMDB ordering), how the viewing orders differ, anything to check.
+    validations:
+      required: false
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: Before you submit
+      options:
+        - label: I checked the template contains nothing private (it holds names, years, TMDB/TVDB/IMDb IDs and viewing orders only).
+          required: true
+        - label: I applied this template to a library myself and it looked right.
+          required: false

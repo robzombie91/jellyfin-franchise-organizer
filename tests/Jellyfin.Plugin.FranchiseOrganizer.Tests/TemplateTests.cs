@@ -90,8 +90,34 @@ public sealed class TemplateTests : IDisposable
         Assert.Equal(2, t.Orders.Count);
     }
 
+    // The same files are checked by the submission workflow (tests/web/community.test.mjs), so the two
+    // validators cannot drift apart: a template the workflow publishes is one the plugin can read.
+    public static TheoryData<string> SharedValid() => Shared("valid");
+
+    public static TheoryData<string> SharedInvalid() => Shared("invalid");
+
+    private static TheoryData<string> Shared(string kind)
+    {
+        var data = new TheoryData<string>();
+        foreach (var file in Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "templates", kind), "*.json").Order(StringComparer.Ordinal)) { data.Add(Path.GetFileName(file)); }
+        return data;
+    }
+
+    private static string SharedText(string kind, string name) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "templates", kind, name));
+
     [Theory]
-    [InlineData("\"year\": 2001,", "\"year\": 2001, \"path\": \"/media/x\",", "path")]                        // unknown property (a path!)
+    [MemberData(nameof(SharedValid))]
+    public void SharedValidTemplatesAreAccepted(string name) => Assert.NotNull(TemplateReader.Parse(SharedText("valid", name)));
+
+    [Theory]
+    [MemberData(nameof(SharedInvalid))]
+    public void SharedInvalidTemplatesAreRefused(string name) => Assert.Equal(FranchiseError.Invalid, Refused(SharedText("invalid", name)).Error);
+
+    [Fact]
+    public void TheSharedSampleIsTheSpecificationSample() => Assert.Equal(Sample.ReplaceLineEndings("\n").Trim(), SharedText("valid", "example-saga.json").ReplaceLineEndings("\n").Trim());
+
+    [Theory]
+    [InlineData("\"year\": 2001,", "\"year\": 2001, \"path\": \"/media/x\",", "path")]                       // unknown property (a path!)
     [InlineData("\"name\": \"Example Saga\",", "\"name\": \"Example Saga\", \"name\": \"Other\",", "")]       // duplicate property
     [InlineData("\"templateVersion\": 1,", "\"templateVersion\": 1, // comment\n", "")]                      // comment
     [InlineData("\"Tvdb\": \"70003\" }", "\"Tvdb\": \"70003\", }", "")]                                       // trailing comma
@@ -484,6 +510,29 @@ public sealed class TemplateTests : IDisposable
 
         await Assert.ThrowsAsync<FranchiseException>(() => community.GetAsync("../secrets", CancellationToken.None));
         await Assert.ThrowsAsync<FranchiseException>(() => community.GetAsync("not-listed", CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task TheCatalogTheSubmissionWorkflowWritesIsReadByThePlugin()
+    {
+        // tests/templates/catalog is the output of tools/templates/workflow.mjs (check, approve, then the nightly index)
+        // for tests/templates/valid/example-saga.json, with two votes for, one against and two ratings.
+        var root = Path.Combine(AppContext.BaseDirectory, "templates", "catalog");
+        var http = new Http(r =>
+        {
+            var path = r.RequestUri!.AbsolutePath;
+            var file = path.EndsWith("/index.json", StringComparison.Ordinal) ? "index.json" : Path.Combine("templates", Path.GetFileName(path));
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(File.ReadAllBytes(Path.Combine(root, file))) };
+        });
+        var community = new CommunityTemplates(http);
+
+        var entry = Assert.Single((await community.ListAsync(false, CancellationToken.None)).Templates);
+        Assert.Equal("example-saga-42", entry.Template.Slug);
+        Assert.Equal((2, 1, 4.5, 2), (entry.Template.VotesUp, entry.Template.VotesDown, entry.Template.Rating, entry.Template.Ratings));
+        Assert.Equal("https://github.com/robzombie91/jellyfin-franchise-organizer/issues/42", entry.ReviewUrl);
+
+        var template = TemplateReader.Parse(await community.GetAsync("example-saga-42", CancellationToken.None));
+        Assert.Equal(TemplateReader.Write(TemplateReader.Parse(SharedText("valid", "example-saga.json"))), TemplateReader.Write(template));
     }
 
     [Fact]

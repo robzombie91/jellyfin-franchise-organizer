@@ -1,0 +1,31 @@
+{
+  "format": "franchise-organizer-template-index",
+  "indexVersion": 1,
+  "generatedAt": "2026-12-16T15:48:26.942Z",
+  "templates": [
+    {
+      "slug": "example-saga-42",
+      "name": "Example Saga",
+      "description": "Main series, the film between seasons 1 and 2, and the spin-off.",
+      "titles": 4,
+      "orders": 2,
+      "sha256": "a2f03c7e2c408a93247e91e52cb2a81391fcdb07ef51067561e1499ca9d26985",
+      "issue": 42,
+      "votesUp": 2,
+      "votesDown": 1,
+      "rating": 4.5,
+      "ratings": 2,
+      "reviews": 1,
+      "latestReviews": [
+        {
+          "author": "a",
+          "rating": 5,
+          "text": "Worked first time on my library, the specials landed right.",
+          "date": "2026-12-16T10:00:00Z"
+        }
+      ],
+      "submitter": "fan",
+      "approvedAt": "2026-12-16T15:48:26.829Z"
+    }
+  ]
+}

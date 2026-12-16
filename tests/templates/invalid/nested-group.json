@@ -1,0 +1,31 @@
+{
+  "format": "franchise-organizer-template",
+  "templateVersion": 1,
+  "name": "Example Saga",
+  "description": "Main series, the film between seasons 1 and 2, and the spin-off.",
+  "titles": [
+    { "key": "main", "kind": "series", "title": "Example Saga", "year": 2001, "ids": { "Tvdb": "70001", "Tmdb": "10001" } },
+    { "key": "film", "kind": "movie", "title": "Example Saga: The Movie", "year": 2003, "ids": { "Tmdb": "20002", "Imdb": "tt0200002" } },
+    { "key": "spin", "kind": "series", "title": "Example Saga: Origins", "year": 2010, "ids": { "Tvdb": "70003" } },
+    { "key": "making", "kind": "movie", "title": "Making Example Saga", "year": 2004, "ids": { "Tmdb": "30004" } }
+  ],
+  "orders": [
+    {
+      "name": "Story order",
+      "presentation": "flat",
+      "entries": [
+        { "season": "main", "number": 1, "first": 1, "last": 12, "name": "Season 1 · Part 1" },
+        { "item": "film", "category": "movie", "anchor": { "series": "main", "season": 1, "episode": 12 }, "date": "2003-05-01" },
+        { "season": "main", "number": 1, "first": 13 },
+        { "series": "spin", "hiddenEpisodes": [ { "season": 0, "episode": 1 } ], "hiddenSeasons": [ 0 ] },
+        { "group": "Extras", "kind": "category", "items": [ { "group": "Inner", "kind": "arc", "items": [] } ] }
+      ]
+    },
+    {
+      "name": "Release order",
+      "presentation": "grouped",
+      "ordering": "chronological",
+      "entries": [ { "series": "main", "seasonNames": { "2": "The Return" }, "dates": [ { "season": 2, "episode": 1, "date": "2004-03-01" } ] }, { "item": "film", "category": "movie" }, { "series": "spin" } ]
+    }
+  ]
+}

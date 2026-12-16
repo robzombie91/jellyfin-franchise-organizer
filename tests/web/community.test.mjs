@@ -1,0 +1,77 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { readTemplate, parseStrict, extractTemplate, slugFor, canonical, summarize, buildIndex, plain } from '../../tools/templates/lib.mjs';
+
+const dir = new URL('../templates/', import.meta.url);
+const files = (kind) => readdirSync(new URL(`${kind}/`, dir)).map((f) => [f, readFileSync(new URL(`${kind}/${f}`, dir), 'utf8')]);
+
+test('the workflow accepts the same templates as the plugin', () => {
+  for (const [name, text] of files('valid')) { assert.equal(readTemplate(text).problem, undefined, name); }
+});
+
+test('the workflow refuses the same templates as the plugin', () => {
+  for (const [name, text] of files('invalid')) { assert.ok(readTemplate(text).problem, `${name} should be refused`); }
+});
+
+test('strict JSON refuses duplicate keys, comments and trailing commas', () => {
+  assert.throws(() => parseStrict('{"a":1,"a":2}'), /duplicate property "a"/);
+  assert.throws(() => parseStrict('{"a":1 /* x */}'));
+  assert.throws(() => parseStrict('{"a":[1,],}'));
+  assert.throws(() => parseStrict('{"a":1} trailing'));
+  assert.deepEqual(parseStrict('{"__proto__": {"x": 1}, "b": [true, null, -1.5e2, "é\\n"]}'), JSON.parse('{"__proto__": {"x": 1}, "b": [true, null, -1.5e2, "é\\n"]}'));
+  assert.equal(Object.prototype.x, undefined);
+});
+
+test('the template is found in the issue form, a plain block or the bare body', () => {
+  const form = '### Template\n\n```json\n{"format":"x"}\n```\n\n### Notes for users\n\n```json\n{"other":1}\n```';
+  assert.equal(extractTemplate(form), '{"format":"x"}');
+  assert.equal(extractTemplate('Here:\n```\n{"a":1}\n```'), '{"a":1}');
+  assert.equal(extractTemplate('  {"a":1}  '), '{"a":1}');
+  assert.equal(extractTemplate('no template'), null);
+});
+
+test('slugs are stable per issue and safe as file names', () => {
+  assert.equal(slugFor('Star Trek: The Next Generation (Café)', 42), 'star-trek-the-next-generation-cafe-42');
+  assert.equal(slugFor('../../etc', 7), 'etc-7');
+  assert.equal(slugFor('***', 3), 'template-3');
+  assert.match(slugFor('x'.repeat(300), 12), /^[a-z0-9-]{1,100}$/);
+});
+
+test('votes count once per user, ratings take each user’s latest, the submitter and bots are left out', () => {
+  const u = (login, type = 'User') => ({ login, type });
+  const s = summarize({
+    submitter: 'author',
+    reactions: [{ user: u('a'), content: '+1' }, { user: u('b'), content: '+1' }, { user: u('b'), content: '-1' }, { user: u('c'), content: '-1' }, { user: u('author'), content: '+1' }, { user: u('bot', 'Bot'), content: '+1' }, { user: u('d'), content: 'heart' }],
+    comments: [
+      { user: u('a'), body: '/rate 2', created_at: '2026-12-01T00:00:00Z' },
+      { user: u('a'), body: 'Worked well after I fixed my TVDB ordering. /rate 4', created_at: '2026-12-02T00:00:00Z' },
+      { user: u('c'), body: 'Season 3 is in the wrong place for my cut of the show, sadly. /rate 2', created_at: '2026-12-03T00:00:00Z' },
+      { user: u('author'), body: '/rate 5 obviously, I made it and it is great', created_at: '2026-12-04T00:00:00Z' },
+      { user: u('github-actions[bot]', 'Bot'), body: 'Published as x. Lots of text here to count.', created_at: '2026-12-05T00:00:00Z' },
+      { user: u('e'), body: 'ok', created_at: '2026-12-06T00:00:00Z' }
+    ]
+  });
+  assert.equal(s.votesUp, 1);
+  assert.equal(s.votesDown, 1);
+  assert.equal(s.ratings, 2);
+  assert.equal(s.rating, 3);
+  assert.equal(s.reviews, 2);
+  assert.deepEqual(s.latestReviews.map((r) => [r.author, r.rating]), [['c', 2], ['a', 4]]);
+  assert.equal(s.latestReviews[1].text, 'Worked well after I fixed my TVDB ordering.');
+});
+
+test('review excerpts are plain text', () => {
+  assert.equal(plain('**Great** <img src=x onerror=alert(1)> [link](https://evil.example) ![i](x.png) ```code``` https://x.y/z done'), 'Great link done');
+});
+
+test('the index lists templates with their checksum, counts and summary', () => {
+  const text = readFileSync(new URL('valid/example-saga.json', dir), 'utf8');
+  const { template } = readTemplate(text);
+  const index = buildIndex([{ slug: 'example-saga-12', template, issue: 12, submitter: 'fan', approvedAt: '2026-12-14T00:00:00Z', sha256: 'a'.repeat(64), summary: { votesUp: 2, votesDown: 0, rating: 4.5, ratings: 2, reviews: 1, latestReviews: [] } }], new Date('2026-12-16T00:00:00Z'));
+  assert.deepEqual(index, {
+    format: 'franchise-organizer-template-index', indexVersion: 1, generatedAt: '2026-12-16T00:00:00.000Z',
+    templates: [{ slug: 'example-saga-12', name: 'Example Saga', description: template.description, titles: 4, orders: 2, sha256: 'a'.repeat(64), issue: 12, votesUp: 2, votesDown: 0, rating: 4.5, ratings: 2, reviews: 1, latestReviews: [], submitter: 'fan', approvedAt: '2026-12-14T00:00:00Z' }]
+  });
+  assert.equal(canonical(template), `${JSON.stringify(template, null, 2)}\n`);
+});

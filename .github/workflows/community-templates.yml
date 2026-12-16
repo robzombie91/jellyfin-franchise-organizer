@@ -1,0 +1,87 @@
+# Community franchise templates (D-053, Phase 9.5): checks submissions, publishes approved ones to the `templates` branch,
+# and keeps that branch's index.json (votes, ratings, reviews) current. Submissions are data: they are parsed by the
+# scripts in tools/templates (from the default branch), never executed, and issue text never reaches a shell.
+name: Community templates
+
+on:
+  issues:
+    types: [opened, edited, labeled]
+  issue_comment:
+    types: [created, edited, deleted]
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: github.event_name == 'issues' && (github.event.action == 'opened' || github.event.action == 'edited')
+    concurrency: # the latest edit of a submission is the one worth checking
+      group: community-templates-check-${{ github.event.issue.number }}
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools/templates
+          persist-credentials: false
+      - name: Check the submitted template
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node tools/templates/workflow.mjs check
+
+  catalog:
+    # Publishing and removal need a maintainer's label (checked again by the script); the index follows votes and comments.
+    if: >-
+      (github.event_name == 'issues' && github.event.action == 'labeled' && (github.event.label.name == 'approved' || github.event.label.name == 'removed'))
+      || (github.event_name == 'issue_comment' && contains(github.event.issue.labels.*.name, 'published'))
+      || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    # Index runs recount everything, so a newer one may replace a pending one. Publishing and removal get no group:
+    # GitHub cancels a pending run when another joins its group, and an approval must never be dropped. Runs that
+    # race are reconciled when they push (below).
+    concurrency:
+      group: ${{ (github.event_name == 'issues' && github.event.action == 'labeled') && format('community-templates-label-{0}', github.run_id) || 'community-templates-index' }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools/templates
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: templates
+          path: catalog
+      - name: Update the collection
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          CATALOG: catalog
+          STEP: ${{ github.event_name == 'issues' && (github.event.label.name == 'approved' && 'publish' || 'unpublish') || 'index' }}
+        run: |
+          git -C catalog config user.name "github-actions[bot]"
+          git -C catalog config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          node tools/templates/workflow.mjs "$STEP"
+          for attempt in 1 2 3 4 5; do
+            git -C catalog add -A
+            if git -C catalog diff --cached --quiet; then echo "Nothing changed."; exit 0; fi
+            git -C catalog commit -q -m "Update the community template collection ($STEP)"
+            if git -C catalog push -q origin HEAD:templates; then exit 0; fi
+            # Another run pushed first: start again from its result. Redoing the step is safe: it only rewrites
+            # files, and RETRY=1 keeps it from commenting or labelling a second time.
+            sleep $(( attempt * 3 + RANDOM % 5 ))
+            git -C catalog fetch -q origin templates
+            git -C catalog reset -q --hard FETCH_HEAD
+            RETRY=1 node tools/templates/workflow.mjs "$STEP"
+          done
+          echo "::error::Could not update the templates branch after 5 attempts."
+          exit 1
