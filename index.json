@@ -1,7 +1,7 @@
 {
   "format": "franchise-organizer-template-index",
   "indexVersion": 1,
-  "generatedAt": "2026-12-16T16:37:32.638Z",
+  "generatedAt": "2026-12-16T17:26:09.945Z",
   "templates": [
     {
       "slug": "avatar-9",
@@ -17,6 +17,21 @@
       "latestReviews": [],
       "submitter": "robzombie91",
       "approvedAt": "2026-12-16T16:37:32.295Z"
+    },
+    {
+      "slug": "marvel-cinematic-universe-13",
+      "name": "Marvel Cinematic Universe",
+      "titles": 29,
+      "orders": 1,
+      "sha256": "ee2633e0fc06c598e7b614bf3d7b7d39370706e064a7f5922db5af112e5a5379",
+      "issue": 13,
+      "votesUp": 0,
+      "votesDown": 0,
+      "ratings": 0,
+      "reviews": 0,
+      "latestReviews": [],
+      "submitter": "robzombie91",
+      "approvedAt": "2026-12-16T17:26:09.140Z"
     }
   ]
 }
