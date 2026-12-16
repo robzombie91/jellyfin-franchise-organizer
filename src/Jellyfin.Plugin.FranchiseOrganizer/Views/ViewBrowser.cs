@@ -461,6 +461,22 @@ public sealed class ViewBrowser
             return counts.GetValueOrDefault((node, season));
         }
 
+        // Jellyfin's season item counts the watched and unwatched episodes of the whole season. A section that shows only some of them (a range of episodes, or
+        // episodes the administrator hid) gets a copy whose watched state describes its own episodes, so its badge says how many of THESE are left to watch.
+        BaseItemDto Own(BaseItemDto native, Guid node, int season, bool ranged)
+        {
+            if (native.UserData is null || (!ranged && !view.EntryOverrides.Any(o => o.Hidden && o.Key.NodeId == node && o.Key.Season == season))) { return native; }
+            var episodes = StoredEntries(user, doc, view, TimelineOrder.Manual).Where(e => e.Kind == EntryKind.Episode && e.SectionNodeId == node && e.SeasonKey == season).Select(e => e.ItemId).ToList();
+            var unplayed = _library.Describe(user, episodes).Count(d => d.UserData?.Played != true);
+            var copy = System.Text.Json.JsonSerializer.Deserialize<BaseItemDto>(System.Text.Json.JsonSerializer.Serialize(native))!;
+            copy.UserData = System.Text.Json.JsonSerializer.Deserialize<UserItemDataDto>(System.Text.Json.JsonSerializer.Serialize(native.UserData))!;
+            copy.UserData.UnplayedItemCount = unplayed;
+            copy.UserData.Played = episodes.Count > 0 && unplayed == 0;
+            copy.UserData.PlayedPercentage = episodes.Count > 0 ? 100.0 * (episodes.Count - unplayed) / episodes.Count : null;
+            copy.ChildCount = episodes.Count;
+            return copy;
+        }
+
 
         for (var i = 0; i < view.Nodes.Count; i++)
         {
@@ -472,7 +488,7 @@ public sealed class ViewBrowser
                         foreach (var (key, season) in Keyed(Seasons(user, seriesItem)))
                         {
                             var n = CountOf(series.Id, key);
-                            Add(found, ctx, i, series.Id, key, SectionKind.Season, season, null, null, n.All, i, null, n.Episodes);
+                            Add(found, ctx, i, series.Id, key, SectionKind.Season, Own(season, series.Id, key, false), null, null, n.All, i, null, n.Episodes);
                         }
                     }
                     else
@@ -484,7 +500,7 @@ public sealed class ViewBrowser
                 case SeasonNode season when Visible(user, doc, season.SourceId) is { } seriesItem
                     && Keyed(Seasons(user, seriesItem)).FirstOrDefault(s => s.Key == season.SeasonNumber).Season is { } native:
                     var seasonCount = CountOf(season.Id, season.SeasonNumber);
-                    Add(found, ctx, i, season.Id, null, SectionKind.Season, native, null, null, seasonCount.All, i, null, seasonCount.Episodes, RangeLabel(season));
+                    Add(found, ctx, i, season.Id, null, SectionKind.Season, Own(native, season.Id, season.SeasonNumber, season.IsRanged), null, null, seasonCount.All, i, null, seasonCount.Episodes, RangeLabel(season));
                     break;
                 case ItemNode item when ctx.IsHosted(item) || ctx.IsDuplicate(item):
                     break; // Sits among the episodes of its anchor's section, or repeats an earlier entry.

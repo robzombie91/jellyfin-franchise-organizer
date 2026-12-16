@@ -339,6 +339,40 @@ public sealed class EpisodeRangeTests : IDisposable
     }
 
     [Fact]
+    public async Task EachPartOfASplitSeasonCountsItsOwnUnwatchedEpisodes()
+    {
+        var f = await Empty();
+        var view = f.Document.Views[0].Id;
+        f = await Edit(f, d => _w.Views.AddNode(d, view, Season(_show.Id, 1, 1, 3), _ => true));
+        f = await Edit(f, d => _w.Views.AddNode(d, view, Season(_show.Id, 1, 4, null), _ => true));
+        f = await Edit(f, d => _w.Views.AddNode(d, view, Season(_show.Id, 2), _ => true));
+        // Jellyfin's season item says what the whole season says: 6 episodes, 4 unwatched (episodes 1 and 2 are watched).
+        var native = _w.Users.SeasonsOf[_show.Id][0];
+        native.UserData = new UserItemDataDto { Key = "k", UnplayedItemCount = 4, Played = false };
+        native.ChildCount = 6;
+        native.ImageTags = new Dictionary<MediaBrowser.Model.Entities.ImageType, string> { [MediaBrowser.Model.Entities.ImageType.Primary] = "tag" };
+        native.Type = global::Jellyfin.Data.Enums.BaseItemKind.Season;
+        _w.Users.Played.UnionWith([Episode(_show, 1, 1), Episode(_show, 1, 2)]);
+
+        var sections = (await _w.Browser.SectionsAsync(User, f.Document.Id, view, true, 0, 50)).Items;
+
+        Assert.Equal((1, false, 3), (sections[0].Item!.UserData!.UnplayedItemCount, sections[0].Item!.UserData!.Played, sections[0].Item!.ChildCount));
+        Assert.Equal((3, false, 3), (sections[1].Item!.UserData!.UnplayedItemCount, sections[1].Item!.UserData!.Played, sections[1].Item!.ChildCount));
+        Assert.Equal("tag", sections[0].Item!.ImageTags![MediaBrowser.Model.Entities.ImageType.Primary]);
+        Assert.Equal(global::Jellyfin.Data.Enums.BaseItemKind.Season, sections[0].Item!.Type);
+        Assert.Equal(native.Id, sections[1].Item!.Id);
+        // Jellyfin's own item is not changed, and a whole season keeps it as it is.
+        Assert.Equal(4, native.UserData.UnplayedItemCount);
+        Assert.Null(sections[2].Item!.UserData);
+
+        // Every episode of the first part watched: that part shows as watched.
+        _w.Users.Played.Add(Episode(_show, 1, 3));
+        _w.Users.LibraryChanges++;
+        var again = (await _w.Browser.SectionsAsync(User, f.Document.Id, view, true, 0, 50)).Items;
+        Assert.Equal((0, true), (again[0].Item!.UserData!.UnplayedItemCount, again[0].Item!.UserData!.Played));
+    }
+
+    [Fact]
     public void DuplicatingAViewCarriesItsRanges()
     {
         var source = Guid.NewGuid();
