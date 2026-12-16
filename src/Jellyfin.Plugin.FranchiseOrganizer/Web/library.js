@@ -28,15 +28,18 @@ function grids() {
   return [...document.querySelectorAll('.page:not(.hide) .itemsContainer.vertical-wrap')].filter((c) => c.offsetParent !== null && natives(c).length > 0);
 }
 
-function build(template, entry) {
+export function build(template, entry) {
   const c = template.cloneNode(true);
   for (const a of [...c.attributes]) { if (/^data-(?!fo-)/.test(a.name)) { c.removeAttribute(a.name); } }
   c.dataset.foFranchise = entry.FranchiseId;
   c.removeAttribute('data-fo-hidden');
   c.style.display = '';
-  c.classList.remove('card-hoverable');
   // Jellyfin's delegated handlers act on .itemAction / data-id: none of them may see this card. A plain link does the work.
-  c.querySelectorAll('.cardOverlayContainer, .indicators, .cardIndicators, .innerCardFooter, .cardOverlayButton, .cardProgressBar, .playedIndicator').forEach((e) => e.remove());
+  // The hover state stays (card-hoverable and an empty overlay), so the card darkens, zooms or shines like its neighbours
+  // under Jellyfin's own styles and themes (ElegantFin and the KefinTweaks skins key their animations on them). Only the
+  // overlay's buttons go: they would act on the template's item.
+  c.querySelectorAll('.cardOverlayContainer').forEach((o) => o.replaceChildren());
+  c.querySelectorAll('.indicators, .cardIndicators, .innerCardFooter, .cardOverlayButton, .cardProgressBar, .playedIndicator').forEach((e) => e.remove());
   c.querySelectorAll('[data-id], [data-action]').forEach((e) => { e.removeAttribute('data-id'); e.removeAttribute('data-action'); e.classList.remove('itemAction'); });
   const href = '#/franchise?id=' + entry.FranchiseId;
   const scalable = c.querySelector('.cardScalable') || c;
