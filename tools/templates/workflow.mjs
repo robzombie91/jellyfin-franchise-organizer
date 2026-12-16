@@ -4,7 +4,7 @@
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
-import { readTemplate, extractTemplate, extractGistLink, gistTemplate, slugFor, canonical, summarize, buildIndex } from './lib.mjs';
+import { readTemplate, extractTemplate, extractGistLink, gistTemplate, slugFor, canonical, summarize, buildIndex, findDuplicates, MAX_PENDING } from './lib.mjs';
 
 const repo = process.env.GITHUB_REPOSITORY;
 const token = process.env.GITHUB_TOKEN;
@@ -17,7 +17,9 @@ const LABELS = {
   'template-invalid': ['d93f0b', 'The submitted template has a problem to fix'],
   approved: ['0e8a16', 'Maintainer: publish this template'],
   published: ['5319e7', 'Published in the community collection'],
-  removed: ['b60205', 'Maintainer: take this template out of the collection']
+  removed: ['b60205', 'Maintainer: take this template out of the collection'],
+  'possible-duplicate': ['fbca04', 'Much of this template is already published or submitted'],
+  'too-many-pending': ['c5def5', 'Closed: the submitter already has several templates waiting for review']
 };
 
 // RETRY=1: the step is being redone after another run pushed first. Files are rewritten; GitHub is only read.
@@ -67,9 +69,9 @@ async function upsertCheckComment(body) {
 const PIN = /<!-- gist-revision: ([0-9a-f]{40}) -->/;
 const gistUrl = (link, revision) => `https://gist.github.com/${link.id}/${revision}`;
 
-async function submitted({ pinned = false } = {}) {
-  const pasted = extractTemplate(issue.body);
-  const link = extractGistLink(issue.body);
+async function submitted({ pinned = false, of = issue } = {}) {
+  const pasted = extractTemplate(of.body);
+  const link = extractGistLink(of.body);
   if (link?.problem) { return { problem: link.problem }; }
   if (pasted && link) { return { problem: 'The issue has both a pasted template and a template link. Keep one: edit the issue and empty the other field.' }; }
   if (!link) { return pasted ? { raw: pasted } : { problem: 'No template was found. Paste the template into the Template field as a JSON block, or, for a large one, put a link to a gist in the Template link field.' }; }
@@ -81,7 +83,7 @@ async function submitted({ pinned = false } = {}) {
     if (!revision) { return { problem: 'The gist has not been checked yet. Edit the issue (any change) to run the check, then approve again.' }; }
   }
   const gist = await gh('GET', `/gists/${link.id}${revision ? `/${revision}` : ''}`).catch(() => null);
-  const file = gistTemplate(gist, issue.user?.login, revision);
+  const file = gistTemplate(gist, of.user?.login, revision);
   return file.problem ? file : { raw: file.content, gist: { url: gistUrl(link, file.revision), revision: file.revision } };
 }
 
@@ -90,10 +92,59 @@ const readSubmissions = () => (existsSync(submissionsFile()) ? JSON.parse(readFi
 const writeSubmissions = (s) => writeFileSync(submissionsFile(), `${JSON.stringify(Object.fromEntries(Object.entries(s).sort(([a], [b]) => a.localeCompare(b))), null, 2)}\n`);
 const quote = (s) => String(s).replace(/[`@<>]/g, (c) => `\\${c}`); // no mentions or markup from submissions in bot comments
 
+const isMaintainer = async (login) => {
+  if (!login) { return false; }
+  const permission = await gh('GET', `/repos/${repo}/collaborators/${encodeURIComponent(login)}/permission`).catch(() => null);
+  return ['admin', 'maintain', 'write'].includes(permission?.permission);
+};
+const openSubmissions = () => all(`/repos/${repo}/issues?state=open&labels=template-submission`)
+  .then((list) => list.filter((i) => !i.pull_request && i.number !== issue.number));
+
+// Too many submissions waiting at once: a new or reopened one is closed with the reason. Returns true when it was closed.
+async function overLimit() {
+  const action = event.action;
+  if (action !== 'opened' && action !== 'reopened') { return false; }
+  if (action === 'reopened' && await isMaintainer(event.sender?.login)) { await removeLabel('too-many-pending'); return false; } // a maintainer let it through
+  const author = issue.user?.login;
+  if (await isMaintainer(author)) { return false; }
+  const waiting = (await openSubmissions()).filter((i) => i.user?.login === author && !(i.labels || []).some((l) => l.name === 'published'));
+  if (waiting.length < MAX_PENDING) { return false; }
+  await addLabels(['too-many-pending']);
+  await comment(`Thank you! You already have ${waiting.length} templates waiting for review (${waiting.map((i) => `#${i.number}`).join(', ')}), and at most ${MAX_PENDING} can wait at once, so this one is closed for now. Once one of them is published or closed, open a new submission, or ask a maintainer to reopen this one.`);
+  await gh('PATCH', `/repos/${repo}/issues/${issue.number}`, { state: 'closed', state_reason: 'not_planned' });
+  return true;
+}
+
+// Published templates and other open submissions this one may duplicate, for the maintainer to judge (a story-order and a
+// release-order version of one franchise can both be worth keeping).
+async function duplicates(template) {
+  const others = [];
+  const submissions = readSubmissions();
+  for (const [slug, s] of Object.entries(submissions)) {
+    if (s.issue === issue.number) { continue; }
+    const path = join(catalog, 'templates', `${slug}.json`);
+    const read = existsSync(path) ? readTemplate(readFileSync(path, 'utf8')) : {};
+    if (read.template) { others.push({ issue: s.issue, name: read.template.name, published: true, template: read.template }); }
+  }
+  const publishedIssues = new Set(others.map((o) => o.issue));
+  let gists = 0;
+  for (const other of await openSubmissions().catch(() => [])) {
+    if (publishedIssues.has(other.number)) { continue; }
+    if (extractGistLink(other.body) && ++gists > 30) { continue; } // keep the number of gist reads bounded
+    const source = await submitted({ of: other }).catch(() => ({ problem: 'unreadable' }));
+    const read = source.problem ? source : readTemplate(source.raw);
+    if (read.template) { others.push({ issue: other.number, name: read.template.name, published: false, template: read.template }); }
+  }
+  return findDuplicates(template, others);
+}
+
 async function check() {
   if (!isSubmission()) { console.log('Not a template submission.'); return; }
+  // Closed for having too many waiting: edits wait until a maintainer reopens it.
+  if (issue.state === 'closed' && hasLabel('too-many-pending')) { console.log('Closed for too many pending submissions.'); return; }
   await ensureLabels();
   if (!hasLabel('template-submission')) { await addLabels(['template-submission']); }
+  if (await overLimit()) { return; }
   const source = await submitted();
   const result = source.problem ? source : readTemplate(source.raw);
   const from = source.gist ? `\n\nChecked from the gist at revision [\`${source.gist.revision.slice(0, 7)}\`](${source.gist.url}); this exact revision is what gets published. If you change the gist, edit this issue (any change) so the new revision is checked.\n<!-- gist-revision: ${source.gist.revision} -->` : '';
@@ -103,8 +154,11 @@ async function check() {
     await addLabels(['template-invalid']); await removeLabel('template-valid');
   } else {
     const t = result.template;
-    await upsertCheckComment(`✅ **The template passed the automatic checks:** “${quote(t.name)}”, ${t.titles.length} title(s), ${t.orders.length} viewing order(s).\n\nA maintainer reviews it next. Anyone can already try it: save the JSON${source.gist ? ' from the gist' : ' above'} and use **Apply a template file** in the plugin.${from}${after}`);
-    await addLabels(['template-valid']); await removeLabel('template-invalid');
+    const dupes = await duplicates(t);
+    const similar = dupes.length ? `\n\n⚠️ **Possible duplicate.** Much of this template is already in:\n${dupes.slice(0, 5).map((d) => `- #${d.issue} “${quote(d.name)}” (${d.published ? 'published' : 'waiting for review'}): ${d.sameName ? 'the same name' : ''}${d.sameName && d.shared ? ', ' : ''}${d.shared ? `${d.shared} of ${d.of} titles in common` : ''}`).join('\n')}\n\nIf it adds something (another viewing order, more titles, corrections), say so in a comment; a maintainer decides.` : '';
+    await upsertCheckComment(`✅ **The template passed the automatic checks:** “${quote(t.name)}”, ${t.titles.length} title(s), ${t.orders.length} viewing order(s).${similar}\n\nA maintainer reviews it next. Anyone can already try it: save the JSON${source.gist ? ' from the gist' : ' above'} and use **Apply a template file** in the plugin.${from}${after}`);
+    await addLabels(['template-valid', ...(dupes.length ? ['possible-duplicate'] : [])]); await removeLabel('template-invalid');
+    if (!dupes.length) { await removeLabel('possible-duplicate'); }
   }
 }
 

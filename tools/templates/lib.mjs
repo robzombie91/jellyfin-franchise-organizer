@@ -267,6 +267,34 @@ export function slugFor(name, issue) {
   return `${base}-${issue}`;
 }
 
+// ---- spam and duplicates
+
+// Unapproved submissions one person may have open at once; more are closed with an explanation (maintainers are exempt).
+export const MAX_PENDING = 3;
+// Two templates are possible duplicates when this share of the smaller one's titles is also in the other (or their names match).
+export const DUPLICATE_SHARE = 0.8;
+
+const normName = (name) => String(name || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+// One title's identities: kind with each provider ID. Two titles are the same title when they share any of them.
+const titleIds = (title) => Object.entries(title.ids || {}).map(([provider, id]) => `${title.kind}:${provider.toLowerCase()}:${String(id).toLowerCase()}`);
+
+// How much two templates overlap: titles of the smaller one found in the other, and whether their names are the same.
+export function overlap(a, b) {
+  const [small, large] = a.titles.length <= b.titles.length ? [a, b] : [b, a];
+  const known = new Set(large.titles.flatMap(titleIds));
+  const shared = small.titles.filter((t) => titleIds(t).some((id) => known.has(id))).length;
+  const sameName = normName(a.name) !== '' && normName(a.name) === normName(b.name);
+  return { shared, of: small.titles.length, sameName };
+}
+
+// Templates (published or submitted) that a new one may duplicate. others: [{ issue, name, published, template }]; the result lists them, best match first.
+export function findDuplicates(template, others) {
+  return others
+    .map((o) => ({ ...o, ...overlap(template, o.template) }))
+    .filter((o) => o.sameName || (o.shared > 0 && o.shared / o.of >= DUPLICATE_SHARE))
+    .sort((x, y) => (y.shared / y.of) - (x.shared / x.of) || Number(y.published) - Number(x.published) || x.issue - y.issue);
+}
+
 // The canonical bytes of a published template (the index records their SHA-256).
 export const canonical = (template) => `${JSON.stringify(template, null, 2)}\n`;
 

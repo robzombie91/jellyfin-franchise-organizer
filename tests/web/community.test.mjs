@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { readTemplate, parseStrict, extractTemplate, extractGistLink, gistTemplate, slugFor, canonical, summarize, buildIndex, plain, MAX_BYTES } from '../../tools/templates/lib.mjs';
+import { readTemplate, parseStrict, extractTemplate, extractGistLink, gistTemplate, slugFor, canonical, summarize, buildIndex, plain, MAX_BYTES, overlap, findDuplicates, MAX_PENDING, DUPLICATE_SHARE } from '../../tools/templates/lib.mjs';
 
 const dir = new URL('../templates/', import.meta.url);
 const files = (kind) => readdirSync(new URL(`${kind}/`, dir)).map((f) => [f, readFileSync(new URL(`${kind}/${f}`, dir), 'utf8')]);
@@ -107,4 +107,33 @@ test('a template of up to 1 MB is accepted, a larger one is not', () => {
   assert.equal(MAX_BYTES, 1024 * 1024); // the same as TemplateReader.MaxBytes
   assert.equal(readTemplate(text + ' '.repeat(MAX_BYTES - Buffer.byteLength(text))).problem, undefined);
   assert.match(readTemplate(text + ' '.repeat(MAX_BYTES - Buffer.byteLength(text) + 1)).problem, /larger than 1 MB/);
+});
+
+// ---- spam and duplicates
+
+const tpl = (name, ...titles) => ({ name, titles: titles.map(([kind, ids], i) => ({ key: `t${i}`, kind, title: `T${i}`, ids })) });
+const saga = tpl('Example Saga', ['series', { Tvdb: '70001' }], ['movie', { Tmdb: '20002', Imdb: 'tt0200002' }], ['series', { Tvdb: '70003' }], ['movie', { Tmdb: '20004' }], ['movie', { Tmdb: '20005' }]);
+
+test('titles are the same when they share any provider ID of the same kind', () => {
+  const other = tpl('Saga, story order', ['movie', { Imdb: 'TT0200002' }], ['series', { Tvdb: '70001' }], ['movie', { Tvdb: '70003' }]);
+  assert.deepEqual(overlap(saga, other), { shared: 2, of: 3, sameName: false }); // Tvdb 70003 as a movie is not the series 70003
+});
+
+test('a template mostly made of an earlier one is a possible duplicate; a small overlap is not', () => {
+  const near = tpl('Saga (watch order)', ['series', { Tvdb: '70001' }], ['movie', { Tmdb: '20002' }], ['series', { Tvdb: '70003' }], ['movie', { Tmdb: '20004' }], ['movie', { Tmdb: '99999' }]);
+  const crossover = tpl('Shared Universe', ['series', { Tvdb: '70001' }], ['series', { Tvdb: '80001' }], ['series', { Tvdb: '80002' }], ['series', { Tvdb: '80003' }], ['series', { Tvdb: '80004' }]);
+  const found = findDuplicates(saga, [
+    { issue: 4, name: crossover.name, published: true, template: crossover },
+    { issue: 7, name: near.name, published: false, template: near }
+  ]);
+  assert.deepEqual(found.map((f) => [f.issue, f.shared, f.of]), [[7, 4, 5]]);
+  assert.equal(DUPLICATE_SHARE, 0.8);
+});
+
+test('the same name is a possible duplicate even with different titles, and the closest match comes first', () => {
+  const renamed = tpl('example  SAGA!', ['series', { Tvdb: '1' }]);
+  const copy = tpl('Copy', ...saga.titles.map((t) => [t.kind, t.ids]));
+  const found = findDuplicates(saga, [{ issue: 2, name: renamed.name, published: true, template: renamed }, { issue: 9, name: 'Copy', published: false, template: copy }]);
+  assert.deepEqual(found.map((f) => [f.issue, f.sameName]), [[9, false], [2, true]]);
+  assert.equal(MAX_PENDING, 3);
 });

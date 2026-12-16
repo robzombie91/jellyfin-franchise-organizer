@@ -5,7 +5,7 @@ name: Community templates
 
 on:
   issues:
-    types: [opened, edited, labeled]
+    types: [opened, edited, reopened, labeled]
   issue_comment:
     types: [created, edited, deleted]
   schedule:
@@ -17,7 +17,7 @@ permissions:
 
 jobs:
   check:
-    if: github.event_name == 'issues' && (github.event.action == 'opened' || github.event.action == 'edited')
+    if: github.event_name == 'issues' && (github.event.action == 'opened' || github.event.action == 'edited' || github.event.action == 'reopened')
     concurrency: # the latest edit of a submission is the one worth checking
       group: community-templates-check-${{ github.event.issue.number }}
       cancel-in-progress: true
@@ -31,9 +31,15 @@ jobs:
         with:
           sparse-checkout: tools/templates
           persist-credentials: false
+      - uses: actions/checkout@v4 # the published templates, read to spot duplicates
+        with:
+          ref: templates
+          path: catalog
+          persist-credentials: false
       - name: Check the submitted template
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          CATALOG: catalog
         run: node tools/templates/workflow.mjs check
 
   catalog:
