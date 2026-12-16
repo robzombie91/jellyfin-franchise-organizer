@@ -62,6 +62,17 @@ export function definitionUpdate(doc, { name = doc.Name, sourceId, itemId }) {
   return Sources.length && Sources.length <= 100 ? { Name: name, Sources } : null;
 }
 
+// Whether a click on a link takes the administrator away from this page (a plain left click on a link to another page). A link that opens elsewhere (new tab or
+// window, download, modified click) or only moves within the page does not. Pure: tested in tests/web/workspace.test.mjs.
+export function leavesPage(event, link, here) {
+  if (!link || event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) { return false; }
+  const target = link.getAttribute('target');
+  if ((target && target !== '_self') || link.hasAttribute('download')) { return false; }
+  const href = link.getAttribute('href');
+  if (!href || href === '#' || href.startsWith('javascript:')) { return false; }
+  return href !== here;
+}
+
 export async function open(ctx) {
   const { container } = ctx;
   let list = [], libs = [], selected = null, tab = 'overview', filter = '', navOpen = false, banner = null;
@@ -581,9 +592,23 @@ export async function open(ctx) {
     if (keepScroll) { const p = container.querySelector('.foWsPanel'); if (p) { p.scrollTop = panelScroll; } }
   }
 
-  const leave = (e) => { if (anyDirty()) { e.preventDefault(); e.returnValue = ''; } };
+  // Unsaved changes are protected when the tab closes (beforeunload) and when a link moves to another dashboard page, which happens without unloading anything.
+  // Both guards stop on their own once this workspace is no longer on the page, so a workspace left behind never asks about changes nobody can see.
+  const detach = () => { window.removeEventListener('beforeunload', leave); document.removeEventListener('click', guard, true); };
+  const leave = (e) => { if (!container.isConnected) { detach(); return; } if (anyDirty()) { e.preventDefault(); e.returnValue = ''; } };
+  const guard = async (e) => {
+    if (!container.isConnected) { detach(); return; }
+    const link = e.target?.closest?.('a[href]');
+    if (!anyDirty() || !leavesPage(e, link, location.hash) || link.closest('.foWsModal, dialog')) { return; }
+    e.preventDefault(); e.stopImmediatePropagation();
+    const name = detail?.Name ? `“${detail.Name}”` : 'this franchise';
+    if (await confirmDialog({ title: 'Leave without saving?', text: `You have unsaved changes in ${name}. They are lost if you leave this page.`, ok: 'Leave without saving' })) {
+      detach(); link.click();
+    }
+  };
   window.addEventListener('beforeunload', leave);
+  document.addEventListener('click', guard, true);
   container.textContent = 'Loading…';
   await reload();
-  return { reload, isDirty: anyDirty, close: () => { window.removeEventListener('beforeunload', leave); dropOrders(); dropDates(); }, toast };
+  return { reload, isDirty: anyDirty, close: () => { detach(); dropOrders(); dropDates(); }, toast };
 }

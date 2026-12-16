@@ -52,6 +52,28 @@ export function splitOps(view, node, after, newId, seriesItemId) {
   ];
 }
 
+// The operations that replace a whole-series entry with one entry per season, in season order, where the series stood, so a season can then be split, moved or
+// interleaved on its own. Each season keeps what the series entry said about it: its name, number, position and hidden flag, and its date corrections and hidden
+// episodes. If the whole series was hidden, every season is. seasons: the numbered seasons, in order; ids: one new entry ID per season. One undo step. Pure.
+export function seriesToSeasonsOps(view, node, seasons, ids, seriesItemId) {
+  const parent = parentOf(view, node.Id);
+  const at = (parent ? parent.Children : view.Nodes).findIndex((n) => n.Id === node.Id);
+  const whole = sectionOverride(view, node.Id, null);
+  const adds = []; const settings = [];
+  seasons.forEach((number, i) => {
+    const id = ids[i];
+    adds.push({ Op: 'addNode', ViewId: view.Id, NodeId: id, Type: 'season', ItemId: seriesItemId, SeasonNumber: number, Index: at + i });
+    const o = sectionOverride(view, node.Id, number);
+    if (o || whole?.Hidden) {
+      settings.push({ Op: 'setOverride', ViewId: view.Id, NodeId: id, SeasonNumber: null, DisplayName: o?.DisplayName ?? null, DisplayNumber: o?.DisplayNumber ?? null, Position: o?.Position ?? null, Hidden: !!o?.Hidden || !!whole?.Hidden });
+    }
+    for (const e of entryOverrides(view, node.Id).filter((x) => x.Key.Season === number)) {
+      settings.push({ Op: 'setEntryOverride', ViewId: view.Id, NodeId: id, Season: number, Episode: e.Key.Episode, Date: e.Date ?? null, Hidden: !!e.Hidden });
+    }
+  });
+  return [...adds, ...settings, { Op: 'removeNode', ViewId: view.Id, NodeId: node.Id }];
+}
+
 // "Hide" and friends replace a whole section override, so the other fields travel with it.
 export const overrideOp = (view, nodeId, season, change) => {
   const o = sectionOverride(view, nodeId, season);

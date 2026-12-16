@@ -65,3 +65,21 @@ test('a row for part of a season names its range and is not called automatic', (
   assert.ok(r.chips.some((c) => c.text === 'Part of the season'));
   assert.ok(!r.chips.some((c) => c.text === 'Automatic'));
 });
+
+import { seriesToSeasonsOps } from '../../src/Jellyfin.Plugin.FranchiseOrganizer/Web/draft.js';
+test('a series entry becomes one entry per season in its place, and each season keeps its own settings', () => {
+  const view = { Id: 'v', Nodes: [{ type: 'item', Id: 'm' }, { type: 'series', Id: 'sr', SourceId: 's1' }],
+    SectionOverrides: [{ Key: { NodeId: 'sr', SeasonNumber: 2 }, DisplayName: 'Arc Two', DisplayNumber: null, Position: null, Hidden: true }],
+    EntryOverrides: [{ Key: { NodeId: 'sr', Season: 1, Episode: 4 }, Date: '2001-01-01T00:00:00Z', Hidden: false }] };
+  const ops = seriesToSeasonsOps(view, view.Nodes[1], [1, 2], ['a', 'b'], 'item');
+  assert.deepEqual(ops.map((o) => o.Op), ['addNode', 'addNode', 'setEntryOverride', 'setOverride', 'removeNode']);
+  assert.deepEqual(ops.slice(0, 2).map((o) => [o.NodeId, o.SeasonNumber, o.Index, o.ItemId, o.Type]), [['a', 1, 1, 'item', 'season'], ['b', 2, 2, 'item', 'season']]);
+  assert.deepEqual(ops[2], { Op: 'setEntryOverride', ViewId: 'v', NodeId: 'a', Season: 1, Episode: 4, Date: '2001-01-01T00:00:00Z', Hidden: false });
+  assert.deepEqual(ops[3], { Op: 'setOverride', ViewId: 'v', NodeId: 'b', SeasonNumber: null, DisplayName: 'Arc Two', DisplayNumber: null, Position: null, Hidden: true });
+  assert.deepEqual(ops[4], { Op: 'removeNode', ViewId: 'v', NodeId: 'sr' });
+});
+test('a hidden series stays hidden as seasons', () => {
+  const view = { Id: 'v', Nodes: [{ type: 'series', Id: 'sr' }], SectionOverrides: [{ Key: { NodeId: 'sr', SeasonNumber: null }, Hidden: true }], EntryOverrides: [] };
+  const ops = seriesToSeasonsOps(view, view.Nodes[0], [1, 2], ['a', 'b'], 'item');
+  assert.deepEqual(ops.filter((o) => o.Op === 'setOverride').map((o) => [o.NodeId, o.Hidden]), [['a', true], ['b', true]]);
+});

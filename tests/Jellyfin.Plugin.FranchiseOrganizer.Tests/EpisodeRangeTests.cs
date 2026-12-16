@@ -306,6 +306,39 @@ public sealed class EpisodeRangeTests : IDisposable
     }
 
     [Fact]
+    public async Task ASeriesEntrySplitIntoSeasonsKeepsItsSettingsAndPlacedItems()
+    {
+        // The operations the editor's "Split into seasons" sends (seriesToSeasonsOps in draft.js), applied by the real draft service.
+        var f = await Empty();
+        var view = f.Document.Views[0].Id;
+        f = await Edit(f, d => _w.Views.AddNode(d, view, new AddNodeRequest("series", _show.Id, null, null, null, null, null, null), _ => true));
+        var series = f.Document.Views[0].Nodes[0].Id;
+        f = await Edit(f, d => _w.Views.AddNode(d, view, new AddNodeRequest("item", _movie.Id, null, null, null, null, null, null, _show.Id, 1, 3), _ => true));
+        f = await Edit(f, d => _w.Views.SetOverride(d, view, new SetOverrideRequest(series, 2, "Arc Two", null, null, null)));
+        f = await Edit(f, d => _w.Views.SetEntryOverride(d, view, new SetEntryOverrideRequest(series, 1, 5, null, true)));
+        Guid one = Guid.NewGuid(), two = Guid.NewGuid();
+        DraftOperation[] ops =
+        [
+            new() { Op = "addNode", ViewId = view, NodeId = one, Type = "season", ItemId = _show.Id, SeasonNumber = 1, Index = 0 },
+            new() { Op = "addNode", ViewId = view, NodeId = two, Type = "season", ItemId = _show.Id, SeasonNumber = 2, Index = 1 },
+            new() { Op = "setEntryOverride", ViewId = view, NodeId = one, Season = 1, Episode = 5, Hidden = true },
+            new() { Op = "setOverride", ViewId = view, NodeId = two, DisplayName = "Arc Two", Hidden = false },
+            new() { Op = "removeNode", ViewId = view, NodeId = series }
+        ];
+
+        var applied = new DraftService(_w.Views).Apply(f.Document, ops, _ => true, skipInvalid: false);
+
+        Assert.Empty(applied.Failures);
+        Assert.Null(applied.Invalid);
+        f = await Edit(f, _ => applied.Document);
+        Assert.Equal([one, two], f.Document.Views[0].Nodes.OfType<SeasonNode>().Select(n => n.Id).ToArray());
+        Guid[] expected = [.. Episodes(_show, 1, 1, 3), _movie.Id, Episode(_show, 1, 4), Episode(_show, 1, 6), .. Episodes(_show, 2, 1, 6)];
+        Assert.Equal(expected, await Timeline(f));
+        var sections = (await _w.Browser.SectionsAsync(User, f.Document.Id, view, true, 0, 50)).Items;
+        Assert.Equal(["Season 1", "Arc Two"], sections.Select(s => s.Name!).ToArray());
+    }
+
+    [Fact]
     public void DuplicatingAViewCarriesItsRanges()
     {
         var source = Guid.NewGuid();

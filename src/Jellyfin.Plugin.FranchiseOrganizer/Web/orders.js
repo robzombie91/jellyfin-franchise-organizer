@@ -3,7 +3,7 @@
 // sends the same list in one atomic request with the franchise's ETag. This module draws what the server returns and asks the server before anything is accepted; it
 // holds no ordering rules of its own. Drag and drop (dnd.js), buttons and keys all produce the same operations.
 import { h, plural, icon as glyph } from './dom.js';
-import { createDraft, uuid, flatten, findNode, parentOf, indexOf, sectionOverride, entryOverrides, sourceOf, sourceItemOf, overrideOp, moveOps, removalEffects, dissolveOps, isRanged, rangeLabel, inRange, splitOps, splitProblem } from './draft.js';
+import { createDraft, uuid, flatten, findNode, parentOf, indexOf, sectionOverride, entryOverrides, sourceOf, sourceItemOf, overrideOp, moveOps, removalEffects, dissolveOps, isRanged, rangeLabel, inRange, splitOps, splitProblem, seriesToSeasonsOps } from './draft.js';
 import { createPicker, fetchSeasons, same } from './picker.js';
 import { openAnchorDialog } from './anchors.js';
 import { enableDrag } from './dnd.js';
@@ -278,6 +278,31 @@ export function createOrdersEditor({ franchiseId, detail, names: seedNames, conf
     pick.focus();
   };
 
+  // A whole-series entry becomes one entry per season, so seasons can be split and interleaved one by one.
+  const seasonsDialog = async (node) => {
+    const v = view(); const d = describeNode(doc(), v, node, names); const seriesId = sourceItemOf(doc(), node);
+    if (!seriesId) { problem = 'This series is not in the library right now, so it cannot be split into seasons.'; paintBar(); announce(problem); return; }
+    let seasons;
+    try { seasons = await fetchSeasons(seriesId); } catch { problem = 'The seasons could not be loaded.'; paintBar(); announce(problem); return; }
+    // A season that already has a whole-season entry of its own in this order keeps it; a second one would be refused as a repeat.
+    const own = new Set(flatten(v).filter((n) => n.type === 'season' && !isRanged(n) && same(sourceItemOf(doc(), n), seriesId)).map((n) => n.SeasonNumber));
+    const numbered = seasons.filter((s) => s.IndexNumber !== null && s.IndexNumber !== undefined && !own.has(s.IndexNumber));
+    const unnumbered = seasons.filter((s) => s.IndexNumber === null || s.IndexNumber === undefined).length;
+    const whole = sectionOverride(v, node.Id, null);
+    if (!numbered.length && !own.size) { problem = 'This series has no numbered seasons to split into.'; paintBar(); announce(problem); return; }
+    const x = dialog(`Split ${d.title} into seasons`, [
+      h('p', {}, numbered.length ? `The series entry is replaced by ${plural(numbered.length, 'season entry', 'season entries')} in its place: ${numbered.map((s) => (s.IndexNumber === 0 ? 'Specials' : `Season ${s.IndexNumber}`)).join(', ')}.` : 'The series entry is removed: every season already has its own entry.', ` Each season keeps its name, hidden state, date corrections and hidden episodes. You can then split, move or interleave seasons one by one.`),
+      own.size ? h('p', { class: 'foHint' }, `${[...own].map((n) => (n === 0 ? 'Specials' : `Season ${n}`)).join(', ')} already ${own.size === 1 ? 'has its own entry' : 'have their own entries'} in this order and ${own.size === 1 ? 'is' : 'are'} left as ${own.size === 1 ? 'it is' : 'they are'}.`) : null,
+      unnumbered ? h('p', { class: 'foWarn' }, `${plural(unnumbered, 'unnumbered season')} cannot have an entry of its own and will no longer be shown in this order.`) : null,
+      whole?.DisplayName ? h('p', { class: 'foWarn' }, `The series entry’s own name (“${whole.DisplayName}”) is not carried over: each season keeps its own name.`) : null,
+      h('p', { class: 'foHint' }, 'Placed films and specials stay between the same episodes. Nothing in the library changes, and you can undo this before saving.')].filter(Boolean),
+    [['Split into seasons', () => {
+      x.close();
+      const ids = numbered.map(() => uuid());
+      act(`Split ${d.title} into seasons`, seriesToSeasonsOps(v, node, numbered.map((s) => s.IndexNumber), ids, seriesId), `${d.title} is now ${plural(numbered.length, 'season entry', 'season entries')}.`).then((ok) => ok && focusRow(ids[0]));
+    }]]);
+  };
+
   // ---- small dialogs
   // onCancel runs when the dialog is dismissed without an action (Cancel, Escape, or a click outside it), so a caller waiting for an answer always gets one.
   function dialog(title, body, actions, { wide, onCancel } = {}) {
@@ -475,6 +500,7 @@ export function createOrdersEditor({ franchiseId, detail, names: seedNames, conf
       btn('drive_file_move', `Move ${d.title} to…`, () => moveDialog([node.Id])),
       node.type === 'item' && !parent ? btn('place', node.Anchor ? `Change where ${d.title} sits between episodes` : `Place ${d.title} between episodes`, () => editAnchor(node)) : null,
       node.type === 'season' ? btn('call_split', `Split ${d.title} into two parts`, () => splitDialog(node)) : null,
+      node.type === 'series' ? btn('call_split', `Split ${d.title} into seasons`, () => seasonsDialog(node)) : null,
       btn('tune', `Edit settings of ${d.title}`, () => details(node)),
       node.type !== 'group' ? btn(d.hidden ? 'visibility' : 'visibility_off', d.hidden ? `Show ${d.title}` : `Hide ${d.title}`, () => act(`${d.hidden ? 'Show' : 'Hide'} ${d.title}`, hideOps([node.Id], !d.hidden), `${d.title} ${d.hidden ? 'shown' : 'hidden'}.`)) : null,
       node.type === 'group' ? btn('folder_off', `Dissolve group ${d.title}, keeping its entries`, () => dissolve([node.Id])) : null,
