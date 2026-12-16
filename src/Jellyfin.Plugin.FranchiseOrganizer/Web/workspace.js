@@ -1,6 +1,5 @@
 // Dashboard workspace. Settings, order drafts and date corrections have separate versioned saves.
 import { BROWSE_MODES as MODE_LIST, h, toast, trapTab, plural, artworkImage, icon as glyph } from './dom.js';
-import { openShare } from './templates.js';
 
 const ADMIN = 'FranchiseOrganizer/Admin/';
 const FR = ADMIN + 'Franchises';
@@ -19,6 +18,8 @@ const api = (method, path, body, etag, type) => ApiClient.ajax({
 const icon = (name) => glyph(name, 'foWsIcon');
 // A failed call, in words: the server's own explanation when it sent one (status plus detail), else the status alone.
 async function explain(e) {
+  // Not an HTTP response (a script that failed to load, a bug): say what went wrong instead of a bare "Request failed".
+  if (e instanceof Error && !e.status) { return `Something went wrong: ${e.message}`; }
   let detail = '';
   try { const body = await e.clone().json(); detail = body.detail || body.Detail || body.title || ''; } catch { /* no body */ }
   return `Request failed${e && e.status ? ` (${e.status})` : ''}${detail ? `: ${detail}` : '.'}`;
@@ -101,7 +102,15 @@ export async function open(ctx) {
   // Announcements go to the workspace's own live region (never to a visible line, so nothing is said twice on screen).
   const live = h('div', { class: 'foWsLive foWsSr', role: 'status', 'aria-live': 'polite' });
   const say = (text) => { live.textContent = ''; setTimeout(() => { live.textContent = text; }, 30); };
-  const fail = async (e) => { banner = { kind: 'fail', text: await explain(e) }; draw(); };
+  // A drawing failure must not leave an empty page: show the franchise names on their own, with the reason.
+  const safeDraw = () => {
+    try { draw(); } catch (e) {
+      console.error('Franchise Organizer: the workspace could not be drawn', e);
+      container.replaceChildren(h('p', { class: 'foWarning' }, `The franchise could not be shown: ${e.message}`),
+        h('ul', {}, list.map((f) => h('li', {}, f.Name))));
+    }
+  };
+  const fail = async (e) => { banner = { kind: 'fail', text: await explain(e) }; safeDraw(); };
 
   const loadList = async () => {
     list = await api('GET', FR + '/Summaries');
@@ -150,7 +159,7 @@ export async function open(ctx) {
       await loadOne();
       status = await api('GET', ADMIN + 'Reconciliation').catch(() => null);
     } catch (e) { fail(e); return; }
-    draw();
+    safeDraw();
   };
 
   const choose = async (id) => {
@@ -536,7 +545,8 @@ export async function open(ctx) {
     return h('div', {},
       h('div', { class: 'foWsCard' }, h('h3', {}, 'Template'),
         h('p', { class: 'foHint' }, 'Save this franchise’s titles and viewing orders as a template file, to reuse on another server or share with the community. Saved changes only: save or discard your edits first.'),
-        h('div', { class: 'foRowActions' }, h('button', { type: 'button', class: 'emby-button raised', onclick: () => { if (anyDirty()) { banner = { kind: 'fail', text: 'Save or discard your changes first: a template is made from the saved franchise.' }; draw(); return; } openShare({ franchiseId: selected, name: s.Name }); } }, 'Save as template…'))),
+        h('div', { class: 'foRowActions' }, h('button', { type: 'button', class: 'emby-button raised', onclick: () => { if (anyDirty()) { banner = { kind: 'fail', text: 'Save or discard your changes first: a template is made from the saved franchise.' }; draw(); return; } // Loaded only when used, so the template tools can never stop the franchise list from loading.
+  import('./templates.js').then((t) => t.openShare({ franchiseId: selected, name: s.Name })).catch(fail); } }, 'Save as template…'))),
       h('div', { class: 'foWsCard' }, h('h3', {}, 'This franchise'), h('div', { class: 'foRowActions' },
         h('button', { type: 'button', class: 'emby-button raised', onclick: async () => { if (!canEdit()) { return; } try { await api('POST', `${FR}/${selected}/Sync`, undefined, undefined, 'text'); banner = { kind: 'ok', text: 'Collection sync requested.' }; await loadList(); await loadOne(); draw(); } catch (e) { fail(e); } } }, 'Sync this franchise')),
         h('p', { class: 'foHint' }, 'Troubleshooting: franchise id ', h('code', {}, detail.Id), ' · revision ', detail.Revision, ' · collection id ', h('code', {}, detail.CollectionId || 'none'))),

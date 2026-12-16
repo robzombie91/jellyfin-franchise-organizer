@@ -2,6 +2,8 @@ using Jellyfin.Plugin.FranchiseOrganizer.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.FranchiseOrganizer.Api;
 
@@ -28,6 +30,9 @@ public sealed class FranchiseExceptionFilterAttribute : ExceptionFilterAttribute
         if (context.Exception is FranchiseException refusal)
         {
             var status = StatusFor(refusal.Error);
+            // Logged so a refusal the page shows (or fails to show) can be found in the server log.
+            context.HttpContext.RequestServices.GetService<ILoggerFactory>()?.CreateLogger<FranchiseExceptionFilterAttribute>()
+                .LogInformation("Franchise Organizer refused {Method} {Path} with {Status}: {Reason}", context.HttpContext.Request.Method, context.HttpContext.Request.Path, status, refusal.Message);
             context.Result = new ObjectResult(new ProblemDetails { Status = status, Detail = refusal.Message }) { StatusCode = status };
             context.ExceptionHandled = true;
         }
