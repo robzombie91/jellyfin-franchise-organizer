@@ -362,7 +362,7 @@ Accepted from the Opus review of the 9.1 checkpoint (`PHASE_9_1_REVIEW.md`). Imp
   - Requesting more on every pass (the prefetched mirror replaces the per-pass facts request).
 - **Measured:** 0 hidden-member frames and 0 plugin rearrangements cold, warm and under rapid switching, admin and restricted user; held 46-65 ms cold, 0 warm; no hold for a library without franchises (`PHASE_9_4_3_REPORT.md` §8).
 
-## D-052 · PROPOSED (2026-12-16, not yet released) · Episode ranges: a season entry may show part of its season
+## D-052 · ACCEPTED (2026-12-16, released in 0.7.4.0 with fixes in 0.7.4.1; production accepted by the user 2026-12-16) · Episode ranges: a season entry may show part of its season
 - **Problem:** a season could only be placed whole. A film that sits in the middle of a season could be anchored between two episodes, but a season could not be split around a *series* (crossovers, two shows watched in alternation) or presented as separate parts.
 - **Decision:**
   - `SeasonNode` gains optional `firstEpisode` and `lastEpisode` (inclusive; either end open). Nothing else changes: series nodes stay whole, and another part of a season is simply another season node of the same season.
