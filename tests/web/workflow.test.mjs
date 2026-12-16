@@ -170,3 +170,55 @@ test('votes and reviews survive a failed GitHub request, and a successful empty 
   assert.equal(votes(), 0, 'an empty answer is a real answer');
   assert.ok(!existsSync(join(c.dir, 'announce.json')));
 });
+
+test('a retry that stops short after losing a race is reported as not published, not announced', (t) => {
+  const c = setup(); t.after(c.done);
+  c.check();
+  writeFileSync(join(c.seed, 'other.txt'), 'another run\n');
+  git(c.seed, 'add', '-A'); git(c.seed, 'commit', '-q', '-m', 'other'); git(c.seed, 'push', '-q', c.origin, 'templates');
+  c.write((s) => { s.failFrom = { 'GET .*/permission$': 2 }; }); // the redone step cannot confirm the maintainer
+  const r = c.update('publish', 'approved');
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.equal(c.comments(/Published/).length, 0);
+  assert.equal(c.comments(/Not published:\*\* the community collection could not be updated/).length, 1);
+  assert.ok(!c.labels().includes('published') && !c.labels().includes('approved'));
+  assert.ok(!c.originFiles().some((f) => f.startsWith('templates/')));
+});
+
+test('a step that fails outright is reported on the issue and its label removed', (t) => {
+  const c = setup(); t.after(c.done);
+  c.check();
+  c.write((s) => { s.fail = ['GET .*/issues/30/comments$']; }); // publish cannot read the checked version
+  const r = c.update('publish', 'approved');
+  assert.notEqual(r.status, 0);
+  assert.equal(c.comments(/Not published:\*\* the community collection could not be updated/).length, 1);
+  assert.ok(!c.labels().includes('approved'));
+  assert.deepEqual(c.originFiles(), ['README.md']);
+});
+
+test('after a successful push the labels are set even if the comments cannot be read', (t) => {
+  const c = setup(); t.after(c.done);
+  c.check();
+  c.write((s) => { s.failFrom = { 'GET .*/issues/30/comments$': 2 }; }); // publish reads them once; announce cannot
+  const r = c.update('publish', 'approved');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(c.labels().includes('published') && !c.labels().includes('approved'));
+  assert.equal(c.comments(/Published/).length, 1);
+});
+
+test('the index is not rewritten with zeros when votes cannot be read and there is nothing to keep', (t) => {
+  const c = setup(); t.after(c.done);
+  c.check();
+  c.write((s) => { s.issues[30].reactions = [{ user: { login: 'ann' }, content: '+1' }]; });
+  assert.equal(c.update('publish', 'approved').status, 0);
+  git(c.catalog, 'pull', '-q');
+  git(c.seed, 'pull', '-q', c.origin, 'templates');
+  writeFileSync(join(c.seed, 'index.json'), '{ broken'); // the previous index is unreadable
+  git(c.seed, 'add', '-A'); git(c.seed, 'commit', '-q', '-m', 'break'); git(c.seed, 'push', '-q', c.origin, 'HEAD:templates');
+  git(c.catalog, 'pull', '-q');
+  c.write((s) => { s.fail = ['/reactions$']; });
+  const r = c.update('index', null);
+  assert.notEqual(r.status, 0);
+  assert.match(r.stdout + r.stderr, /not updating the index/);
+  assert.equal(git(c.dir, '--git-dir', c.origin, 'show', 'templates:index.json'), '{ broken');
+});

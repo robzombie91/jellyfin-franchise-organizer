@@ -210,7 +210,7 @@ async function publish() {
   writeFileSync(join(catalog, 'templates', `${slug}.json`), canonical(result.template));
   submissions[slug] = { issue: issue.number, submitter: issue.user?.login, approvedAt: new Date().toISOString(), approvedBy: sender, ...(source.gist ? { gist: source.gist.url } : {}) };
   writeSubmissions(submissions);
-  await index();
+  await index({ fresh: slug });
   // Announced only once the catalog is pushed (see update-catalog.sh): until then nothing is published.
   later({ outcome: 'published', slug, version: versionOf(result.template) });
 }
@@ -260,21 +260,23 @@ async function announce() {
   const what = pending();
   if (!what) { console.log('Nothing to announce.'); return; }
   const key = what.outcome === 'published' ? `published:${what.slug}:${what.version}` : 'unpublished';
-  const said = await lastAnnouncement() === key; // a re-run: put the labels right, but do not comment again
+  // Labels first: they record what is now true even if the rest fails.
+  if (what.outcome === 'published') { await addLabels(['published']); await removeLabel('approved'); } else { await removeLabel('published'); }
+  // A re-run: do not comment again. If the comments cannot be read, announcing twice is better than not at all.
+  const said = await lastAnnouncement().then((last) => last === key, () => false);
   if (what.outcome === 'published') {
-    await addLabels(['published']); await removeLabel('approved');
     if (said) { console.log('Already announced.'); return; }
     await comment(`📦 **Published** as \`${what.slug}\` (version \`${what.version}\`). Every server can now find it under **Templates → Browse community templates**.\n\nTo vote, react 👍 or 👎 to the first post. To review, comment with your experience, and add \`/rate 1\`–\`/rate 5\` to rate it. The collection's counts update within a day.\n<!-- announced: ${key} -->`);
   } else {
-    await removeLabel('published');
     if (said) { console.log('Already announced.'); return; }
     await comment(`Taken out of the community collection.\n<!-- announced: ${key} -->`);
   }
 }
 
 async function announceFailed() {
-  const what = pending();
-  if (!what) { return; }
+  // Without a pending announcement the step itself stopped; the label that started it says what was asked.
+  const what = pending() ?? ({ approved: { outcome: 'published' }, removed: { outcome: 'unpublished' } })[event.label?.name];
+  if (!what || !issue) { return; }
   if (what.outcome === 'published') {
     await removeLabel('approved');
     await comment('⚠️ **Not published:** the community collection could not be updated (the templates branch did not accept the change). Nothing was published. Add `approved` again to retry.');
@@ -284,7 +286,7 @@ async function announceFailed() {
   }
 }
 
-async function index() {
+async function index({ fresh = null } = {}) {
   const submissions = readSubmissions();
   const file = join(catalog, 'index.json');
   let previous = null;
@@ -305,6 +307,8 @@ async function index() {
     } catch (e) {
       unread++;
       summary = previousSummary(previous, slug, s.issue);
+      // Only the template being published right now has no votes to lose; for any other, writing zeros could wipe them.
+      if (!summary && slug !== fresh) { throw new Error(`Votes and reviews of ${slug} could not be read (${e.message}) and the index has none to keep; not updating the index.`); }
       console.log(`::warning::Votes and reviews of ${slug} could not be read (${e.message}); ${summary ? 'keeping the previous ones' : 'none recorded yet'}.`);
       summary ??= summarize({ submitter: s.submitter });
     }

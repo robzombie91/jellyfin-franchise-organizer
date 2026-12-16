@@ -1,5 +1,5 @@
 // A stand-in for api.github.com, preloaded with --import. State lives in the JSON file named by FAKE_GITHUB_STATE:
-// { perms: {login: permission}, fail: [path regex, ...], issues: {number: {number, user, body, labels, state, comments, reactions}} }
+// { perms: {login: permission}, fail: [regex on "METHOD /path", ...], failFrom: {regex: n}, issues: {number: {number, user, body, labels, state, comments, reactions}} }
 import { readFileSync, writeFileSync } from 'node:fs';
 const file = process.env.FAKE_GITHUB_STATE;
 let next = 1;
@@ -8,7 +8,10 @@ globalThis.fetch = async (url, init = {}) => {
   const u = new URL(url); const m = init.method || 'GET'; const body = init.body ? JSON.parse(init.body) : null; const p = u.pathname;
   st.log = st.log || []; st.log.push(`${m} ${p}`);
   const reply = (status, out) => { writeFileSync(file, JSON.stringify(st, null, 1)); return new Response(status === 204 ? null : JSON.stringify(out), { status, headers: { 'content-type': 'application/json' } }); };
-  if ((st.fail || []).some((f) => new RegExp(f).test(p))) { return reply(502, { message: 'Bad gateway' }); }
+  // fail: regexes matched against "METHOD /path"; failFrom: {regex: n} fails that request from its n-th call on.
+  st.calls = st.calls || {};
+  for (const [f, n] of Object.entries(st.failFrom || {})) { if (new RegExp(f).test(`${m} ${p}`) && (st.calls[f] = (st.calls[f] || 0) + 1) >= n) { return reply(502, { message: 'Bad gateway' }); } }
+  if ((st.fail || []).some((f) => new RegExp(f).test(`${m} ${p}`))) { return reply(502, { message: 'Bad gateway' }); }
   const iss = st.issues[+(/\/issues\/(\d+)/.exec(p)?.[1] || 0)];
   const page1 = (x) => (u.searchParams.get('page') === '1' ? x : []);
   if (m === 'POST' && /\/repos\/[^/]+\/[^/]+\/labels$/.test(p)) { return reply(201, {}); }

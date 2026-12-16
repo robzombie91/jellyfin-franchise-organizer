@@ -33,13 +33,17 @@ jobs:
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 22
-      - name: Refuse to replace an existing release
+      - name: Refuse to replace an existing release or reuse an existing tag
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           if gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
             echo "::error::Release v$VERSION already exists; it is never replaced."; exit 1
+          fi
+          # gh release create would attach the release to an existing tag and ignore --target, whatever source it names.
+          if [ -n "$(git ls-remote --tags origin "refs/tags/v$VERSION")" ]; then
+            echo "::error::Tag v$VERSION already exists; delete it or release another version."; exit 1
           fi
       - name: Check the release candidate
         run: node tools/release/verify-release.mjs "${{ steps.version.outputs.version }}"
