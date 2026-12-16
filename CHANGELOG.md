@@ -2,6 +2,10 @@
 
 Not every development change is a published release. Check the [GitHub Releases](https://github.com/robzombie91/jellyfin-franchise-organizer/releases) page for tagged builds and downloadable artifacts.
 
+## Unreleased
+
+- The community template list, and the preview of a template downloaded from it, now say plainly that community templates are made by other users and that the maintainer cannot vouch for them.
+
 ## 0.7.5.0 — 2026-12-16
 
 Franchise Organizer 0.7.5.0 is a beta update for Jellyfin 12.4.x. Nothing about storage changes: franchises made from templates are ordinary franchises, read and written as in 0.7.4.x.

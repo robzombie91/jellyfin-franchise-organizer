@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { defaultChoices, blocking, choicesPayload, outcome, submitLink, rankSuggestions, differingIds, toTemplateJson, fileName, MAX_PREFILL, MAX_PASTE } from '../../src/Jellyfin.Plugin.FranchiseOrganizer/Web/templates.js';
+import { defaultChoices, blocking, choicesPayload, outcome, submitLink, rankSuggestions, differingIds, toTemplateJson, fileName, MAX_PREFILL, MAX_PASTE, isCommunity, COMMUNITY_PREFIX, COMMUNITY_WARNING } from '../../src/Jellyfin.Plugin.FranchiseOrganizer/Web/templates.js';
 
 const dep = (Entries = 1, Anchors = 0, Dates = 0, HiddenEpisodes = 0) => ({ Entries, Anchors, Dates, HiddenEpisodes });
 const preview = {
@@ -84,4 +84,11 @@ test('the server export becomes the file format without defaults', () => {
   });
   assert.equal(fileName('Star Trek: The Next Generation (1987)'), 'star-trek-the-next-generation-1987.franchise-template.json');
   assert.equal(fileName('***'), 'franchise.franchise-template.json');
+});
+
+test('a template from the community collection is marked as community content; a file is not', () => {
+  assert.equal(isCommunity(`${COMMUNITY_PREFIX}Example Saga`), true);
+  assert.equal(isCommunity('example-saga.franchise-template.json'), false);
+  assert.equal(isCommunity(undefined), false);
+  assert.match(COMMUNITY_WARNING, /other Jellyfin users/);
 });
