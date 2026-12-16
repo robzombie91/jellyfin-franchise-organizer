@@ -168,6 +168,38 @@ public sealed class FranchiseStore
             return Task.FromResult(Write(next));
         });
 
+    /// <summary>
+    /// Undoes a change (D-053 Undo): puts back the name, sources and orders of revision <paramref name="before"/>, as a new revision,
+    /// but only while the franchise still holds what revision <paramref name="applied"/> wrote. Writes that change no user-editable
+    /// data (the recorded collection) do not count as changes.
+    /// </summary>
+    /// <param name="id">Franchise ID.</param>
+    /// <param name="before">The revision to go back to.</param>
+    /// <param name="applied">The revision the change wrote.</param>
+    /// <returns>The stored franchise.</returns>
+    public Task<StoredFranchise> RevertAsync(Guid id, long before, long applied) => LockedAsync(id, () =>
+    {
+        var current = Load(id) ?? throw NotFound();
+        var gone = new FranchiseException(FranchiseError.Conflict, "That version is no longer among the franchise's backups, so it cannot be undone here.");
+        var written = Backup(id, applied) ?? throw gone;
+        var previous = Backup(id, before) ?? throw gone;
+        if (!SameContent(current.Document, written))
+        {
+            throw new FranchiseException(FranchiseError.PreconditionFailed, "The franchise was changed after the template was applied, so Undo is no longer available.");
+        }
+
+        return Task.FromResult(Write(current.Document with { Name = previous.Name, Sources = previous.Sources, Views = previous.Views, Revision = current.Document.Revision + 1 }));
+    });
+
+    private FranchiseDocument? Backup(Guid id, long revision)
+    {
+        var path = Path.Combine(BackupDir(id), string.Create(CultureInfo.InvariantCulture, $"{revision:D12}.json"));
+        return File.Exists(path) && TryParse(id, File.ReadAllBytes(path), out var document, out _) ? document : null;
+    }
+
+    private static bool SameContent(FranchiseDocument a, FranchiseDocument b)
+        => JsonSerializer.Serialize(new { a.Name, a.Sources, a.Views }, Json) == JsonSerializer.Serialize(new { b.Name, b.Sources, b.Views }, Json);
+
     /// <summary>Records the projected BoxSet on the latest document. Changes no user-editable data.</summary>
     /// <param name="id">Franchise ID.</param>
     /// <param name="collectionId">BoxSet ID.</param>

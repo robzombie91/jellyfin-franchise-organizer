@@ -24,7 +24,8 @@ A franchise template describes a franchise and its viewing orders **without anyt
   "titles": [
     { "key": "main", "kind": "series", "title": "Example Saga", "year": 2001, "ids": { "Tvdb": "70001", "Tmdb": "10001" } },
     { "key": "film", "kind": "movie", "title": "Example Saga: The Movie", "year": 2003, "ids": { "Tmdb": "20002", "Imdb": "tt0200002" } },
-    { "key": "spin", "kind": "series", "title": "Example Saga: Origins", "year": 2010, "ids": { "Tvdb": "70003" } }
+    { "key": "spin", "kind": "series", "title": "Example Saga: Origins", "year": 2010, "ids": { "Tvdb": "70003" } },
+    { "key": "making", "kind": "movie", "title": "Making Example Saga", "year": 2004, "ids": { "Tmdb": "30004" } }
   ],
   "orders": [
     {
@@ -36,7 +37,7 @@ A franchise template describes a franchise and its viewing orders **without anyt
         { "item": "film", "category": "movie", "anchor": { "series": "main", "season": 1, "episode": 12, "placement": "after" } },
         { "season": "main", "number": 1, "first": 13 },
         { "series": "spin", "hiddenEpisodes": [ { "season": 0, "episode": 1 } ] },
-        { "group": "Extras", "kind": "category", "items": [ { "item": "film", "category": "featurette" } ] }
+        { "group": "Extras", "kind": "category", "items": [ { "item": "making", "category": "featurette" } ] }
       ]
     },
     {

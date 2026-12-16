@@ -70,6 +70,8 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<Views.DateDiagnostics>();
         serviceCollection.AddSingleton<AdminDescriber>();
         serviceCollection.AddSingleton<CollectionProjector>();
+        serviceCollection.AddSingleton<TemplateService>();
+        serviceCollection.AddSingleton(provider => new CommunityTemplates(provider.GetRequiredService<IHttpClientFactory>()));
     }
 }
 

@@ -78,6 +78,13 @@ public sealed class ReferenceResolver
                     return new ResolveResult(ResolutionStatus.Ambiguous, null, matches);
                 }
 
+                // A reference that was never matched (a template title kept as missing, D-053) has no earlier item it could be
+                // confused with: its one verified match is the title, not a replacement of something else.
+                if (IsNeverMatched(reference))
+                {
+                    return Found(matches[0]);
+                }
+
                 return new ResolveResult(ResolutionStatus.ReplacementCandidate, null, matches);
             }
         }
@@ -95,6 +102,11 @@ public sealed class ReferenceResolver
     }
 
     private static ResolveResult Found(MediaItem item) => new(ResolutionStatus.Resolved, item, []);
+
+    /// <summary>Whether a reference has never been matched to an item: no item ID and no path, only provider IDs (D-053).</summary>
+    /// <param name="reference">Reference.</param>
+    /// <returns>True if never matched.</returns>
+    public static bool IsNeverMatched(MediaRef reference) => reference.LastItemId == Guid.Empty && string.IsNullOrEmpty(reference.Path);
 
     private static bool IsAtStoredPath(MediaRef reference, MediaItem item)
         => !string.IsNullOrEmpty(reference.Path) && string.Equals(reference.Path, item.Path, StringComparison.Ordinal);
