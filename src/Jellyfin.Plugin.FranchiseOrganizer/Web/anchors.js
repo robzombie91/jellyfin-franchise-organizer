@@ -3,7 +3,7 @@
 // reference; the library's item IDs are never copied. Seasons are told apart by their own name and episode count, so two series that both have a "season 1" (or a season called
 // 2019) cannot be mixed up. A multi-episode file is one choice (E5-E6): the engine places the item before or after the whole file. An unnumbered season cannot be anchored to
 // (its key is its position, which changes), and the dialog says so.
-import { h } from './dom.js';
+import { h, trapTab } from './dom.js';
 import { fetchSeasons } from './picker.js';
 
 const EPISODES = 40;
@@ -40,7 +40,7 @@ export function openAnchorDialog({ title, itemName, series, current, onApply, on
   const stale = current && !current.valid ? h('p', { class: 'foWarn' }, `This item is currently placed at ${current.text}, which is not available. Choose a new place, or remove the placement.`) : null;
 
   const done = () => { bg.remove(); opener?.focus?.(); };
-  const bg = h('div', { class: 'foWsModal foAnchorModal', role: 'dialog', 'aria-modal': 'true', 'aria-label': title, onkeydown: (e) => { if (e.key === 'Escape') { e.stopPropagation(); done(); } } },
+  const bg = h('div', { class: 'foWsModal foAnchorModal', role: 'dialog', 'aria-modal': 'true', 'aria-label': title, onkeydown: (e) => { if (e.key === 'Escape') { e.stopPropagation(); done(); } else { trapTab(e, bg); } } },
     h('div', { class: 'foAnchorBox' }, h('h3', {}, title), h('p', { class: 'foHint' }, `“${itemName}” is shown between the episodes you choose. The series' own order is not changed.`), stale,
       h('label', { class: 'foField' }, h('span', {}, 'Series'), seriesSel), h('h4', {}, 'Season'), seasonBox,
       h('h4', {}, 'Episode'), find, epList, moreBtn, h('fieldset', { class: 'foPlace' }, h('legend', {}, 'Place the item'), ...place), h('h4', {}, 'In place'), ctx, err,

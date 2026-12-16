@@ -2,7 +2,7 @@
 // Everything is a draft until Save: each change is one step of a list of operations (draft.js) that the SERVER checks and applies in memory (Draft/Preview), and Save
 // sends the same list in one atomic request with the franchise's ETag. This module draws what the server returns and asks the server before anything is accepted; it
 // holds no ordering rules of its own. Drag and drop (dnd.js), buttons and keys all produce the same operations.
-import { h, plural, icon as glyph } from './dom.js';
+import { h, plural, trapTab, icon as glyph } from './dom.js';
 import { createDraft, uuid, flatten, findNode, parentOf, indexOf, sectionOverride, entryOverrides, sourceOf, sourceItemOf, overrideOp, moveOps, removalEffects, dissolveOps, isRanged, rangeLabel, inRange, splitOps, splitProblem, seriesToSeasonsOps } from './draft.js';
 import { createPicker, fetchSeasons, same } from './picker.js';
 import { openAnchorDialog } from './anchors.js';
@@ -309,7 +309,7 @@ export function createOrdersEditor({ franchiseId, detail, names: seedNames, conf
     const opener = document.activeElement;
     const close = () => { bg.remove(); if (opener?.isConnected) { opener.focus(); } };
     const cancel = () => { close(); onCancel?.(); };
-    const bg = h('div', { class: 'foWsModal', role: 'dialog', 'aria-modal': 'true', 'aria-label': title, onkeydown: (e) => { if (e.key === 'Escape') { e.stopPropagation(); cancel(); } },
+    const bg = h('div', { class: 'foWsModal', role: 'dialog', 'aria-modal': 'true', 'aria-label': title, onkeydown: (e) => { if (e.key === 'Escape') { e.stopPropagation(); cancel(); } else { trapTab(e, bg); } },
       onclick: (e) => { if (onCancel && e.target === bg) { cancel(); } } }, // only a question dialog closes on an outside click: a form would lose what was typed
       h('div', { class: wide ? 'foDialogWide' : '' }, h('h3', {}, title), ...body, h('div', { class: 'foRowActions' },
         ...actions.map(([t, fn, enabled = true, cls = 'button-submit']) => h('button', { type: 'button', class: `emby-button raised ${cls}`, disabled: !enabled, onclick: fn }, t)), h('button', { type: 'button', class: 'emby-button raised', onclick: cancel }, 'Cancel'))));
