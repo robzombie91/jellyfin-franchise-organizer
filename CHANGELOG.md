@@ -2,6 +2,16 @@
 
 Not every development change is a published release. Check the [GitHub Releases](https://github.com/robzombie91/jellyfin-franchise-organizer/releases) page for tagged builds and downloadable artifacts.
 
+## 1.0.0.1 — 2026-12-16
+
+Maintenance release. No new features and no storage changes.
+
+- **Templates:** adding a template to a franchise checks the 100-title limit on the titles that are kept. Titles that no viewing order uses no longer count, so a template that fits is no longer refused. A franchise that would really go over the limit is still refused.
+- **Community templates** (GitHub workflow only):
+  - "Published" and "Taken out" are posted only after the collection has been updated. If the update fails, the bot says so, removes `approved` or `removed` so you can retry, and changes nothing. Re-running a job doesn't post twice.
+  - If GitHub can't be read during the nightly update, a template keeps its votes and reviews instead of being reset to zero. If there is nothing to keep, the update stops without changing anything.
+- **Releases:** a release workflow checks the package, metadata and manifest, builds the plugin, runs every test and compares the packaged plugin with the source before it publishes. It never replaces an existing release or tag.
+
 ## 1.0.0.0 — 2026-12-16
 
 - Community templates (GitHub workflow only, no plugin change): a submission that repeats a published or waiting template (the same titles by ID, or the same name) is flagged `possible-duplicate` with links, for the maintainer to judge; each person can have at most 3 submissions waiting, and a further one is closed with the reason; reopening a submission checks it again. Links and e-mail addresses are refused in community templates. The workflow's actions are pinned to a fixed commit.

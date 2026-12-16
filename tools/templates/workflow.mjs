@@ -1,10 +1,10 @@
-// The community template workflow's steps (.github/workflows/community-templates.yml). Usage: node workflow.mjs <check|publish|unpublish|index>
+// The community template workflow's steps (.github/workflows/community-templates.yml). Usage: node workflow.mjs <check|publish|unpublish|index|announce|announce-failed>
 // Environment: GITHUB_TOKEN, GITHUB_REPOSITORY, GITHUB_EVENT_PATH, CATALOG (a checkout of the templates branch).
 // Submissions are data: they are parsed and checked, never run. Only a maintainer's "approved" label publishes one.
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
-import { readTemplate, readCommunityTemplate, extractTemplate, extractGistLink, gistTemplate, slugFor, canonical, summarize, buildIndex, findDuplicates, MAX_PENDING } from './lib.mjs';
+import { readTemplate, readCommunityTemplate, extractTemplate, extractGistLink, gistTemplate, slugFor, canonical, summarize, buildIndex, previousSummary, findDuplicates, MAX_PENDING } from './lib.mjs';
 
 const repo = process.env.GITHUB_REPOSITORY;
 const token = process.env.GITHUB_TOKEN;
@@ -42,6 +42,7 @@ async function all(path) {
   const out = [];
   for (let page = 1; page <= 20; page++) {
     const batch = await gh('GET', `${path}${path.includes('?') ? '&' : '?'}per_page=100&page=${page}`);
+    if (!Array.isArray(batch)) { throw new Error(`GET ${path}: not a list`); }
     out.push(...batch);
     if (batch.length < 100) { break; }
   }
@@ -209,9 +210,9 @@ async function publish() {
   writeFileSync(join(catalog, 'templates', `${slug}.json`), canonical(result.template));
   submissions[slug] = { issue: issue.number, submitter: issue.user?.login, approvedAt: new Date().toISOString(), approvedBy: sender, ...(source.gist ? { gist: source.gist.url } : {}) };
   writeSubmissions(submissions);
-  await index();
-  await addLabels(['published']); await removeLabel('approved');
-  await comment(`📦 **Published** as \`${slug}\` (version \`${versionOf(result.template)}\`). Every server can now find it under **Templates → Browse community templates**.\n\nTo vote, react 👍 or 👎 to the first post. To review, comment with your experience, and add \`/rate 1\`–\`/rate 5\` to rate it. The collection's counts update within a day.`);
+  await index({ fresh: slug });
+  // Announced only once the catalog is pushed (see update-catalog.sh): until then nothing is published.
+  later({ outcome: 'published', slug, version: versionOf(result.template) });
 }
 
 async function unpublish() {
@@ -226,36 +227,104 @@ async function unpublish() {
   }
   writeSubmissions(submissions);
   await index();
-  await removeLabel('published');
-  await comment('Taken out of the community collection.');
+  later({ outcome: 'unpublished' });
 }
 
-async function index() {
+// ---- announcements, made after the catalog push (update-catalog.sh): "announce" when the templates branch holds the
+// change, "announce-failed" when it could not be pushed. The pending announcement is a file outside the catalog.
+
+function later(what) {
+  const file = process.env.ANNOUNCE_FILE;
+  if (!file) { throw new Error('ANNOUNCE_FILE is not set: publishing must run through update-catalog.sh.'); }
+  writeFileSync(file, JSON.stringify({ ...what, issue: issue.number }));
+}
+
+function pending() {
+  const file = process.env.ANNOUNCE_FILE;
+  if (!file || !existsSync(file)) { return null; }
+  const what = JSON.parse(readFileSync(file, 'utf8'));
+  rmSync(file, { force: true });
+  return what.issue === issue?.number ? what : null;
+}
+
+const ANNOUNCED = /<!-- announced: ([^ ]+) -->/;
+
+// The latest announcement on the issue, so that a re-run of the same job does not announce twice.
+async function lastAnnouncement() {
+  const comments = await all(`/repos/${repo}/issues/${issue.number}/comments`);
+  const mine = comments.filter((c) => c.user?.type === 'Bot' && ANNOUNCED.test(c.body || ''));
+  return mine.length ? ANNOUNCED.exec(mine.at(-1).body)[1] : null;
+}
+
+async function announce() {
+  const what = pending();
+  if (!what) { console.log('Nothing to announce.'); return; }
+  const key = what.outcome === 'published' ? `published:${what.slug}:${what.version}` : 'unpublished';
+  // Labels first: they record what is now true even if the rest fails.
+  if (what.outcome === 'published') { await addLabels(['published']); await removeLabel('approved'); } else { await removeLabel('published'); }
+  // A re-run: do not comment again. If the comments cannot be read, announcing twice is better than not at all.
+  const said = await lastAnnouncement().then((last) => last === key, () => false);
+  if (what.outcome === 'published') {
+    if (said) { console.log('Already announced.'); return; }
+    await comment(`📦 **Published** as \`${what.slug}\` (version \`${what.version}\`). Every server can now find it under **Templates → Browse community templates**.\n\nTo vote, react 👍 or 👎 to the first post. To review, comment with your experience, and add \`/rate 1\`–\`/rate 5\` to rate it. The collection's counts update within a day.\n<!-- announced: ${key} -->`);
+  } else {
+    if (said) { console.log('Already announced.'); return; }
+    await comment(`Taken out of the community collection.\n<!-- announced: ${key} -->`);
+  }
+}
+
+async function announceFailed() {
+  // Without a pending announcement the step itself stopped; the label that started it says what was asked.
+  const what = pending() ?? ({ approved: { outcome: 'published' }, removed: { outcome: 'unpublished' } })[event.label?.name];
+  if (!what || !issue) { return; }
+  if (what.outcome === 'published') {
+    await removeLabel('approved');
+    await comment('⚠️ **Not published:** the community collection could not be updated (the templates branch did not accept the change). Nothing was published. Add `approved` again to retry.');
+  } else {
+    await removeLabel('removed');
+    await comment('⚠️ **Not taken out:** the community collection could not be updated, so the template is still published. Add `removed` again to retry.');
+  }
+}
+
+async function index({ fresh = null } = {}) {
   const submissions = readSubmissions();
+  const file = join(catalog, 'index.json');
+  let previous = null;
+  try { previous = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null; } catch { previous = null; }
   const entries = [];
+  let unread = 0;
   for (const [slug, s] of Object.entries(submissions)) {
     const path = join(catalog, 'templates', `${slug}.json`);
     if (!existsSync(path)) { continue; }
     const bytes = readFileSync(path);
     const { template, problem } = readTemplate(bytes.toString('utf8'));
     if (problem) { console.log(`Skipping ${slug}: ${problem}`); continue; }
-    const [reactions, comments] = await Promise.all([
-      all(`/repos/${repo}/issues/${s.issue}/reactions`).catch(() => []),
-      all(`/repos/${repo}/issues/${s.issue}/comments`).catch(() => [])
-    ]);
-    entries.push({ slug, template, issue: s.issue, submitter: s.submitter, approvedAt: s.approvedAt, sha256: createHash('sha256').update(bytes).digest('hex'), summary: summarize({ submitter: s.submitter, reactions, comments }) });
+    // A failed request is not an empty one: the votes and reviews already in the index are kept rather than reset.
+    let summary;
+    try {
+      const [reactions, comments] = await Promise.all([all(`/repos/${repo}/issues/${s.issue}/reactions`), all(`/repos/${repo}/issues/${s.issue}/comments`)]);
+      summary = summarize({ submitter: s.submitter, reactions, comments });
+    } catch (e) {
+      unread++;
+      summary = previousSummary(previous, slug, s.issue);
+      // Only the template being published right now has no votes to lose; for any other, writing zeros could wipe them.
+      if (!summary && slug !== fresh) { throw new Error(`Votes and reviews of ${slug} could not be read (${e.message}) and the index has none to keep; not updating the index.`); }
+      console.log(`::warning::Votes and reviews of ${slug} could not be read (${e.message}); ${summary ? 'keeping the previous ones' : 'none recorded yet'}.`);
+      summary ??= summarize({ submitter: s.submitter });
+    }
+    entries.push({ slug, template, issue: s.issue, submitter: s.submitter, approvedAt: s.approvedAt, sha256: createHash('sha256').update(bytes).digest('hex'), summary });
   }
   for (const f of existsSync(join(catalog, 'templates')) ? readdirSync(join(catalog, 'templates')).filter((f) => f.endsWith('.json')) : []) {
     if (!submissions[f.slice(0, -5)]) { rmSync(join(catalog, 'templates', f)); } // only approved templates stay
   }
+  if (unread) { console.log(`${unread} template(s) kept their previous votes and reviews.`); }
   const next = buildIndex(entries);
-  const file = join(catalog, 'index.json');
   const strip = (i) => JSON.stringify({ ...i, generatedAt: null });
   if (existsSync(file) && strip(JSON.parse(readFileSync(file, 'utf8'))) === strip(next)) { console.log('Index unchanged.'); return; }
   writeFileSync(file, `${JSON.stringify(next, null, 2)}\n`);
   console.log(`Index written: ${next.templates.length} template(s).`);
 }
 
-const step = { check, publish, unpublish, index }[process.argv[2]];
-if (!step) { console.error('Usage: node workflow.mjs <check|publish|unpublish|index>'); process.exit(2); }
+const step = { check, publish, unpublish, index, announce, 'announce-failed': announceFailed }[process.argv[2]];
+if (!step) { console.error('Usage: node workflow.mjs <check|publish|unpublish|index|announce|announce-failed>'); process.exit(2); }
 await step();

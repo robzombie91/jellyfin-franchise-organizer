@@ -121,4 +121,6 @@ Templates other people shared, checked automatically and approved by the maintai
 - `too-many-pending`: the submitter had 3 unapproved submissions open, so this one was closed. Reopening it yourself lets it through and checks it. People with write access are never limited.
 - Reopening any submission checks it again. Editing a closed one does too, except one closed for `too-many-pending`.
 - The `templates` branch is written only by the workflow. Do not edit it by hand: the nightly run would undo it.
+- **Published** and **Taken out of the community collection** are posted only after the `templates` branch has accepted the change. If it cannot be updated (or the run fails for another reason), the bot says **Not published** or **Not taken out**, removes `approved` or `removed`, and nothing changes; add the label again to retry. Re-running a job does not post the announcement twice.
+- The nightly run keeps a template's votes and reviews if GitHub cannot be read for it, and stops without changing the collection if it has nothing to keep.
 - Labels are created by the workflow the first time it runs.

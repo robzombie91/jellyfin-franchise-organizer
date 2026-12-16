@@ -242,7 +242,6 @@ public sealed class TemplateService
         }
 
         if (byKey.Count == 0) { throw Invalid("Every title is left out, so there would be nothing to show. Keep or choose at least one title."); }
-        if (sources.Count > FranchiseEditor.MaxSources) { throw Invalid($"A franchise can have at most {FranchiseEditor.MaxSources} titles; this would make {sources.Count}."); }
 
         var reusable = mode == TemplateTarget.Replace ? into!.Views.ToList() : [];
         var takenNames = mode == TemplateTarget.Add ? into!.Views.Select(v => v.Name).ToList() : [];
@@ -268,6 +267,9 @@ public sealed class TemplateService
         var used = document.Views.SelectMany(v => v.All()).SelectMany(n => new[] { ViewNodes.SourceOf(n), ViewNodes.AnchorSourceOf(n) }).OfType<Guid>().ToHashSet();
         document = document with { Sources = document.Sources.Where(s => used.Contains(s.Id) || existing.Any(e => e.Id == s.Id && mode == TemplateTarget.Add)).ToList() };
         if (document.Sources.Count == 0) { throw Invalid("No viewing order uses any of the kept titles, so there would be nothing to show."); }
+
+        // The limit applies to what is kept: titles no order uses were dropped above and do not count.
+        if (document.Sources.Count > FranchiseEditor.MaxSources) { throw Invalid($"A franchise can have at most {FranchiseEditor.MaxSources} titles; this would make {document.Sources.Count}."); }
 
         if (document.Views.Count > DocumentValidator.MaxViews) { throw Invalid($"A franchise can have at most {DocumentValidator.MaxViews} viewing orders; this would make {document.Views.Count}."); }
         var check = document with { Revision = Math.Max(1, document.Revision), SchemaVersion = FranchiseDocument.RequiredSchema(document) };
