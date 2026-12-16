@@ -1,0 +1,23 @@
+{
+  "format": "franchise-organizer-template",
+  "templateVersion": 1,
+  "name": "Minimal",
+  "titles": [
+    {
+      "key": "a",
+      "kind": "movie",
+      "ids": {}
+    }
+  ],
+  "orders": [
+    {
+      "name": "Default",
+      "presentation": "grouped",
+      "entries": [
+        {
+          "item": "a"
+        }
+      ]
+    }
+  ]
+}

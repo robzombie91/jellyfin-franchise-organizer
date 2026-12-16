@@ -24,6 +24,7 @@ Franchise Organizer is a Jellyfin server plugin that presents media you already 
 - **Visibility controls:** administrators can hide viewing modes or individual viewing orders from users and choose a default mode.
 - **Custom artwork** for a franchise (poster, backdrop and library card).
 - **Per-user preferences.** Each user's chosen mode, viewing order and layouts are kept on the server. Users only see what their Jellyfin permissions allow.
+- **Templates (in development, not yet in a release):** save a franchise's viewing orders as a template without anything specific to your server, apply one with a preview against your own library (matched by TMDB/TVDB/IMDb IDs), and browse, vote on and review [community templates](docs/templates.md#the-community-collection).
 - **Native collections.** Franchises are projected as ordinary Jellyfin collections, kept in step with your library as files are added, renamed or removed.
 
 ## Requirements
@@ -76,6 +77,7 @@ Review dependency changes before committing updated lock files. Do not use a pro
 - [Security policy](SECURITY.md)
 - [Roadmap](ROADMAP.md)
 - [Architecture overview](ARCHITECTURE.md)
+- [Franchise templates and the community collection](docs/templates.md)
 
 ## Reporting bugs and requesting features
 

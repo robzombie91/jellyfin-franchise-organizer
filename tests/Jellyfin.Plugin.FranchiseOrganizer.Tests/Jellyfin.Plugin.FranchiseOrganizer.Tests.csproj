@@ -16,5 +16,6 @@
   <ItemGroup>
     <None Include="../../build.yaml" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Jellyfin.Plugin.FranchiseOrganizer/meta.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../templates/**/*.json" LinkBase="templates" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

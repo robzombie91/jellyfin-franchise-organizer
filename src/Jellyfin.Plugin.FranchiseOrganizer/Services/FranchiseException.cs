@@ -19,7 +19,10 @@ public enum FranchiseError
     Conflict,
 
     /// <summary>Too many requests of an expensive kind are running (429).</summary>
-    Busy
+    Busy,
+
+    /// <summary>An outside service (the community template collection) could not be read (502).</summary>
+    Unavailable
 }
 
 /// <summary>An expected refusal, mapped to an HTTP status.</summary>

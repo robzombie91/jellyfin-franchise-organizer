@@ -1,5 +1,6 @@
 // Dashboard workspace. Settings, order drafts and date corrections have separate versioned saves.
 import { BROWSE_MODES as MODE_LIST, h, toast, trapTab, plural, artworkImage, icon as glyph } from './dom.js';
+import { openShare } from './templates.js';
 
 const ADMIN = 'FranchiseOrganizer/Admin/';
 const FR = ADMIN + 'Franchises';
@@ -533,6 +534,9 @@ export async function open(ctx) {
   const advanced = () => {
     const s = summary();
     return h('div', {},
+      h('div', { class: 'foWsCard' }, h('h3', {}, 'Template'),
+        h('p', { class: 'foHint' }, 'Save this franchise’s titles and viewing orders as a template file, to reuse on another server or share with the community. Saved changes only: save or discard your edits first.'),
+        h('div', { class: 'foRowActions' }, h('button', { type: 'button', class: 'emby-button raised', onclick: () => { if (anyDirty()) { banner = { kind: 'fail', text: 'Save or discard your changes first: a template is made from the saved franchise.' }; draw(); return; } openShare({ franchiseId: selected, name: s.Name }); } }, 'Save as template…'))),
       h('div', { class: 'foWsCard' }, h('h3', {}, 'This franchise'), h('div', { class: 'foRowActions' },
         h('button', { type: 'button', class: 'emby-button raised', onclick: async () => { if (!canEdit()) { return; } try { await api('POST', `${FR}/${selected}/Sync`, undefined, undefined, 'text'); banner = { kind: 'ok', text: 'Collection sync requested.' }; await loadList(); await loadOne(); draw(); } catch (e) { fail(e); } } }, 'Sync this franchise')),
         h('p', { class: 'foHint' }, 'Troubleshooting: franchise id ', h('code', {}, detail.Id), ' · revision ', detail.Revision, ' · collection id ', h('code', {}, detail.CollectionId || 'none'))),

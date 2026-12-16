@@ -30,6 +30,17 @@
         <ul id="foPicked" class="foResults"></ul>
         <p><button is="emby-button" type="button" id="foCreate" class="raised button-submit"><span>Create franchise</span></button></p>
       </details>
+      <details id="foTplBox" class="foFranchiseRow foNewBox">
+        <summary class="foNewSummary">Templates</summary>
+        <p class="foHint">Start from a template: a franchise with its viewing orders, built by you on another server or shared by the community. Its titles are matched against your own library and you see a preview before anything is created.</p>
+        <p>
+          <button is="emby-button" type="button" id="foTplFile" class="raised"><span>Apply a template file…</span></button>
+          <button is="emby-button" type="button" id="foTplCommunity" class="raised"><span>Browse community templates</span></button>
+          <input type="file" id="foTplInput" accept="application/json,.json" hidden />
+        </p>
+        <p class="foHint">To share one of your franchises, open it below, then Advanced → Save as template.</p>
+        <div id="foTplResult" role="status"></div>
+      </details>
       <div id="foFranchises" class="foWorkspace"></div>
       <details id="foPluginMgmt" class="foPluginMgmt">
         <summary>Plugin settings <span class="foHint">(sync, export, import and cleanup)</span></summary>
@@ -188,6 +199,47 @@
           el('foNewBox').open = false; el('foMessage').textContent = 'Created.';
           return renderFranchises();
         }, failure);
+      });
+
+      // ---- templates (Phase 9.5.1): applied through templates.js, which previews before anything is written
+      function templates() { return import(ApiClient.getUrl('FranchiseOrganizer/Client/templates.js')); }
+      function applyTemplate(text, source) {
+        if (workspace && workspace.isDirty()) { el('foMessage').textContent = 'Save or cancel your edits before applying a template.'; return; }
+        var result = el('foTplResult');
+        result.textContent = 'Checking the template…';
+        Promise.all([templates(), json('GET', admin + '/Summaries')]).then(function (loaded) {
+          return loaded[0].openApply({
+            text: text, source: source, franchises: loaded[1],
+            onApplied: function (r, undo, mode) {
+              result.textContent = '';
+              line(result, 'span', (mode === 'New' ? 'Created \u201C' : mode === 'Replace' ? 'Replaced \u201C' : 'Added the template\u2019s orders to \u201C') + r.Name + '\u201D. ');
+              if (undo) {
+                button(result, 'Undo', function () {
+                  this.disabled = true;
+                  undo().then(function () { result.textContent = 'Undone: \u201C' + r.Name + '\u201D is back as it was.'; renderFranchises(); }, function (e) {
+                    result.textContent = e && e.status === 412 ? 'Undo is no longer available: the franchise was changed since.' : 'Undo failed' + (e && e.status ? ' (' + e.status + ')' : '') + '.';
+                  });
+                });
+              }
+              renderFranchises();
+            }
+          });
+        }).then(function () { if (result.textContent === 'Checking the template\u2026') { result.textContent = ''; } }, function (e) {
+          if (e && typeof e.json === 'function') {
+            e.json().then(function (b) { result.textContent = (b && (b.detail || b.Detail)) || ('The template could not be read (' + e.status + ').'); }, function () { result.textContent = 'The template could not be read (' + e.status + ').'; });
+          } else { result.textContent = (e && e.message) || 'The template could not be read.'; }
+        });
+      }
+      el('foTplFile').addEventListener('click', function () { el('foTplInput').click(); });
+      el('foTplInput').addEventListener('change', function () {
+        var file = this.files[0];
+        this.value = '';
+        if (!file) { return; }
+        if (file.size > 1024 * 1024) { el('foTplResult').textContent = 'This file is larger than 1 MB, the most a template can be.'; return; }
+        file.text().then(function (text) { applyTemplate(text, file.name); });
+      });
+      el('foTplCommunity').addEventListener('click', function () {
+        templates().then(function (module) { return module.openCommunity({ onUse: applyTemplate }); }, failure);
       });
 
       page.addEventListener('pageshow', function () { ensureStyle(); renderFranchises(); run(Promise.resolve()); });

@@ -360,7 +360,8 @@ public sealed class ReconcilerTests : IDisposable
         var set = _w.Collections.Sets.Values.Single();
         _w.Collections.Sets[set.Id] = set with { MemberIds = [] };
 
-        await Task.Delay(500);
+        // Waits for the repair instead of a fixed time, which a busy machine can overrun.
+        for (var waited = 0; waited < 10_000 && !Members.SequenceEqual([kai.Id, super.Id]); waited += 25) { await Task.Delay(25); }
 
         Assert.Equal([kai.Id, super.Id], Members);
     }
