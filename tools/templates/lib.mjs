@@ -365,6 +365,17 @@ export function summarize({ submitter, reactions = [], comments = [] }) {
 }
 
 // The index the plugin reads.
+// The fields summarize() contributes to an index entry.
+export const SUMMARY_KEYS = ['votesUp', 'votesDown', 'rating', 'ratings', 'reviews', 'latestReviews'];
+
+// A template's votes and reviews when GitHub could not be read: the previous index entry's, so a temporary API failure
+// does not reset them; null if there is none for that template and issue (then the caller decides).
+export function previousSummary(previousIndex, slug, issue) {
+  const entry = previousIndex?.templates?.find?.((t) => t.slug === slug && t.issue === issue);
+  if (!entry) { return null; }
+  return Object.fromEntries(SUMMARY_KEYS.filter((k) => entry[k] !== undefined).map((k) => [k, entry[k]]));
+}
+
 export function buildIndex(entries, now = new Date()) {
   const templates = entries.map((e) => ({
     slug: e.slug, name: e.template.name, ...(e.template.description ? { description: clip(e.template.description, MAX_DESCRIPTION) } : {}),

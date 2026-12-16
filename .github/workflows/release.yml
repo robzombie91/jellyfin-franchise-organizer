@@ -1,0 +1,67 @@
+name: Release
+# Publishes a release from a pushed publish-v<version> branch (from 1.0.0.1 on; earlier releases had a workflow file each).
+# Nothing is published unless every check passes: the release candidate's metadata and package
+# (tools/release/verify-release.mjs), a Release build, the whole .NET test suite (including the comparison of the
+# packaged plugin with this build) and every JavaScript test. An existing release is never replaced.
+on:
+  push:
+    branches: ['publish-v*']
+permissions:
+  contents: write
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0 # the package's build commit is checked against the history
+          persist-credentials: false
+      - name: Version
+        id: version
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#publish-v}"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Not a release branch: $GITHUB_REF_NAME"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 22
+      - name: Refuse to replace an existing release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "::error::Release v$VERSION already exists; it is never replaced."; exit 1
+          fi
+      - name: Check the release candidate
+        run: node tools/release/verify-release.mjs "${{ steps.version.outputs.version }}"
+      - name: Build
+        run: dotnet build -c Release
+      - name: .NET tests, and the packaged plugin against this build
+        env:
+          RELEASE_PACKAGE: ${{ github.workspace }}/packages/${{ steps.version.outputs.version }}/FranchiseOrganizer_${{ steps.version.outputs.version }}.zip
+        run: dotnet test -c Release --no-build
+      - name: JavaScript tests
+        run: node --test tests/web/*.test.mjs
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          dir="packages/$VERSION"
+          zip="FranchiseOrganizer_$VERSION.zip"
+          gh release create "v$VERSION" "$dir/$zip" "$dir/SHA256SUMS" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Franchise Organizer $VERSION" --notes-file "$dir/release-notes.md"
+          mkdir -p "$RUNNER_TEMP/published"
+          gh release download "v$VERSION" --repo "$GITHUB_REPOSITORY" --pattern "$zip" --dir "$RUNNER_TEMP/published"
+          cmp "$dir/$zip" "$RUNNER_TEMP/published/$zip"
+          echo "Published v$VERSION; the downloaded asset is identical to packages/$VERSION/$zip."

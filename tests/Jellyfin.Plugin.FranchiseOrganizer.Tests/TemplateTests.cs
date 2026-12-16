@@ -335,6 +335,48 @@ public sealed class TemplateTests : IDisposable
         Assert.Equal(4, doc.Sources.Count);
     }
 
+    // A template of movies without IDs: the first "used" are in its one order, the rest are listed but in no order.
+    private static string Movies(string prefix, int used, int unused = 0)
+    {
+        var names = Enumerable.Range(0, used + unused).Select(i => $"{prefix} {i}").ToList();
+        var titles = string.Join(", ", names.Select((n, i) => $$"""{ "key": "m{{i}}", "kind": "movie", "title": "{{n}}", "ids": {} }"""));
+        var entries = string.Join(", ", Enumerable.Range(0, used).Select(i => $$"""{ "item": "m{{i}}" }"""));
+        return $$"""{ "format": "franchise-organizer-template", "templateVersion": 1, "name": "{{prefix}}", "titles": [ {{titles}} ], "orders": [ { "name": "{{prefix}} order", "presentation": "flat", "entries": [ {{entries}} ] } ] }""";
+    }
+
+    private async Task<FranchiseDocument> FranchiseWith(int titles)
+        => (await _w.Store.CreateAsync(Templates.Build(TemplateReader.Parse(Movies("Old", titles)), null, _ => true, TemplateTarget.New))).Document;
+
+    /// <summary>1.0.0.1: titles no order uses do not count towards the limit when a template is added.</summary>
+    [Fact]
+    public async Task UnusedTemplateTitlesDoNotCountTowardsTheLimit()
+    {
+        var into = await FranchiseWith(90);
+        var doc = Templates.Build(TemplateReader.Parse(Movies("New", used: 5, unused: 15)), null, _ => true, TemplateTarget.Add, into);
+        Assert.Equal(95, doc.Sources.Count);
+        Assert.All(into.Sources, s => Assert.Contains(doc.Sources, k => k.Id == s.Id)); // every existing source is kept
+    }
+
+    /// <summary>1.0.0.1: exactly the limit is allowed; one more is refused with the final count.</summary>
+    [Fact]
+    public async Task TheLimitIsCheckedOnTheTitlesKept()
+    {
+        var into = await FranchiseWith(90);
+        Assert.Equal(FranchiseEditor.MaxSources, Templates.Build(TemplateReader.Parse(Movies("New", used: 10, unused: 5)), null, _ => true, TemplateTarget.Add, into).Sources.Count);
+
+        var refusal = Assert.Throws<FranchiseException>(() => Templates.Build(TemplateReader.Parse(Movies("New", used: 11, unused: 5)), null, _ => true, TemplateTarget.Add, into));
+        Assert.Equal(FranchiseError.Invalid, refusal.Error);
+        Assert.Contains("at most 100 titles; this would make 101", refusal.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>1.0.0.1: replacing drops the franchise's old titles first, so a full template still fits.</summary>
+    [Fact]
+    public async Task ReplacingWithAFullTemplateFits()
+    {
+        var into = await FranchiseWith(90);
+        Assert.Equal(100, Templates.Build(TemplateReader.Parse(Movies("New", used: 100)), null, _ => true, TemplateTarget.Replace, into).Sources.Count);
+    }
+
     [Fact]
     public void ANeverMatchedTitleIsNotMatchedWhenItsIdsDisagree()
     {

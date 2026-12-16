@@ -76,18 +76,4 @@ jobs:
         run: |
           git -C catalog config user.name "github-actions[bot]"
           git -C catalog config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          node tools/templates/workflow.mjs "$STEP"
-          for attempt in 1 2 3 4 5; do
-            git -C catalog add -A
-            if git -C catalog diff --cached --quiet; then echo "Nothing changed."; exit 0; fi
-            git -C catalog commit -q -m "Update the community template collection ($STEP)"
-            if git -C catalog push -q origin HEAD:templates; then exit 0; fi
-            # Another run pushed first: start again from its result. Redoing the step is safe: it only rewrites
-            # files, and RETRY=1 keeps it from commenting or labelling a second time.
-            sleep $(( attempt * 3 + RANDOM % 5 ))
-            git -C catalog fetch -q origin templates
-            git -C catalog reset -q --hard FETCH_HEAD
-            RETRY=1 node tools/templates/workflow.mjs "$STEP"
-          done
-          echo "::error::Could not update the templates branch after 5 attempts."
-          exit 1
+          bash tools/templates/update-catalog.sh "$STEP"
