@@ -2,7 +2,7 @@
 
 Not every development change is a published release. Check the [GitHub Releases](https://github.com/robzombie91/jellyfin-franchise-organizer/releases) page for tagged builds and downloadable artifacts.
 
-## Unreleased
+## 0.7.5.1 — 2026-12-16
 
 - **Fix: franchises missing from the admin page.** In 0.7.5.0 the franchise list loaded the new template tools up front, so if that one script failed to load (a proxy, a browser extension, a stale cache) the whole list disappeared behind "The franchise workspace could not be loaded". The template tools now load only when you use them, and the list no longer depends on them.
 - When the admin page cannot load or show the franchises it now says why (the server's answer or the error), and still lists the franchise names if only drawing failed. Refused requests are written to the server log.
