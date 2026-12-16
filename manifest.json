@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "0.7.5.1",
+        "changelog": "Fix: franchises no longer disappear from the admin page when the template tools fail to load; the page now says why it could not load, and refused requests are logged on the server. Community templates are marked as made by other users. No storage changes from 0.7.5.0.",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://github.com/robzombie91/jellyfin-franchise-organizer/releases/download/v0.7.5.1/FranchiseOrganizer_0.7.5.1.zip",
+        "checksum": "F1CA77FA52B83FF697D43C769BB674F3",
+        "timestamp": "2026-12-16T18:00:00Z"
+      },
+      {
         "version": "0.7.5.0",
         "changelog": "Franchise templates: save a franchise's viewing orders as a template (matched by TMDB/TVDB/IMDb IDs, no paths or item IDs) and apply one with a preview against your library: new franchise, replace an existing one, or add its orders, with Undo. Community templates: browse, vote on and review templates others shared, and submit your own through GitHub. Browsing community templates is the only time the plugin contacts the internet (GitHub, read-only). No storage changes from 0.7.4.x.",
         "targetAbi": "12.4.0.0",
