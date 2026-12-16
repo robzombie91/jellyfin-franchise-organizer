@@ -1,7 +1,8 @@
 # Jellyfin Franchise Organizer
 
-https://imgur.com/wR4kssP
-https://imgur.com/1f0cWyc
+![A franchise page in Viewing Order: the Marvel Cinematic Universe, with films, one-shots and Agent Carter episodes in one sequence, under the NetFin skin](docs/images/franchise-page-viewing-order.jpg)
+
+![A franchise page in Release Order: the WWE Universe, with weekly episodes and pay-per-view events in date order](docs/images/franchise-page-release-order.jpg)
 
 **Organize television series, movies, specials, and other existing Jellyfin items as one browsable franchise.**
 
