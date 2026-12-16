@@ -9,6 +9,11 @@ export const SUBMIT_FORM = `https://github.com/${REPO}/issues/new`;
 export const MAX_PREFILL = 7000; // longer links are refused by browsers or GitHub; the template is copied instead
 export const MAX_PASTE = 60000; // an issue holds at most 65,536 characters, with the form's headings; longer templates go in a gist
 export const GIST_NEW = 'https://gist.github.com/';
+// Shown on the community list and on the preview of a community template: the content comes from other users.
+export const COMMUNITY_PREFIX = 'Community template · ';
+export const COMMUNITY_WARNING = 'Community templates are made and shared by other Jellyfin users, not by Franchise Organizer. The maintainer looks them over before they are published, but cannot vouch for their names, descriptions or viewing orders. Check the preview before you apply one.';
+export const isCommunity = (source) => typeof source === 'string' && source.startsWith(COMMUNITY_PREFIX);
+const communityWarning = () => h('p', { class: 'foTplWarn', role: 'note' }, h('b', {}, 'Community content. '), COMMUNITY_WARNING);
 const KIND_LABEL = { series: 'Series', movie: 'Movie', episode: 'Episode' };
 const TYPES = { series: 'Series', movie: 'Movie', episode: 'Episode' };
 
@@ -188,7 +193,8 @@ export async function openApply(ctx) {
       h('div', { class: 'foTplFileIcon', 'aria-hidden': 'true' }, '{ }'),
       h('div', { class: 'foTplGrow' },
         h('div', {}, h('b', {}, preview.Name), ' ', h('span', { class: 'foTplChip' }, 'template v1'), ' ', h('span', { class: 'foTplChip' }, plural(preview.Titles.length, 'title')), ' ', h('span', { class: 'foTplChip' }, plural(preview.Orders.length, 'viewing order'))),
-        h('div', { class: 'foHint' }, ctx.source, preview.Description ? ` · “${preview.Description}”` : '')));
+        h('div', { class: 'foHint' }, ctx.source, preview.Description ? ` · “${preview.Description}”` : ''),
+        isCommunity(ctx.source) ? communityWarning() : null));
   }
 
   function targets() {
@@ -406,11 +412,12 @@ export async function openCommunity(ctx) {
     h('div', { class: 'foRowActions' },
       button('Preview and apply…', async () => {
         note.textContent = 'Downloading…';
-        try { const text = await api('GET', `Templates/Community/${encodeURIComponent(t.Slug)}`, undefined, undefined, 'text'); note.textContent = ''; m.close(); ctx.onUse(text, `Community template · ${t.Name}`); } catch (e) { note.textContent = await reason(e); }
+        try { const text = await api('GET', `Templates/Community/${encodeURIComponent(t.Slug)}`, undefined, undefined, 'text'); note.textContent = ''; m.close(); ctx.onUse(text, `${COMMUNITY_PREFIX}${t.Name}`); } catch (e) { note.textContent = await reason(e); }
       }, 'button-submit'),
       h('a', { class: 'emby-button raised', href: ReviewUrl, target: '_blank', rel: 'noopener noreferrer' }, 'Vote or review on GitHub')));
   m.body.append(
-    h('p', { class: 'foHint' }, 'Templates shared by other Jellyfin users, reviewed by the maintainer before they are published. Opening this list contacts GitHub; nothing about your library is sent. A template is previewed against your own library before anything is created.'),
+    communityWarning(),
+    h('p', { class: 'foHint' }, 'Opening this list contacts GitHub; nothing about your library is sent. A template is previewed against your own library before anything is created.'),
     h('p', { class: 'foHint' }, 'To vote or review, open a template on GitHub: react 👍 or 👎, or comment with your experience (add “/rate 1-5” to rate it). Counts here update within a day.'),
     list, note);
   m.foot.append(button('Refresh', () => load(true)), h('a', { class: 'emby-button raised', href: `${SUBMIT_FORM}?template=template-submission.yml`, target: '_blank', rel: 'noopener noreferrer' }, 'Submit a template'), button('Close', () => m.close()));

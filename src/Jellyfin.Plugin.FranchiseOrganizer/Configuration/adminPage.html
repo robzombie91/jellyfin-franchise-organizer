@@ -148,7 +148,10 @@
         return import(ApiClient.getUrl('FranchiseOrganizer/Client/workspace.js')).then(function (module) {
           return module.open({ container: box, message: el('foMessage') });
         }).then(function (opened) { workspace = opened; }).catch(function (e) {
-          box.textContent = 'The franchise workspace could not be loaded.';
+          // Say why: a script that failed to load and a refused request need different fixes.
+          if (window.console) { console.error('Franchise Organizer: the workspace could not be loaded', e); }
+          box.textContent = 'The franchise workspace could not be loaded: '
+            + (e && e.status ? 'the server answered ' + e.status + ' (' + (e.statusText || 'error') + ').' : (e && e.message) || 'unknown error.');
           failure(e);
         });
       }

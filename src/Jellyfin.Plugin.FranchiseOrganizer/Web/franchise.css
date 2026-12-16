@@ -774,3 +774,4 @@ a.foOpen { text-decoration: none; }
 .foTplVotes { white-space: nowrap; }
 .foTplReviews { margin: .4em 0; padding-left: 1.2em; font-size: .9em; } .foTplReviews li { margin: .2em 0; overflow-wrap: anywhere; }
 .foTplFoot .foTplBlocked { color: #f0b04a; opacity: 1; }
+.foTplWarn { border-left: 3px solid #f0b04a; padding: .45em .75em; margin: .4em 0; background: rgba(240,176,74,.1); border-radius: 0 .4em .4em 0; font-size: .9em; }
