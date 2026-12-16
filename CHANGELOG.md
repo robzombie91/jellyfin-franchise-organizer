@@ -2,7 +2,7 @@
 
 Not every development change is a published release. Check the [GitHub Releases](https://github.com/robzombie91/jellyfin-franchise-organizer/releases) page for tagged builds and downloadable artifacts.
 
-## Unreleased
+## 1.0.0.0 — 2026-12-16
 
 - Community templates (GitHub workflow only, no plugin change): a submission that repeats a published or waiting template (the same titles by ID, or the same name) is flagged `possible-duplicate` with links, for the maintainer to judge; each person can have at most 3 submissions waiting, and a further one is closed with the reason; reopening a submission checks it again. Links and e-mail addresses are refused in community templates. The workflow's actions are pinned to a fixed commit.
 - **Templates (from the final review):**
