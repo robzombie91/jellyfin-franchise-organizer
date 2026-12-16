@@ -296,11 +296,19 @@ public sealed class CollectionProjector : IDisposable
         // but the series itself is not a member of the collection (D-034). It is still resolved and reported if missing.
         var listed = document.Views.SelectMany(v => v.All()).Select(ViewNodes.SourceOf).OfType<Guid>().ToHashSet();
         var anchorOnly = document.Views.SelectMany(v => v.All()).Select(ViewNodes.AnchorSourceOf).OfType<Guid>().Where(id => !listed.Contains(id)).ToHashSet();
+        var pins = new Dictionary<Guid, MediaRef>();
         foreach (var source in document.Sources)
         {
             var resolution = _resolver.Resolve(source.Ref);
             if (resolution.Item is { } item)
             {
+                // A title kept as missing (D-053) is matched by its provider IDs alone. Once it is found it is pinned to that
+                // item, like any other title, so a second copy added later does not make it ambiguous.
+                if (ReferenceResolver.IsNeverMatched(source.Ref))
+                {
+                    pins[source.Id] = item.ToRef();
+                }
+
                 // Only top-level members: an episode (a special or OVA) is listed by the franchise view, not the collection.
                 if (source.Ref.Kind != MediaKind.Episode && !anchorOnly.Contains(source.Id))
                 {
@@ -315,6 +323,17 @@ public sealed class CollectionProjector : IDisposable
                     run.MissingPaths[source.Id] = path;
                 }
             }
+        }
+
+        if (pins.Count > 0)
+        {
+            var pinned = await _store.PinSourcesAsync(document.Id, pins).ConfigureAwait(false);
+            if (pinned.Document.Revision != document.Revision)
+            {
+                run.Records++;
+            }
+
+            document = pinned.Document;
         }
 
         desired = desired.Distinct().ToList();

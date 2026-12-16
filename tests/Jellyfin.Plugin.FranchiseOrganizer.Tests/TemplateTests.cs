@@ -277,6 +277,64 @@ public sealed class TemplateTests : IDisposable
         Assert.Equal(added.Id, now.Item!.Id);
     }
 
+    /// <summary>Final review: a version that is not a number is a readable refusal, not a server error.</summary>
+    [Fact]
+    public void AVersionThatIsNotANumberIsRefused()
+        => Assert.Equal(FranchiseError.Invalid, Refused(Edit(s => s.Replace("\"templateVersion\": 1", "\"templateVersion\": \"2\"", StringComparison.Ordinal))).Error);
+
+    /// <summary>Final review: a kept-as-missing title is pinned to the item it first matches, so a second copy does not make it ambiguous.</summary>
+    [Fact]
+    public async Task AMissingTitleIsPinnedOnceFoundAndStaysFoundWhenACopyIsAdded()
+    {
+        Library(spin: false);
+        var stored = await _w.Store.CreateAsync(Templates.Build(Parsed(), null, _ => true, TemplateTarget.New));
+        var keptId = stored.Document.Sources.Single(s => s.Ref.Title == "Example Saga: Origins").Id;
+
+        var added = _w.Library.Add("Example Saga: Origins", ids: ("Tvdb", "70003"));
+        await _w.Projector.SyncAsync(stored.Document.Id);
+        var kept = (await _w.Store.GetAsync(stored.Document.Id))!.Document.Sources.Single(s => s.Id == keptId);
+        Assert.Equal(added.Id, kept.Ref.LastItemId);
+        Assert.False(ReferenceResolver.IsNeverMatched(kept.Ref));
+
+        _w.Library.Add("Example Saga: Origins (4K)", ids: ("Tvdb", "70003"));
+        var now = _w.Resolver.Resolve(kept.Ref);
+        Assert.Equal(ResolutionStatus.Resolved, now.Status);
+        Assert.Equal(added.Id, now.Item!.Id);
+    }
+
+    private static string Bonus(params string[] names) => $$"""
+        {
+          "format": "franchise-organizer-template", "templateVersion": 1, "name": "Bonus",
+          "titles": [ {{string.Join(", ", names.Select((n, i) => $$"""{ "key": "b{{i}}", "kind": "movie", "title": "{{n}}", "ids": {} }"""))}} ],
+          "orders": [ { "name": "Bonus order", "presentation": "flat", "entries": [ {{string.Join(", ", names.Select((_, i) => $$"""{ "item": "b{{i}}" }"""))}} ] } ]
+        }
+        """;
+
+    /// <summary>Final review: titles without provider IDs are only the same source when they have the same title.</summary>
+    [Fact]
+    public async Task TitlesWithoutIdsAreNotMergedIntoOneSource()
+    {
+        var first = await _w.Store.CreateAsync(Templates.Build(TemplateReader.Parse(Bonus("Bonus A")), null, _ => true, TemplateTarget.New));
+
+        var doc = Templates.Build(TemplateReader.Parse(Bonus("Bonus B", "Bonus C", "Bonus A")), null, _ => true, TemplateTarget.Add, first.Document);
+
+        Assert.Equal(3, doc.Sources.Count);
+        Assert.Equal(["Bonus A", "Bonus B", "Bonus C"], doc.Sources.Select(s => s.Ref.Title).Order());
+        Assert.Equal(first.Document.Sources[0].Id, doc.Sources.Single(s => s.Ref.Title == "Bonus A").Id); // the same title is reused
+    }
+
+    /// <summary>Final review: a title no viewing order uses is not added to the franchise.</summary>
+    [Fact]
+    public void ATitleNoOrderUsesIsNotAdded()
+    {
+        Library();
+        var text = Edit(s => s.Replace("""{ "key": "making", "kind": "movie", "title": "Making Example Saga", "year": 2004, "ids": { "Tmdb": "30004" } }""",
+            """{ "key": "making", "kind": "movie", "title": "Making Example Saga", "year": 2004, "ids": { "Tmdb": "30004" } }, { "key": "unused", "kind": "movie", "title": "Unused", "ids": { "Tmdb": "40005" } }""", StringComparison.Ordinal));
+        var doc = Templates.Build(Parsed(text), null, _ => true, TemplateTarget.New);
+        Assert.DoesNotContain(doc.Sources, s => s.Ref.Title == "Unused");
+        Assert.Equal(4, doc.Sources.Count);
+    }
+
     [Fact]
     public void ANeverMatchedTitleIsNotMatchedWhenItsIdsDisagree()
     {

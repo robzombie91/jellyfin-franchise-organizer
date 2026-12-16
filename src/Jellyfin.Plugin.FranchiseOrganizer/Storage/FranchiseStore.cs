@@ -217,6 +217,30 @@ public sealed class FranchiseStore
         return Task.FromResult(Write(current.Document with { CollectionId = collectionId, Revision = current.Document.Revision + 1 }));
     });
 
+    /// <summary>
+    /// Pins sources that were never matched (a template title kept as missing, D-053) to the item they now resolve to.
+    /// A source that was matched or edited meanwhile is left as it is.
+    /// </summary>
+    /// <param name="id">Franchise ID.</param>
+    /// <param name="pins">The reference to store, by source ID.</param>
+    /// <returns>The franchise after the change, or unchanged if nothing was pinned.</returns>
+    public Task<StoredFranchise> PinSourcesAsync(Guid id, IReadOnlyDictionary<Guid, MediaRef> pins) => LockedAsync(id, () =>
+    {
+        var current = Load(id) ?? throw NotFound();
+        var changed = false;
+        var sources = current.Document.Sources.Select(s =>
+        {
+            if (!pins.TryGetValue(s.Id, out var pin) || s.Ref.LastItemId != Guid.Empty || !string.IsNullOrEmpty(s.Ref.Path) || pin.Kind != s.Ref.Kind)
+            {
+                return s;
+            }
+
+            changed = true;
+            return s with { Ref = pin };
+        }).ToList();
+        return Task.FromResult(changed ? Write(current.Document with { Sources = sources, Revision = current.Document.Revision + 1 }) : current);
+    });
+
     /// <summary>Deletes a franchise if the caller's version is current. A copy is kept under <c>deleted/</c>.</summary>
     /// <param name="id">Franchise ID.</param>
     /// <param name="ifMatch">ETag the request is based on.</param>

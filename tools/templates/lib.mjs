@@ -19,7 +19,7 @@ const GROUP_KINDS = ['category', 'arc', 'era', 'virtualSeason'];
 const KEY = /^[A-Za-z0-9_-]{1,40}$/;
 
 // ---- strict JSON: standard JSON, plus no duplicate keys (JSON.parse keeps the last one silently)
-export function parseStrict(text) {
+export function parseStrict(text, { integers = false } = {}) {
   let i = 0;
   const fail = (why) => { throw new Error(`${why} at character ${i}`); };
   const ws = () => { while (i < text.length && ' \t\n\r'.includes(text[i])) { i++; } };
@@ -46,6 +46,9 @@ export function parseStrict(text) {
     if (c === '"') { return string(); }
     const m = /^(-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null)/.exec(text.slice(i, i + 400));
     if (!m) { fail('unexpected character'); }
+    // Every number in a template is a whole number, and the plugin reads them as integers: 1.0 or 1e0 would be
+    // accepted here but refused by the plugin, so they are refused here too.
+    if (integers && /[.eE]/.test(m[0]) && !/^(?:true|false|null)$/.test(m[0])) { fail('numbers must be whole numbers, like 3 (not 3.0 or 3e0)'); }
     i += m[0].length;
     return JSON.parse(m[0]);
   };
@@ -141,6 +144,7 @@ export function validateTemplate(t) {
         if (only(e, ['group', 'kind', 'items', 'hidden'])) { return `${where}: a group entry has only group, kind, items and hidden.`; }
         if (!text(e.group, MAX_NAME)) { return `${where}.group: a name of 1 to ${MAX_NAME} characters.`; }
         if (!GROUP_KINDS.includes(e.kind)) { return `${where}.kind: category, arc, era or virtualSeason.`; }
+        if (e.hidden !== undefined && typeof e.hidden !== 'boolean') { return `${where}.hidden: true or false.`; }
         if (!Array.isArray(e.items)) { return `${where}.items: required (it may be empty).`; }
         for (const [c, child] of e.items.entries()) {
           count++;
@@ -186,6 +190,8 @@ export function validateTemplate(t) {
         seen.add(k);
         onlySeason = e.number;
       }
+      if (e.dates !== undefined && !Array.isArray(e.dates)) { return `${where}.dates: a list.`; }
+      if (e.hiddenEpisodes !== undefined && !Array.isArray(e.hiddenEpisodes)) { return `${where}.hiddenEpisodes: a list.`; }
       const eps = new Set();
       for (const d of e.dates ?? []) {
         if (!isObj(d) || only(d, ['season', 'episode', 'date']) || !validEpisode(d.season, d.episode)) { return `${where}.dates: a season and episode number are required.`; }
@@ -194,7 +200,6 @@ export function validateTemplate(t) {
         if (eps.has(`${d.season}/${d.episode}`)) { return `${where}.dates: S${d.season}E${d.episode} is listed twice.`; }
         eps.add(`${d.season}/${d.episode}`); details++;
       }
-      if (e.dates !== undefined && !Array.isArray(e.dates)) { return `${where}.dates: a list.`; }
       const hidden = new Set();
       for (const d of e.hiddenEpisodes ?? []) {
         if (!isObj(d) || only(d, ['season', 'episode']) || !validEpisode(d.season, d.episode)) { return `${where}.hiddenEpisodes: a season and episode number are required.`; }
@@ -202,7 +207,6 @@ export function validateTemplate(t) {
         if (hidden.has(`${d.season}/${d.episode}`)) { return `${where}.hiddenEpisodes: S${d.season}E${d.episode} is listed twice.`; }
         hidden.add(`${d.season}/${d.episode}`); details++;
       }
-      if (e.hiddenEpisodes !== undefined && !Array.isArray(e.hiddenEpisodes)) { return `${where}.hiddenEpisodes: a list.`; }
     }
     if (count > MAX_NODES) { return `${at}: at most ${MAX_NODES} entries.`; }
     if (details > MAX_DETAILS) { return `${at}: at most ${MAX_DETAILS} date corrections and hidden episodes.`; }
@@ -236,8 +240,10 @@ export function readCommunityTemplate(raw) {
 export function readTemplate(raw) {
   if (Buffer.byteLength(raw, 'utf8') > MAX_BYTES) { return { problem: `The template is larger than ${MAX_BYTES / 1024 / 1024} MB.` }; }
   let template;
-  try { template = parseStrict(raw); } catch (e) { return { problem: `The template is not valid JSON: ${e.message}.` }; }
-  const problem = validateTemplate(template);
+  try { template = parseStrict(raw, { integers: true }); } catch (e) { return { problem: `The template is not valid JSON: ${e.message}.` }; }
+  // Never throws: one malformed submission must not break the checks of the others that compare against it.
+  let problem;
+  try { problem = validateTemplate(template); } catch (e) { problem = `The template could not be checked: ${e.message}.`; }
   return problem ? { problem } : { template };
 }
 
