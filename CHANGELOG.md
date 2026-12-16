@@ -2,7 +2,9 @@
 
 Not every development change is a published release. Check the [GitHub Releases](https://github.com/robzombie91/jellyfin-franchise-organizer/releases) page for tagged builds and downloadable artifacts.
 
-## Unreleased
+## 0.7.4.1 — 2026-12-16
+
+Franchise Organizer 0.7.4.1 is a beta fix update for Jellyfin 12.4.x. Nothing about storage changes: it reads and writes the same files as 0.7.4.0.
 
 - **Unwatched counts on split seasons.** Each part of a season split by episode range now shows its own unwatched count and watched check, counted from the episodes it holds, instead of the whole season's. A season section with hidden episodes counts only the episodes it still shows.
 - Admin page dialogs keep keyboard focus inside while open (Tab and Shift+Tab wrap around), and the confirmation and date dialogs return focus to the control that opened them.
