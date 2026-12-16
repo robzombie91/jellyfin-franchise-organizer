@@ -160,3 +160,19 @@ test('every valid example passes the community policy, and a link in one is refu
   }
 });
 
+
+test('a malformed list or a group flag is a problem, never a crash', () => {
+  const base = JSON.parse(readFileSync(new URL('../templates/valid/example-saga.json', import.meta.url), 'utf8'));
+  const withEntry = (change) => { const t = structuredClone(base); change(t.orders[0].entries); return JSON.stringify(t); };
+  assert.match(readTemplate(withEntry((e) => { e[3].dates = {}; })).problem, /dates: a list/);
+  assert.match(readTemplate(withEntry((e) => { e[3].hiddenEpisodes = 5; })).problem, /hiddenEpisodes: a list/);
+  assert.match(readTemplate(withEntry((e) => { e[4].hidden = 'yes'; })).problem, /hidden: true or false/);
+});
+
+test('numbers must be whole numbers, as the plugin reads them', () => {
+  const raw = readFileSync(new URL('../templates/valid/example-saga.json', import.meta.url), 'utf8');
+  for (const bad of ['"number": 1.0', '"number": 1e0']) {
+    assert.match(readTemplate(raw.replace('"number": 1', bad)).problem, /whole numbers/, bad);
+  }
+  assert.ok(readTemplate(raw).template);
+});

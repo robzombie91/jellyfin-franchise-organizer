@@ -56,6 +56,16 @@ const addLabels = (labels) => gh('POST', `/repos/${repo}/issues/${issue.number}/
 const removeLabel = (name) => (hasLabel(name) ? gh('DELETE', `/repos/${repo}/issues/${issue.number}/labels/${encodeURIComponent(name)}`).catch(() => null) : null);
 const comment = (body) => gh('POST', `/repos/${repo}/issues/${issue.number}/comments`, { body });
 
+const VERSION = /<!-- template-version: ([0-9a-f]{12}) -->/;
+const versionOf = (template) => createHash('sha256').update(canonical(template)).digest('hex').slice(0, 12);
+
+// The version the bot's check comment last recorded as passing, if any.
+async function checkedVersion() {
+  const comments = await all(`/repos/${repo}/issues/${issue.number}/comments`);
+  const mine = comments.find((c) => c.user?.type === 'Bot' && (c.body || '').startsWith(MARK));
+  return VERSION.exec(mine?.body || '')?.[1] || null;
+}
+
 async function upsertCheckComment(body) {
   const comments = await all(`/repos/${repo}/issues/${issue.number}/comments`);
   const mine = comments.find((c) => c.user?.type === 'Bot' && (c.body || '').startsWith(MARK));
@@ -154,9 +164,16 @@ async function check() {
     await addLabels(['template-invalid']); await removeLabel('template-valid');
   } else {
     const t = result.template;
+    // A version code of the checked content, so a maintainer can tell whether what they reviewed is what gets
+    // published. A change after an earlier passing check is announced in a new comment, which notifies maintainers.
+    const version = versionOf(t);
+    const before = await checkedVersion();
+    if (before && before !== version) {
+      await comment(`🔄 **The template changed** since it was last checked (version \`${before}\` → \`${version}\`). Maintainers: review the new version before approving.`);
+    }
     const dupes = await duplicates(t);
     const similar = dupes.length ? `\n\n⚠️ **Possible duplicate.** Much of this template is already in:\n${dupes.slice(0, 5).map((d) => `- #${d.issue} “${quote(d.name)}” (${d.published ? 'published' : 'waiting for review'}): ${d.sameName ? 'the same name' : ''}${d.sameName && d.shared ? ', ' : ''}${d.shared ? `${d.shared} of ${d.of} titles in common` : ''}`).join('\n')}\n\nIf it adds something (another viewing order, more titles, corrections), say so in a comment; a maintainer decides.` : '';
-    await upsertCheckComment(`✅ **The template passed the automatic checks:** “${quote(t.name)}”, ${t.titles.length} title(s), ${t.orders.length} viewing order(s).${similar}\n\nA maintainer reviews it next. Anyone can already try it: save the JSON${source.gist ? ' from the gist' : ' above'} and use **Apply a template file** in the plugin.${from}${after}`);
+    await upsertCheckComment(`✅ **The template passed the automatic checks:** “${quote(t.name)}”, ${t.titles.length} title(s), ${t.orders.length} viewing order(s). Version \`${version}\`.\n<!-- template-version: ${version} -->${similar}\n\nA maintainer reviews it next. Anyone can already try it: save the JSON${source.gist ? ' from the gist' : ' above'} and use **Apply a template file** in the plugin.${from}${after}`);
     await addLabels(['template-valid', ...(dupes.length ? ['possible-duplicate'] : [])]); await removeLabel('template-invalid');
     if (!dupes.length) { await removeLabel('possible-duplicate'); }
   }
@@ -179,6 +196,12 @@ async function publish() {
     await comment(`Not published: ${quote(result.problem)}`);
     return;
   }
+  const checked = await checkedVersion();
+  if (checked !== versionOf(result.template)) {
+    await removeLabel('approved');
+    await comment(`Not published: the template${checked ? ` changed after the version that was checked (\`${checked}\`)` : ' has not passed the automatic check yet'}. Wait for the check comment, review that version, then add \`approved\` again.`);
+    return;
+  }
   const submissions = readSubmissions();
   const existing = Object.keys(submissions).find((s) => submissions[s].issue === issue.number);
   const slug = existing || slugFor(result.template.name, issue.number);
@@ -188,7 +211,7 @@ async function publish() {
   writeSubmissions(submissions);
   await index();
   await addLabels(['published']); await removeLabel('approved');
-  await comment(`📦 **Published** as \`${slug}\`. Every server can now find it under **Templates → Browse community templates**.\n\nTo vote, react 👍 or 👎 to the first post. To review, comment with your experience, and add \`/rate 1\`–\`/rate 5\` to rate it. The collection's counts update within a day.`);
+  await comment(`📦 **Published** as \`${slug}\` (version \`${versionOf(result.template)}\`). Every server can now find it under **Templates → Browse community templates**.\n\nTo vote, react 👍 or 👎 to the first post. To review, comment with your experience, and add \`/rate 1\`–\`/rate 5\` to rate it. The collection's counts update within a day.`);
 }
 
 async function unpublish() {

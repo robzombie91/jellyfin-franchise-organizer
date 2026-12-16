@@ -233,7 +233,9 @@ public sealed class TemplateService
             // The same item (or the same never-matched title) already in the franchise is the same source.
             var reuse = target is { } id
                 ? existingItems.FirstOrDefault(e => e.Item == id).Source
-                : existing.FirstOrDefault(s => ReferenceResolver.IsNeverMatched(s.Ref) && s.Ref.Kind == reference.Kind && SameIds(s.Ref.ProviderIds, reference.ProviderIds));
+                : existing.FirstOrDefault(s => ReferenceResolver.IsNeverMatched(s.Ref) && s.Ref.Kind == reference.Kind && SameIds(s.Ref.ProviderIds, reference.ProviderIds)
+                    // Without IDs, only the same title is the same source: two empty ID sets say nothing about identity.
+                    && (reference.ProviderIds.Count > 0 || (string.Equals(s.Ref.Title?.Trim(), reference.Title?.Trim(), StringComparison.OrdinalIgnoreCase) && s.Ref.Year == reference.Year)));
             var source = reuse ?? new FranchiseSource { Id = Guid.NewGuid(), Ref = reference };
             if (!sources.Any(s => s.Id == source.Id)) { sources.Add(source); }
             byKey[title.Key] = source.Id;
@@ -260,6 +262,12 @@ public sealed class TemplateService
             TemplateTarget.Replace => into! with { Name = (name ?? into.Name).Trim(), Sources = sources, Views = views },
             _ => into! with { Sources = sources, Views = [.. into.Views, .. views] }
         };
+
+        // A kept title that no order uses would be in the collection but in no viewing order, and the next edit would drop
+        // it silently. Only titles the template brought are dropped; the franchise's own sources are left as they were.
+        var used = document.Views.SelectMany(v => v.All()).SelectMany(n => new[] { ViewNodes.SourceOf(n), ViewNodes.AnchorSourceOf(n) }).OfType<Guid>().ToHashSet();
+        document = document with { Sources = document.Sources.Where(s => used.Contains(s.Id) || existing.Any(e => e.Id == s.Id && mode == TemplateTarget.Add)).ToList() };
+        if (document.Sources.Count == 0) { throw Invalid("No viewing order uses any of the kept titles, so there would be nothing to show."); }
 
         if (document.Views.Count > DocumentValidator.MaxViews) { throw Invalid($"A franchise can have at most {DocumentValidator.MaxViews} viewing orders; this would make {document.Views.Count}."); }
         var check = document with { Revision = Math.Max(1, document.Revision), SchemaVersion = FranchiseDocument.RequiredSchema(document) };

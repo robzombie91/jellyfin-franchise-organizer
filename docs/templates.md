@@ -115,6 +115,7 @@ Templates other people shared, checked automatically and approved by the maintai
 
 **For maintainers.**
 - `approved` publishes or, after an edit, republishes a submission (remove and re-add the label). Only people with write access can approve; anyone else's label is removed.
+- Each passing check shows a **version** code for the checked content. A change after a passing check gets a new bot comment ("The template changed") so you are notified. Publishing refuses a template that differs from the last checked version, and the published comment names the version it published. Submissions checked before this was added need one more check first: edit the issue (any change), or close and reopen it.
 - `removed` takes a template out of the collection. Close or lock the issue as usual for spam.
 - `possible-duplicate` is a hint, not a block: compare the issues it links and decide. A story-order and a release-order version of one franchise can both be worth keeping.
 - `too-many-pending`: the submitter had 3 unapproved submissions open, so this one was closed. Reopening it yourself lets it through and checks it. People with write access are never limited.

@@ -253,7 +253,7 @@ public static partial class TemplateReader
                 throw Invalid("This is not a franchise template.");
             }
 
-            if (raw.RootElement.TryGetProperty("templateVersion", out var version) && version.TryGetInt32(out var number) && number > FranchiseTemplate.CurrentVersion)
+            if (raw.RootElement.TryGetProperty("templateVersion", out var version) && version.ValueKind == JsonValueKind.Number && version.TryGetInt32(out var number) && number > FranchiseTemplate.CurrentVersion)
             {
                 throw Invalid($"This template is version {number}, made for a newer version of the plugin. Update the plugin to use it.");
             }

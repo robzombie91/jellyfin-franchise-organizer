@@ -4,7 +4,7 @@
 
 Franchise Organizer is a Jellyfin server plugin that presents media you already have as a single franchise: all the series, films and specials of a universe in one place, in the order you want to watch them. It is non-destructive. It never moves, renames, copies or rewrites your media files, NFOs or metadata, and playback always uses your original library items.
 
-> **Status:** beta software, developed for personal use and shared as is. It has been tested on a disposable Docker Jellyfin instance with synthetic media and on the author's own server. It targets Jellyfin **12.4.x** only.
+> **Status:** 1.0, feature-complete for Jellyfin **12.4.x** (the only version it targets). Developed for personal use and shared as is. It has been tested on a disposable Docker Jellyfin instance with synthetic media and on the author's own server, with the Jellyfin web client. Other Jellyfin clients are tested by the community: please report what you find in the issues.
 
 ## What it does
 
