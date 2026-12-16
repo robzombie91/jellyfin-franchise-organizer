@@ -2,6 +2,15 @@
 
 Not every development change is a published release. Check the [GitHub Releases](https://github.com/robzombie91/jellyfin-franchise-organizer/releases) page for tagged builds and downloadable artifacts.
 
+## 1.0.0.3 — 2026-12-16
+
+Admin page layout release. No storage or API changes.
+
+- **Viewing-order editor:** "Add to this order" no longer moves further down the page as the order grows.
+  - When the tab is wide enough (about a 1,600 px window or more with Jellyfin's menu open), it sits in a column beside the order, stays below Jellyfin's header while you scroll, and its results fill the window's height.
+  - On narrower screens the tab is stacked as before, with a results list that can use up to 70% of the window's height instead of a fixed short box.
+  - The "In this order" tag fits its text instead of stretching across the row.
+
 ## 1.0.0.2 — 2026-12-16
 
 Appearance release. No storage or API changes.
