@@ -67,9 +67,16 @@ Optional on series, season and item entries: `name` (section name; on a series e
 
 ## Applying a template
 
-1. **Franchises → New from template**, and choose the file. Nothing is written yet.
-2. The preview lists each title as **Found**, **Ambiguous** (pick the right one) or **Missing** (pick an item by search, or leave it out), and what leaving a title out removes.
-3. **Create franchise** builds a new franchise. Your existing franchises, media and metadata are never changed.
+1. **Franchises → Apply template**, and choose the file. Nothing is written yet.
+2. Choose where it goes: **a new franchise** (the default), **replace an existing franchise** (its sources and viewing orders become the template's; its collection, artwork and settings stay), or **add the template's orders** to an existing franchise.
+3. The preview lists each title:
+   - **Found**: matched by its provider IDs.
+   - **Ambiguous**: several matches; pick the right one.
+   - **Missing**: not in your library. Pick one of the **suggestions** (titles in your library with a similar name and year), find an item by search, **keep it as missing** (the default: its entries stay and appear by themselves once you add the media), or **leave it out**.
+   It also lists what leaving a title out removes, and, when replacing, what the franchise loses.
+4. **Create franchise**, **Replace** (type the franchise's name to confirm) or **Add orders**. After Replace or Add, **Undo** restores the franchise as it was.
+
+Your media, metadata and files are never changed. Suggestions are never used unless you pick them.
 
 ## Saving a template
 
