@@ -73,6 +73,11 @@ public sealed class DraftDiagnostics
                     {
                         problems.Add(new DraftProblem("warning", "SeasonMissing", $"{Title(sourceId)} has no season {season.SeasonNumber} in the library.", view.Id, node.Id));
                     }
+                    else if (node is SeasonNode { IsRanged: true } ranged && ctx is not null && r.Item is { } rangedSeries && _library.CanSee(user!.Value, rangedSeries.Id)
+                        && !ctx.Series(rangedSeries.Id).Episodes.Any(e => ctx.SeasonKeyOf(rangedSeries.Id, e) == ranged.SeasonNumber && ranged.Includes(e.Episode)))
+                    {
+                        problems.Add(new DraftProblem("warning", "RangeEmpty", $"{Title(sourceId)} season {ranged.SeasonNumber} has no episodes in the range {ViewBrowser.RangeLabel(ranged)!.ToLowerInvariant()}, so this entry shows nothing.", view.Id, node.Id));
+                    }
                 }
 
                 if (node is ItemNode item)

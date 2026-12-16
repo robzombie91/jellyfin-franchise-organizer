@@ -183,7 +183,8 @@ public sealed class ViewBrowser
                 return Curated(user, ctx, series.Id, seasonNumber.Value, startIndex, limit)
                     ?? Episodes(user, doc, series.SourceId, seasonNumber.Value, startIndex, limit);
             case SeasonNode season:
-                return Curated(user, ctx, season.Id, season.SeasonNumber, startIndex, limit)
+                // A range of episodes is always listed from the engine, so the section holds exactly the episodes the timeline gives it.
+                return Curated(user, ctx, season.Id, season.SeasonNumber, startIndex, limit, season.IsRanged)
                     ?? Episodes(user, doc, season.SourceId, season.SeasonNumber, startIndex, limit);
             case ItemNode item when !ctx.IsDuplicate(item):
                 var one = Visible(user, doc, item.SourceId) ?? throw NotFound();
@@ -406,13 +407,13 @@ public sealed class ViewBrowser
     private Guid? Visible(Guid user, FranchiseDocument doc, Guid sourceId)
         => doc.Sources.FirstOrDefault(s => s.Id == sourceId) is { } source && _resolver.Resolve(source.Ref).Item is { } item && _library.CanSee(user, item.Id) ? item.Id : null;
 
-    // A season that has anchored items among its episodes, or episodes the administrator hid one by one, is built from the timeline engine (one season is small), so
-    // the listing, the timeline and the Play queue agree. Entries the user cannot see are dropped before paging, so totals and pages are the user's own.
-    private QueryResult<BaseItemDto>? Curated(Guid user, ViewContext ctx, Guid nodeId, int seasonKey, int startIndex, int limit)
+    // A season that has anchored items among its episodes, episodes the administrator hid one by one, or a range of episodes, is built from the timeline engine (one
+    // season is small), so the listing, the timeline and the Play queue agree. Entries the user cannot see are dropped before paging, so totals and pages are the user's own.
+    private QueryResult<BaseItemDto>? Curated(Guid user, ViewContext ctx, Guid nodeId, int seasonKey, int startIndex, int limit, bool always = false)
     {
         var anchored = ctx.View.All().OfType<ItemNode>().Any(n => n.Anchor is { } a && a.Season == seasonKey && ctx.Host(n) is { } h && h.Node.Id == nodeId);
         var trimmed = ctx.View.EntryOverrides.Any(o => o.Hidden && o.Key.NodeId == nodeId && o.Key.Season == seasonKey);
-        if (!anchored && !trimmed) { return null; }
+        if (!always && !anchored && !trimmed) { return null; }
         var entries = VisibleEntries(user, ctx, TimelineOrder.Manual).Where(e => e.SectionNodeId == nodeId && e.SeasonKey == seasonKey).ToList();
         return new QueryResult<BaseItemDto>(startIndex, entries.Count, _library.Describe(user, entries.Skip(startIndex).Take(limit).Select(e => e.ItemId).ToList()));
     }
@@ -483,7 +484,7 @@ public sealed class ViewBrowser
                 case SeasonNode season when Visible(user, doc, season.SourceId) is { } seriesItem
                     && Keyed(Seasons(user, seriesItem)).FirstOrDefault(s => s.Key == season.SeasonNumber).Season is { } native:
                     var seasonCount = CountOf(season.Id, season.SeasonNumber);
-                    Add(found, ctx, i, season.Id, null, SectionKind.Season, native, null, null, seasonCount.All, i, null, seasonCount.Episodes);
+                    Add(found, ctx, i, season.Id, null, SectionKind.Season, native, null, null, seasonCount.All, i, null, seasonCount.Episodes, RangeLabel(season));
                     break;
                 case ItemNode item when ctx.IsHosted(item) || ctx.IsDuplicate(item):
                     break; // Sits among the episodes of its anchor's section, or repeats an earlier entry.
@@ -504,8 +505,20 @@ public sealed class ViewBrowser
         return found.OrderBy(f => f.Rank).ThenBy(f => f.Order).ThenBy(f => f.Season).Select(f => f.Section).ToList();
     }
 
+    /// <summary>What a season entry limited to a range of episodes adds to the season's name, such as "Episodes 1–12"; null for a whole season.</summary>
+    /// <param name="season">Season entry.</param>
+    /// <returns>The label, or null.</returns>
+    public static string? RangeLabel(SeasonNode season) => (season.FirstEpisode, season.LastEpisode) switch
+    {
+        (null, null) => null,
+        ({ } a, { } b) when a == b => $"Episode {a}",
+        ({ } a, { } b) => $"Episodes {a}\u2013{b}",
+        ({ } a, null) => $"Episodes {a} onwards",
+        (null, { } b) => $"Episodes up to {b}"
+    };
+
     private static void Add(List<(SectionDto, decimal, int, long)> found, ViewContext ctx, int order, Guid nodeId, int? season, SectionKind kind,
-        BaseItemDto? native, EntryCategory? category, GroupKind? groupKind, int? count, decimal rank, string? groupName = null, int? episodes = null)
+        BaseItemDto? native, EntryCategory? category, GroupKind? groupKind, int? count, decimal rank, string? groupName = null, int? episodes = null, string? range = null)
     {
         var key = new SectionKey(nodeId, kind == SectionKind.Season && ctx.View.Nodes[order] is SeriesNode ? season : null);
         if (ctx.IsHidden(key.NodeId, key.SeasonNumber)) { return; }
@@ -513,7 +526,7 @@ public sealed class ViewBrowser
 
         var position = over?.Position is { } p ? (decimal)p : rank;
         found.Add((
-            new SectionDto(nodeId, key.SeasonNumber, kind, over?.DisplayName ?? native?.Name ?? groupName, native?.Name ?? groupName,
+            new SectionDto(nodeId, key.SeasonNumber, kind, over?.DisplayName ?? (range is null ? native?.Name ?? groupName : $"{native?.Name} \u00b7 {range}"), native?.Name ?? groupName,
                 over?.DisplayNumber ?? native?.IndexNumber, (double)position, category, groupKind, count, native, episodes),
             position, order, TimelineEngine.SeasonOrder(season ?? 0)));
     }

@@ -193,8 +193,10 @@ public sealed class ViewContext
 
     /// <summary>
     /// The node whose section an anchored item joins for this user: the first node, in view order, that shows the
-    /// anchor's series and season, is visible to the user, whose season exists, and that is not hidden. Null if there is
-    /// none, in which case the item keeps its own place.
+    /// anchor's series and season, is visible to the user, whose season exists, and that is not hidden. Among season entries
+    /// limited to a range of episodes, the first whose range holds the anchor's episode (by the file that covers it) is
+    /// chosen; a range that does not hold it is used only when no entry does. Null if there is none, in which case the item
+    /// keeps its own place.
     /// </summary>
     /// <param name="node">Item node.</param>
     /// <returns>Index and node, or null.</returns>
@@ -204,20 +206,27 @@ public sealed class ViewContext
         if (_hosts.TryGetValue(node.Id, out var known)) { return known; }
 
         (int, ViewNode)? host = null;
+        (int, ViewNode)? outside = null;
         if (Source.VisibleItem(anchor.SourceId) is { } anchorItem && SeasonExists(anchorItem, anchor.Season))
         {
+            // A multi-episode file is one entry: the range that holds the file's first number holds the anchor.
+            var number = Series(anchorItem).Episodes.Where(e => SeasonKeyOf(anchorItem, e) == anchor.Season && e.Covers(anchor.Episode)).OrderBy(e => e.Episode).FirstOrDefault()?.Episode ?? anchor.Episode;
             for (var i = 0; i < View.Nodes.Count && host is null; i++)
             {
                 switch (View.Nodes[i])
                 {
                     case SeriesNode s when Source.VisibleItem(s.SourceId) == anchorItem && !IsHidden(s.Id, anchor.Season):
-                    case SeasonNode t when t.SeasonNumber == anchor.Season && Source.VisibleItem(t.SourceId) == anchorItem && !IsHidden(t.Id, null):
                         host = (i, View.Nodes[i]);
+                        break;
+                    case SeasonNode t when t.SeasonNumber == anchor.Season && Source.VisibleItem(t.SourceId) == anchorItem && !IsHidden(t.Id, null):
+                        if (t.Includes(number)) { host = (i, t); }
+                        else { outside ??= (i, t); }
                         break;
                 }
             }
         }
 
+        host ??= outside;
         _hosts[node.Id] = host;
         return host;
     }
@@ -374,7 +383,7 @@ public sealed class TimelineEngine
                     var seasonEpisodes = ctx.Series(item).Episodes;
                     for (var n = 0; n < seasonEpisodes.Count; n++)
                     {
-                        if (ctx.SeasonKeyOf(item, seasonEpisodes[n]) != season.SeasonNumber) { continue; }
+                        if (ctx.SeasonKeyOf(item, seasonEpisodes[n]) != season.SeasonNumber || !season.Includes(seasonEpisodes[n].Episode)) { continue; }
                         if (Episode(seasonEpisodes[n], season.Id, item, i, n, season.SeasonNumber, Rank(season.Id, null, i)) is { } d) { drafts.Add(d); }
                     }
 
