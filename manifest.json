@@ -2,11 +2,19 @@
   {
     "guid": "c0f4c2a7-5d0e-4a53-9a63-1f6b7a9d2e48",
     "name": "Franchise Organizer",
-    "description": "Presents existing media as unified franchises without modifying it: virtual seasons, categories, timelines, custom viewing orders and optional franchise cards in library listings. Beta; needs the File Transformation plugin for the web UI.",
+    "description": "Presents existing media as unified franchises without modifying it: virtual seasons, categories, timelines, custom viewing orders and optional franchise cards in library listings. Needs the File Transformation plugin for the web UI.",
     "overview": "Present existing media as unified franchises",
     "owner": "robzombie91",
     "category": "General",
     "versions": [
+      {
+        "version": "1.0.0.0",
+        "changelog": "Final release for Jellyfin 12.4. A failed franchise backup is now shown on the admin page; an edit made while a collection syncs is applied at once. Templates: a title kept as missing stays found when a second copy is added; titles without IDs are no longer merged; titles no order uses are not added; unreadable template versions are refused with a reason. Community submissions: links refused, duplicates flagged, only the checked version is published. No storage changes from 0.7.5.x.",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://github.com/robzombie91/jellyfin-franchise-organizer/releases/download/v1.0.0.0/FranchiseOrganizer_1.0.0.0.zip",
+        "checksum": "D476E0978CE30CF0D5D06B67971093D1",
+        "timestamp": "2026-12-16T18:00:00Z"
+      },
       {
         "version": "0.7.5.1",
         "changelog": "Fix: franchises no longer disappear from the admin page when the template tools fail to load; the page now says why it could not load, and refused requests are logged on the server. Community templates are marked as made by other users. No storage changes from 0.7.5.0.",
