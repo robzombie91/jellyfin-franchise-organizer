@@ -379,3 +379,29 @@ Accepted from the Opus review of the 9.1 checkpoint (`PHASE_9_1_REVIEW.md`). Imp
   - Refusing overlaps: harmless under the existing de-duplication, and a refusal would make editing ranges one at a time awkward.
 - **Rollback:** a franchise that uses ranges is schema 4, which 0.7.3.2 and earlier refuse to load. Remove the ranges (or restore the pre-upgrade backup) before going back.
 
+
+## D-053 · PROPOSED (2026-12-16, Phase 9.5 design for the user's review; nothing implemented yet) · Franchise templates: a data-only file, matched only against your own library
+- **Problem:** building a large franchise (sources, viewing orders, splits, anchors, date fixes) takes hours, and the work cannot be shared: an export (D-030 backup) is full of one server's item IDs and file paths, and restoring it elsewhere would leak those paths and match nothing.
+- **Decision:**
+  - **A separate file format**, `franchise-organizer-template`, `templateVersion` 1 (specification: [`docs/templates.md`](docs/templates.md)). It is not a franchise document: it holds no item IDs, file paths, franchise or collection IDs, revisions, artwork, user data, watch state or server settings.
+  - **Titles are referenced by provider IDs only** (Tmdb, Tvdb, Imdb, each with a strict pattern), with title and year for display. Matching uses the existing resolver rules (D-010): at least one ID in common and none in disagreement, same kind. **Never by name**: a name match on another server is a guess.
+  - **Orders mirror view nodes**, with entries pointing at titles through short keys local to the file: whole series, season (with an optional episode range, D-052), film or special (with category and an optional anchor), group. Optional per-entry data: a section name, hidden, date corrections and hidden episodes (by season and episode number).
+  - **Applying always creates a new franchise.** A template never changes an existing franchise, and never touches media, metadata or files.
+  - **Preview first.** Uploading a template shows every title as Found, Ambiguous (choose among the candidates), or Missing (choose an item by search, or leave out), plus everything that will be dropped because its title is left out: entries, anchors (the film stays, unanchored), date corrections and hidden episodes. Nothing is written until **Create franchise**.
+  - **The server re-checks at apply.** The apply request carries the template and the administrator's choices; the server validates and resolves again and does not trust the preview. The result is built through the same `DocumentValidator` and store path as any franchise, then projected like **Create**.
+  - **Save as template** on a franchise writes the file from the franchise's sources and orders. A title without provider IDs is kept with a warning: it can only be matched by hand elsewhere.
+  - **Scope of 9.5.1:** the format, Save as template, and New from template with preview. The plugin makes **no network requests**: templates travel as files (shared on GitHub or anywhere), downloaded and uploaded by the administrator.
+- **Safety requirements** (from the roadmap, made concrete):
+  - Strict parsing: unknown properties, duplicate properties, comments and trailing commas are refused, with a clear message. A newer `templateVersion` is refused, not partly read.
+  - Limits: file 256 KB; 100 titles (the franchise source limit); 20 orders; 500 entries per order; 5,000 date corrections and hidden episodes per order. Names up to 200 characters, the description up to 2,000, and no control characters.
+  - Text from a template is only ever shown as text (never HTML). There are no URLs, scripts, paths or images in the format, so there is nothing to fetch, run or open.
+  - Administrator-only endpoints (`RequiresElevation`, as all `Admin` routes). Preview is read-only. Matching runs against the server's own library and only reveals items the administrator can see.
+- **Later phases (each needs its own go-ahead):**
+  - 9.5.2: a community template collection (a separate repository with a review checklist and an automated validator). The plugin still only reads uploaded files.
+  - 9.5.3: optional external metadata, opt-in and off by default, with its own decision record; no library data leaves the server without explicit consent.
+- **Rejected:**
+  - Reusing the backup export as the sharing format: it carries server-specific IDs and paths, and its restore overwrites by ID.
+  - Matching by title and year: wrong matches would be silent. A missing title is shown and chosen by hand instead.
+  - Applying a template to an existing franchise (merge): hard to preview and hard to undo. Create a new franchise, compare, then delete the old one.
+  - Downloading templates from inside the plugin: a network dependency and a new trust boundary, left to 9.5.2/9.5.3 if wanted.
+- **Rollback:** nothing is stored beyond the franchises created from templates, which are ordinary franchises (schema 2–4).
