@@ -201,7 +201,7 @@ public sealed record TemplateEpisodeDate
 public static partial class TemplateReader
 {
     /// <summary>The largest template file accepted.</summary>
-    public const int MaxBytes = 256 * 1024;
+    public const int MaxBytes = 1024 * 1024;
 
     /// <summary>The most titles (the franchise source limit).</summary>
     public const int MaxTitles = FranchiseEditor.MaxSources;
@@ -241,7 +241,7 @@ public static partial class TemplateReader
     {
         if (Encoding.UTF8.GetByteCount(text) > MaxBytes)
         {
-            throw Invalid($"The template is larger than {MaxBytes / 1024} KB.");
+            throw Invalid($"The template is larger than {MaxBytes / 1024 / 1024} MB.");
         }
 
         // The version is read first, so a newer file is refused as newer rather than as unreadable.

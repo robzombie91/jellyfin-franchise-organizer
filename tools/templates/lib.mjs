@@ -4,7 +4,7 @@
 
 export const FORMAT = 'franchise-organizer-template';
 export const INDEX_FORMAT = 'franchise-organizer-template-index';
-export const MAX_BYTES = 256 * 1024;
+export const MAX_BYTES = 1024 * 1024; // the same as TemplateReader.MaxBytes
 export const MAX_TITLES = 100;
 export const MAX_ORDERS = 20;
 export const MAX_NODES = 500;
@@ -212,7 +212,7 @@ export function validateTemplate(t) {
 
 // Reads a template from text: size, strict JSON, then the rules. Returns { template } or { problem }.
 export function readTemplate(raw) {
-  if (Buffer.byteLength(raw, 'utf8') > MAX_BYTES) { return { problem: `The template is larger than ${MAX_BYTES / 1024} KB.` }; }
+  if (Buffer.byteLength(raw, 'utf8') > MAX_BYTES) { return { problem: `The template is larger than ${MAX_BYTES / 1024 / 1024} MB.` }; }
   let template;
   try { template = parseStrict(raw); } catch (e) { return { problem: `The template is not valid JSON: ${e.message}.` }; }
   const problem = validateTemplate(template);
@@ -222,11 +222,43 @@ export function readTemplate(raw) {
 // The template JSON in a submission issue: the issue form's "Template" field (a ```json block), else the first ```json block, else the whole body.
 export function extractTemplate(body) {
   const text = (body || '').replace(/\r\n/g, '\n');
-  const section = /###\s*Template[^\n]*\n+([\s\S]*?)(?=\n###\s|$)/.exec(text);
+  const section = /^###[ \t]*Template[ \t]*\n+([\s\S]*?)(?=\n###\s|(?![\s\S]))/m.exec(text); // exactly "Template", not "Template link"
   const from = section ? section[1] : text;
   const fenced = /```(?:json)?\s*\n([\s\S]*?)\n```/.exec(from);
   const raw = (fenced ? fenced[1] : from).trim();
   return raw.startsWith('{') ? raw : null;
+}
+
+// ---- large templates, submitted as a link to a GitHub gist (an issue holds at most 65,536 characters)
+
+const NO_RESPONSE = /^_No response_$/;
+const GIST = /^https:\/\/gist\.github\.com\/(?:([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))\/)?([0-9a-f]{20,32})(?:\/([0-9a-f]{40}))?\/?$/;
+
+// The "Template link" field of the form: null when empty, else the gist's ID (and a revision, when the link names one).
+export function extractGistLink(body) {
+  const text = (body || '').replace(/\r\n/g, '\n');
+  const section = /^###[ \t]*Template link[^\n]*\n+([\s\S]*?)(?=\n###\s|(?![\s\S]))/m.exec(text);
+  const value = section ? section[1].trim() : '';
+  if (!value || NO_RESPONSE.test(value)) { return null; }
+  const match = GIST.exec(value.split(/\s/)[0].replace(/[#?].*$/, ''));
+  if (!match) { return { problem: 'The template link must be a GitHub gist, like https://gist.github.com/your-name/0123456789abcdef0123.' }; }
+  return { user: match[1] || null, id: match[2], revision: match[3] || null };
+}
+
+// The template file of a gist, as GitHub's API returns it (GET /gists/{id}, or /gists/{id}/{revision} when pinned).
+export function gistTemplate(gist, submitter, pinned = null) {
+  if (!gist || typeof gist !== 'object') { return { problem: 'The gist was not found. Check the link, and that the gist was not deleted.' }; }
+  if (gist.owner?.login && submitter && gist.owner.login.toLowerCase() !== String(submitter).toLowerCase()) {
+    return { problem: `The gist belongs to ${gist.owner.login}. Submit a gist of your own.` };
+  }
+  const files = Object.values(gist.files || {});
+  if (files.length !== 1) { return { problem: `The gist must hold exactly one file, the template; it holds ${files.length}.` }; }
+  const [file] = files;
+  if (!/\.json$/i.test(file.filename || '')) { return { problem: 'The gist\'s file must be a .json file (the template as saved by the plugin).' }; }
+  if (file.truncated || (file.size ?? 0) > MAX_BYTES || typeof file.content !== 'string') { return { problem: `The template in the gist is larger than ${MAX_BYTES / 1024 / 1024} MB.` }; }
+  const revision = pinned || gist.history?.[0]?.version;
+  if (!/^[0-9a-f]{40}$/.test(revision || '')) { return { problem: 'The gist\'s revision could not be read.' }; }
+  return { content: file.content, revision };
 }
 
 // The file a template is published as: stable per submission issue.

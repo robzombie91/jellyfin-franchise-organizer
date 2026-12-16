@@ -4,7 +4,7 @@
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
-import { readTemplate, extractTemplate, slugFor, canonical, summarize, buildIndex } from './lib.mjs';
+import { readTemplate, extractTemplate, extractGistLink, gistTemplate, slugFor, canonical, summarize, buildIndex } from './lib.mjs';
 
 const repo = process.env.GITHUB_REPOSITORY;
 const token = process.env.GITHUB_TOKEN;
@@ -61,6 +61,30 @@ async function upsertCheckComment(body) {
   return mine ? gh('PATCH', `/repos/${repo}/issues/comments/${mine.id}`, { body: text }) : comment(text);
 }
 
+// The submitted template: pasted into the form, or a gist linked from it. A gist is read at one revision: the check
+// records the revision it read (in its comment, which only the bot and maintainers can edit) and publishing uses that
+// revision, so what is published is what was checked and reviewed, even if the gist changes afterwards.
+const PIN = /<!-- gist-revision: ([0-9a-f]{40}) -->/;
+const gistUrl = (link, revision) => `https://gist.github.com/${link.id}/${revision}`;
+
+async function submitted({ pinned = false } = {}) {
+  const pasted = extractTemplate(issue.body);
+  const link = extractGistLink(issue.body);
+  if (link?.problem) { return { problem: link.problem }; }
+  if (pasted && link) { return { problem: 'The issue has both a pasted template and a template link. Keep one: edit the issue and empty the other field.' }; }
+  if (!link) { return pasted ? { raw: pasted } : { problem: 'No template was found. Paste the template into the Template field as a JSON block, or, for a large one, put a link to a gist in the Template link field.' }; }
+  let revision = link.revision;
+  if (pinned) {
+    const comments = await all(`/repos/${repo}/issues/${issue.number}/comments`);
+    const check = comments.find((c) => c.user?.type === 'Bot' && (c.body || '').startsWith(MARK));
+    revision = PIN.exec(check?.body || '')?.[1];
+    if (!revision) { return { problem: 'The gist has not been checked yet. Edit the issue (any change) to run the check, then approve again.' }; }
+  }
+  const gist = await gh('GET', `/gists/${link.id}${revision ? `/${revision}` : ''}`).catch(() => null);
+  const file = gistTemplate(gist, issue.user?.login, revision);
+  return file.problem ? file : { raw: file.content, gist: { url: gistUrl(link, file.revision), revision: file.revision } };
+}
+
 const submissionsFile = () => join(catalog, 'submissions.json');
 const readSubmissions = () => (existsSync(submissionsFile()) ? JSON.parse(readFileSync(submissionsFile(), 'utf8')) : {});
 const writeSubmissions = (s) => writeFileSync(submissionsFile(), `${JSON.stringify(Object.fromEntries(Object.entries(s).sort(([a], [b]) => a.localeCompare(b))), null, 2)}\n`);
@@ -70,15 +94,16 @@ async function check() {
   if (!isSubmission()) { console.log('Not a template submission.'); return; }
   await ensureLabels();
   if (!hasLabel('template-submission')) { await addLabels(['template-submission']); }
-  const raw = extractTemplate(issue.body);
-  const result = raw ? readTemplate(raw) : { problem: 'No template was found. Paste the template file into the Template field, as a JSON block.' };
+  const source = await submitted();
+  const result = source.problem ? source : readTemplate(source.raw);
+  const from = source.gist ? `\n\nChecked from the gist at revision [\`${source.gist.revision.slice(0, 7)}\`](${source.gist.url}); this exact revision is what gets published. If you change the gist, edit this issue (any change) so the new revision is checked.\n<!-- gist-revision: ${source.gist.revision} -->` : '';
   const after = hasLabel('published') ? '\n\n_Edited after publishing: the published version is unchanged until a maintainer approves the new one (remove and add the `approved` label)._' : '';
   if (result.problem) {
     await upsertCheckComment(`❌ **This template has a problem.** Edit the issue to fix it; it is checked again on every edit.\n\n> ${quote(result.problem)}${after}`);
     await addLabels(['template-invalid']); await removeLabel('template-valid');
   } else {
     const t = result.template;
-    await upsertCheckComment(`✅ **The template passed the automatic checks:** “${quote(t.name)}”, ${t.titles.length} title(s), ${t.orders.length} viewing order(s).\n\nA maintainer reviews it next. Anyone can already try it: download the JSON above and use **Apply a template file** in the plugin.${after}`);
+    await upsertCheckComment(`✅ **The template passed the automatic checks:** “${quote(t.name)}”, ${t.titles.length} title(s), ${t.orders.length} viewing order(s).\n\nA maintainer reviews it next. Anyone can already try it: save the JSON${source.gist ? ' from the gist' : ' above'} and use **Apply a template file** in the plugin.${from}${after}`);
     await addLabels(['template-valid']); await removeLabel('template-invalid');
   }
 }
@@ -93,8 +118,8 @@ async function publish() {
     await comment('Only a maintainer can approve a template.');
     return;
   }
-  const raw = extractTemplate(issue.body);
-  const result = raw ? readTemplate(raw) : { problem: 'No template was found in the issue.' };
+  const source = await submitted({ pinned: true });
+  const result = source.problem ? source : readTemplate(source.raw);
   if (result.problem) {
     await removeLabel('approved');
     await comment(`Not published: ${quote(result.problem)}`);
@@ -105,7 +130,7 @@ async function publish() {
   const slug = existing || slugFor(result.template.name, issue.number);
   mkdirSync(join(catalog, 'templates'), { recursive: true });
   writeFileSync(join(catalog, 'templates', `${slug}.json`), canonical(result.template));
-  submissions[slug] = { issue: issue.number, submitter: issue.user?.login, approvedAt: new Date().toISOString(), approvedBy: sender };
+  submissions[slug] = { issue: issue.number, submitter: issue.user?.login, approvedAt: new Date().toISOString(), approvedBy: sender, ...(source.gist ? { gist: source.gist.url } : {}) };
   writeSubmissions(submissions);
   await index();
   await addLabels(['published']); await removeLabel('approved');

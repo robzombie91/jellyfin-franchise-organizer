@@ -235,7 +235,7 @@
         var file = this.files[0];
         this.value = '';
         if (!file) { return; }
-        if (file.size > 256 * 1024) { el('foTplResult').textContent = 'This file is larger than 256 KB, the most a template can be.'; return; }
+        if (file.size > 1024 * 1024) { el('foTplResult').textContent = 'This file is larger than 1 MB, the most a template can be.'; return; }
         file.text().then(function (text) { applyTemplate(text, file.name); });
       });
       el('foTplCommunity').addEventListener('click', function () {

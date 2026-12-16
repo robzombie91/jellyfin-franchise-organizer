@@ -311,6 +311,12 @@ public sealed class TemplateService
 
         var template = new FranchiseTemplate { Format = FranchiseTemplate.FormatName, TemplateVersion = FranchiseTemplate.CurrentVersion, Name = doc.Name, Titles = titles, Orders = orders };
         if (TemplateReader.Validate(template) is { } problem) { throw Invalid($"This franchise cannot be saved as a template ({problem})."); }
+        var size = Encoding.UTF8.GetByteCount(TemplateReader.Write(template));
+        if (size > TemplateReader.MaxBytes)
+        {
+            throw Invalid($"This franchise is too large to save as a template: the file would be {size / 1024} KB, and a template can be at most {TemplateReader.MaxBytes / 1024 / 1024} MB. Date corrections and hidden episodes take the most room.");
+        }
+
         return new TemplateExport(template, warnings);
     }
 

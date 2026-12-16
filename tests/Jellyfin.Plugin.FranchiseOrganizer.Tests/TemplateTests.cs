@@ -154,7 +154,10 @@ public sealed class TemplateTests : IDisposable
         Assert.Contains("not a franchise template", Refused("{\"exportVersion\":1,\"franchises\":[]}").Message, StringComparison.Ordinal);
         Assert.Contains("not valid JSON", Refused("{ nope").Message, StringComparison.Ordinal);
         var huge = Edit(s => s.Replace("\"description\": \"", "\"description\": \"" + new string('x', TemplateReader.MaxBytes), StringComparison.Ordinal));
-        Assert.Contains("larger than", Refused(huge).Message, StringComparison.Ordinal);
+        Assert.Contains("larger than 1 MB", Refused(huge).Message, StringComparison.Ordinal);
+        var padding = TemplateReader.MaxBytes - Encoding.UTF8.GetByteCount(Sample);
+        Assert.Equal("Example Saga", TemplateReader.Parse(Sample + new string(' ', padding)).Name); // exactly 1 MB is accepted
+        Assert.Contains("larger than 1 MB", Refused(Sample + new string(' ', padding + 1)).Message, StringComparison.Ordinal);
         Assert.Contains("description", Refused(Edit(s => s.Replace("\"description\": \"", "\"description\": \"" + new string('x', 2001), StringComparison.Ordinal))).Message, StringComparison.Ordinal);
         Assert.Contains("control characters", Refused(Edit(s => s.Replace("\"Example Saga\",\n  \"description", "\"Example\\u0007Saga\",\n  \"description", StringComparison.Ordinal))).Message, StringComparison.Ordinal);
     }
@@ -346,6 +349,31 @@ public sealed class TemplateTests : IDisposable
         Assert.Empty(export.Template.Titles.Single().Ids);
         Assert.Contains(export.Warnings, w => w.Contains("Home Videos", StringComparison.Ordinal) && w.Contains("by hand", StringComparison.Ordinal));
         Assert.Equal(TitleStatus.Missing, Templates.Preview(TemplateReader.Parse(TemplateReader.Write(export.Template)), _ => true).Titles.Single().Status);
+    }
+
+    [Fact]
+    public async Task AFranchiseTooLargeForATemplateIsRefusedWithTheReason()
+    {
+        // Every order at the franchise limits (20 orders of 500 ranged seasons) is valid as a franchise, but its template would be over 1 MB.
+        var stored = await Existing();
+        var source = stored.Document.Sources[0].Id;
+        var huge = stored.Document with
+        {
+            Views = Enumerable.Range(1, DocumentValidator.MaxViews).Select(v => stored.Document.Views[0] with
+            {
+                Id = Guid.NewGuid(),
+                Name = $"Order {v}",
+                Hidden = false,
+                Nodes = Enumerable.Range(1, DocumentValidator.MaxNodes).Select(n => (ViewNode)new SeasonNode { Id = Guid.NewGuid(), SourceId = source, SeasonNumber = n, FirstEpisode = 10000 + n, LastEpisode = 20000 + n }).ToList()
+            }).ToList()
+        };
+
+        var refusal = Assert.Throws<FranchiseException>(() => TemplateService.Export(huge));
+        Assert.Equal(FranchiseError.Invalid, refusal.Error);
+        Assert.Matches(@"too large to save as a template: the file would be \d+ KB, and a template can be at most 1 MB", refusal.Message);
+
+        // One order of the same size fits easily.
+        Assert.Single(TemplateService.Export(huge with { Views = [huge.Views[0]] }).Template.Orders);
     }
 
     // ---- replacing, adding and undoing

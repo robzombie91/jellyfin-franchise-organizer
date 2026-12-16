@@ -15,9 +15,21 @@ body:
       label: Template
       description: >-
         The template file's contents. It must start with `{` and contain `"format": "franchise-organizer-template"`.
+        Too long for this field (over about 60,000 characters)? Leave it empty and use Template link below.
       render: json
     validations:
-      required: true
+      required: false
+  - type: input
+    id: template-link
+    attributes:
+      label: Template link
+      description: >-
+        Only for large templates. Create a gist at https://gist.github.com with the template file as its only file
+        (a secret gist is fine), then paste its link here, like https://gist.github.com/your-name/0123456789abcdef0123.
+        The revision that is checked is the one published; if you change the gist later, edit this issue so it is checked again.
+      placeholder: https://gist.github.com/your-name/…
+    validations:
+      required: false
   - type: textarea
     id: notes
     attributes:

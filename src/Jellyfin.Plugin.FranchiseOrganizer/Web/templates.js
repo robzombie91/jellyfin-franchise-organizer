@@ -7,6 +7,8 @@ const BASE = 'FranchiseOrganizer/Admin/';
 export const REPO = 'robzombie91/jellyfin-franchise-organizer';
 export const SUBMIT_FORM = `https://github.com/${REPO}/issues/new`;
 export const MAX_PREFILL = 7000; // longer links are refused by browsers or GitHub; the template is copied instead
+export const MAX_PASTE = 60000; // an issue holds at most 65,536 characters, with the form's headings; longer templates go in a gist
+export const GIST_NEW = 'https://gist.github.com/';
 const KIND_LABEL = { series: 'Series', movie: 'Movie', episode: 'Episode' };
 const TYPES = { series: 'Series', movie: 'Movie', episode: 'Episode' };
 
@@ -68,8 +70,9 @@ export function outcome(preview, choices, mode) {
 export function submitLink(template) {
   const title = `Template: ${template.name}`.slice(0, 200);
   const base = `${SUBMIT_FORM}?template=template-submission.yml&title=${encodeURIComponent(title)}`;
-  const full = `${base}&template-json=${encodeURIComponent(JSON.stringify(template, null, 2))}`;
-  return full.length <= MAX_PREFILL ? { url: full, prefilled: true } : { url: base, prefilled: false };
+  const text = JSON.stringify(template, null, 2);
+  const full = `${base}&template-json=${encodeURIComponent(text)}`;
+  return full.length <= MAX_PREFILL ? { url: full, prefilled: true, gist: false } : { url: base, prefilled: false, gist: text.length > MAX_PASTE };
 }
 
 // Library search results ranked as suggestions for a missing title: same kind, then title closeness, then year.
@@ -337,6 +340,15 @@ export async function openShare(ctx) {
       const t = current();
       const text = JSON.stringify(t, null, 2);
       const link = submitLink(t);
+      if (link.gist) {
+        // Too long for an issue: the file goes in a gist, and the form gets its link.
+        download(fileName(t.name), text);
+        window.open(link.url, '_blank', 'noopener,noreferrer');
+        fill(note, `The submission form opened in a new tab. Your template (${Math.ceil(text.length / 1024)} KB) is too long for the form, so it was downloaded: `,
+          h('a', { href: GIST_NEW, target: '_blank', rel: 'noopener noreferrer' }, 'create a gist'),
+          ' with that file as its only file (secret is fine), then paste the gist’s link into the form’s Template link field.');
+        return;
+      }
       let copied = false;
       try { await navigator.clipboard.writeText(text); copied = true; } catch { /* the download below covers it */ }
       if (!link.prefilled && !copied) { download(fileName(t.name), text); }

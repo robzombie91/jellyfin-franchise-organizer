@@ -50,6 +50,10 @@ A franchise template describes a franchise and its viewing orders **without anyt
 }
 ```
 
+## Size
+
+A template file can be up to 1 MB: enough for a franchise at every other limit (100 titles, 20 viewing orders of 500 entries, 5,000 date corrections and hidden episodes per order). One entry can stand for a whole series however many episodes it has, and a viewing order sorted by release date interleaves series by air date without an entry per episode. **Save as template** says so when a franchise would make a larger file.
+
 ## Fields
 
 **Top level** (all required unless noted): `format` (exactly `franchise-organizer-template`), `templateVersion` (1), `name` (1–200 characters), `description` (optional, up to 2,000), `titles` (1–100), `orders` (1–20; the first is the default order).
@@ -95,6 +99,7 @@ Templates other people shared, checked automatically and approved by the maintai
 
 **Submitting.**
 1. Open a franchise, then **Advanced → Save as template… → Submit to the community…**. GitHub's *Submit a franchise template* form opens with your template filled in (or copied to your clipboard if it is too long: paste it into the **Template** field). You need a GitHub account. You can also open the form directly from the repository's **Issues → New issue**.
+   - **Large templates** (long-running shows with years of seasons and many date corrections): an issue holds at most 65,536 characters, so a template over about 60,000 is downloaded instead. Create a [gist](https://gist.github.com) with that file as its only file (secret is fine), and paste the gist's link into the form's **Template link** field, leaving **Template** empty. The gist must be your own. The revision that is checked is the one published: if you change the gist later, edit the issue (any change) so the new revision is checked.
 2. Within a minute a bot comments whether the template passed the checks. If not, edit the issue to fix it; it is checked again on every edit.
 3. A maintainer reviews it and adds the `approved` label. The bot publishes it, comments with its name, and every server can find it.
 

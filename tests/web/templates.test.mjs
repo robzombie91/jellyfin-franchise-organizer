@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { defaultChoices, blocking, choicesPayload, outcome, submitLink, rankSuggestions, differingIds, toTemplateJson, fileName, MAX_PREFILL } from '../../src/Jellyfin.Plugin.FranchiseOrganizer/Web/templates.js';
+import { defaultChoices, blocking, choicesPayload, outcome, submitLink, rankSuggestions, differingIds, toTemplateJson, fileName, MAX_PREFILL, MAX_PASTE } from '../../src/Jellyfin.Plugin.FranchiseOrganizer/Web/templates.js';
 
 const dep = (Entries = 1, Anchors = 0, Dates = 0, HiddenEpisodes = 0) => ({ Entries, Anchors, Dates, HiddenEpisodes });
 const preview = {
@@ -55,6 +55,9 @@ test('a short template is prefilled in the submission form, a long one is not', 
   const long = submitLink(big);
   assert.equal(long.prefilled, false);
   assert.equal(new URL(long.url).searchParams.get('template-json'), null);
+  assert.equal(long.gist, false); // copied and pasted into the form
+  const huge = submitLink({ ...small, description: 'x'.repeat(MAX_PASTE) });
+  assert.deepEqual([huge.prefilled, huge.gist], [false, true]); // too long for an issue: a gist link instead
 });
 
 test('suggestions are the same kind, ranked by title and year, and differing ids are named', () => {

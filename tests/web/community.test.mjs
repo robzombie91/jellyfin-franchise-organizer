@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { readTemplate, parseStrict, extractTemplate, slugFor, canonical, summarize, buildIndex, plain } from '../../tools/templates/lib.mjs';
+import { readTemplate, parseStrict, extractTemplate, extractGistLink, gistTemplate, slugFor, canonical, summarize, buildIndex, plain, MAX_BYTES } from '../../tools/templates/lib.mjs';
 
 const dir = new URL('../templates/', import.meta.url);
 const files = (kind) => readdirSync(new URL(`${kind}/`, dir)).map((f) => [f, readFileSync(new URL(`${kind}/${f}`, dir), 'utf8')]);
@@ -74,4 +74,37 @@ test('the index lists templates with their checksum, counts and summary', () => 
     templates: [{ slug: 'example-saga-12', name: 'Example Saga', description: template.description, titles: 4, orders: 2, sha256: 'a'.repeat(64), issue: 12, votesUp: 2, votesDown: 0, rating: 4.5, ratings: 2, reviews: 1, latestReviews: [], submitter: 'fan', approvedAt: '2026-12-14T00:00:00Z' }]
   });
   assert.equal(canonical(template), `${JSON.stringify(template, null, 2)}\n`);
+});
+
+test('a large template can be linked as a gist, and only a gist', () => {
+  const form = (template, link) => `### Template\n\n${template}\n\n### Template link\n\n${link}\n\n### Notes for users\n\n_No response_`;
+  assert.equal(extractGistLink(form('_No response_', '_No response_')), null);
+  assert.equal(extractTemplate(form('_No response_', 'https://gist.github.com/fan/0123456789abcdef0123')), null); // the link is not taken for a template
+  assert.deepEqual(extractGistLink(form('_No response_', 'https://gist.github.com/fan/0123456789abcdef0123')), { user: 'fan', id: '0123456789abcdef0123', revision: null });
+  assert.deepEqual(extractGistLink(form('', `https://gist.github.com/0123456789abcdef0123456789abcdef/${'a'.repeat(40)}`)), { user: null, id: '0123456789abcdef0123456789abcdef', revision: 'a'.repeat(40) });
+  assert.equal(extractGistLink(form('', 'https://gist.github.com/fan/0123456789abcdef0123#file-x-json')).id, '0123456789abcdef0123');
+  for (const bad of ['https://evil.example/fan/0123456789abcdef0123', 'http://gist.github.com/fan/0123456789abcdef0123', 'https://gist.github.com.evil.example/fan/0123456789abcdef0123', 'https://gist.github.com/fan/../../x', 'https://gist.githubusercontent.com/fan/0123456789abcdef0123/raw']) {
+    assert.match(extractGistLink(form('', bad)).problem, /must be a GitHub gist/, bad);
+  }
+  assert.equal(extractTemplate(form('```json\n{"a":1}\n```', '_No response_')), '{"a":1}');
+});
+
+test('a gist must be the submitter’s own, with one JSON file within the size limit', () => {
+  const rev = 'b'.repeat(40);
+  const gist = (files, owner = 'fan') => ({ owner: { login: owner }, history: [{ version: rev }], files });
+  const one = { 'saga.franchise-template.json': { filename: 'saga.franchise-template.json', size: 10, truncated: false, content: '{}' } };
+  assert.deepEqual(gistTemplate(gist(one), 'Fan'), { content: '{}', revision: rev });
+  assert.equal(gistTemplate(gist(one), 'fan', 'c'.repeat(40)).revision, 'c'.repeat(40)); // a pinned revision is the one asked for
+  assert.match(gistTemplate(gist(one, 'someone-else'), 'fan').problem, /belongs to someone-else/);
+  assert.match(gistTemplate(gist({ ...one, 'b.json': one['saga.franchise-template.json'] }), 'fan').problem, /exactly one file/);
+  assert.match(gistTemplate(gist({ 'x.txt': { ...one['saga.franchise-template.json'], filename: 'x.txt' } }), 'fan').problem, /\.json file/);
+  assert.match(gistTemplate(gist({ 'x.json': { ...one['saga.franchise-template.json'], truncated: true } }), 'fan').problem, /larger than 1 MB/);
+  assert.match(gistTemplate(null, 'fan').problem, /not found/);
+});
+
+test('a template of up to 1 MB is accepted, a larger one is not', () => {
+  const text = readFileSync(new URL('valid/example-saga.json', dir), 'utf8');
+  assert.equal(MAX_BYTES, 1024 * 1024); // the same as TemplateReader.MaxBytes
+  assert.equal(readTemplate(text + ' '.repeat(MAX_BYTES - Buffer.byteLength(text))).problem, undefined);
+  assert.match(readTemplate(text + ' '.repeat(MAX_BYTES - Buffer.byteLength(text) + 1)).problem, /larger than 1 MB/);
 });
