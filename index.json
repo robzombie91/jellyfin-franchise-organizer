@@ -1,6 +1,22 @@
 {
   "format": "franchise-organizer-template-index",
   "indexVersion": 1,
-  "generatedAt": "2026-12-16T00:00:00.000Z",
-  "templates": []
+  "generatedAt": "2026-12-16T16:37:32.638Z",
+  "templates": [
+    {
+      "slug": "avatar-9",
+      "name": "Avatar",
+      "titles": 4,
+      "orders": 1,
+      "sha256": "2b96fc213a42def91103a338ecd7bb31f0571e700a8df33dd130c87e4d3a3d24",
+      "issue": 9,
+      "votesUp": 0,
+      "votesDown": 0,
+      "ratings": 0,
+      "reviews": 0,
+      "latestReviews": [],
+      "submitter": "robzombie91",
+      "approvedAt": "2026-12-16T16:37:32.295Z"
+    }
+  ]
 }

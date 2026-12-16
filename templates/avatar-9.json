@@ -1,0 +1,71 @@
+{
+  "format": "franchise-organizer-template",
+  "templateVersion": 1,
+  "name": "Avatar",
+  "titles": [
+    {
+      "key": "avatar-the-last-airbender",
+      "kind": "series",
+      "title": "Avatar: The Last Airbender",
+      "year": 2005,
+      "ids": {
+        "Imdb": "tt0417299",
+        "Tmdb": "246",
+        "Tvdb": "74852"
+      }
+    },
+    {
+      "key": "avatar-aang-the-last-airbender",
+      "kind": "movie",
+      "title": "Avatar Aang: The Last Airbender",
+      "year": 2026,
+      "ids": {
+        "Imdb": "tt18259538",
+        "Tmdb": "980431"
+      }
+    },
+    {
+      "key": "avatar-seven-havens",
+      "kind": "series",
+      "title": "Avatar: Seven Havens",
+      "year": 2026,
+      "ids": {
+        "Imdb": "tt35854736",
+        "Tmdb": "284833",
+        "Tvdb": "460458"
+      }
+    },
+    {
+      "key": "the-legend-of-korra",
+      "kind": "series",
+      "title": "The Legend of Korra",
+      "year": 2012,
+      "ids": {
+        "Imdb": "tt1695360",
+        "Tmdb": "33880",
+        "Tvdb": "251085"
+      }
+    }
+  ],
+  "orders": [
+    {
+      "name": "Default",
+      "presentation": "grouped",
+      "entries": [
+        {
+          "series": "avatar-the-last-airbender"
+        },
+        {
+          "item": "avatar-aang-the-last-airbender",
+          "category": "movie"
+        },
+        {
+          "series": "the-legend-of-korra"
+        },
+        {
+          "series": "avatar-seven-havens"
+        }
+      ]
+    }
+  ]
+}
