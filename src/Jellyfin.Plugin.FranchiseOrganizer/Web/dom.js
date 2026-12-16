@@ -98,6 +98,14 @@ export const headerBottom = (boxes, viewportHeight) =>
   Math.ceil(Math.max(0, ...(boxes || []).filter((b) => b && b.visible && b.bottom > 0 && b.top < viewportHeight / 2).map((b) => b.bottom)));
 
 // "1 viewing order", "2 viewing orders": the count with its correctly inflected noun.
+// Keeps Tab and Shift+Tab inside an open modal dialog: from the last control Tab wraps to the first, and back. Call from the dialog's keydown handler.
+export function trapTab(e, root) {
+  if (e.key !== 'Tab') { return; }
+  const all = [...root.querySelectorAll('button, input, select, textarea, a[href], [tabindex]:not([tabindex="-1"])')].filter((el) => !el.disabled && !el.hidden && el.getClientRects().length);
+  if (!all.length) { e.preventDefault(); return; }
+  const first = all[0], last = all[all.length - 1], at = document.activeElement;
+  if (e.shiftKey ? at === first || !root.contains(at) : at === last || !root.contains(at)) { e.preventDefault(); (e.shiftKey ? last : first).focus(); }
+}
 export const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 
 // The administrator's uploaded poster or backdrop of a franchise (served only to signed-in users who can see the franchise). The request carries the user's token in

@@ -1,5 +1,5 @@
 // Dashboard workspace. Settings, order drafts and date corrections have separate versioned saves.
-import { BROWSE_MODES as MODE_LIST, h, toast, plural, artworkImage, icon as glyph } from './dom.js';
+import { BROWSE_MODES as MODE_LIST, h, toast, trapTab, plural, artworkImage, icon as glyph } from './dom.js';
 
 const ADMIN = 'FranchiseOrganizer/Admin/';
 const FR = ADMIN + 'Franchises';
@@ -42,8 +42,9 @@ function confirmDialog({ title, text, ok, typed }) {
     const input = typed ? h('input', { type: 'text', class: 'foInput', 'aria-label': `Type ${typed} to confirm`, placeholder: typed }) : null;
     const yes = h('button', { type: 'button', class: 'emby-button raised button-delete', disabled: !!typed, onclick: () => done(true) }, ok);
     input?.addEventListener('input', () => { yes.disabled = input.value !== typed; });
-    const done = (v) => { bg.remove(); resolve(v); };
-    const bg = h('div', { class: 'foWsModal', role: 'dialog', 'aria-modal': 'true', 'aria-label': title, onkeydown: (e) => { if (e.key === 'Escape') { done(false); } } },
+    const opener = document.activeElement;
+    const done = (v) => { bg.remove(); if (opener?.isConnected) { opener.focus(); } resolve(v); };
+    const bg = h('div', { class: 'foWsModal', role: 'dialog', 'aria-modal': 'true', 'aria-label': title, onkeydown: (e) => { if (e.key === 'Escape') { e.stopPropagation(); done(false); } else { trapTab(e, bg); } } },
       h('div', {}, h('h3', {}, title), h('p', {}, text), input, h('div', { class: 'foRowActions' }, yes, h('button', { type: 'button', class: 'emby-button raised', onclick: () => done(false) }, 'Cancel'))));
     document.body.append(bg);
     (input || yes).focus();

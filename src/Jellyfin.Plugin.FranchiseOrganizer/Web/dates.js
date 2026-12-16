@@ -2,7 +2,7 @@
 // builds the chronological timeline with the same engine users get and reports Jellyfin's dates, the date in use, file-name suggestions and advisory warnings.
 // Corrections are ordinary entry date overrides (setEntryOverride), held in a draft (draft.js) with undo and redo, checked by the server, and written only by Save,
 // atomically and with If-Match. Nothing here touches media, NFO files or Jellyfin's metadata. Dates are calendar days: never converted through a time zone.
-import { h, plural, icon as glyph } from './dom.js';
+import { h, plural, trapTab, icon as glyph } from './dom.js';
 import { createDraft } from './draft.js';
 
 const ADMIN = 'FranchiseOrganizer/Admin/Franchises/';
@@ -72,9 +72,10 @@ export function ownDate(view, m) {
 // A three-way question: replace existing dates, keep them, or cancel. Resolves 'replace', 'keep' or null.
 function askReplace(count) {
   return new Promise((resolve) => {
-    const done = (v) => { bg.remove(); resolve(v); };
+    const opener = document.activeElement;
+    const done = (v) => { bg.remove(); if (opener?.isConnected) { opener.focus(); } resolve(v); };
     const first = h('button', { type: 'button', class: 'emby-button raised', onclick: () => done('keep') }, 'Keep my dates');
-    const bg = h('div', { class: 'foWsModal', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Replace your own dates?', onkeydown: (e) => { if (e.key === 'Escape') { done(null); } } },
+    const bg = h('div', { class: 'foWsModal', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Replace your own dates?', onkeydown: (e) => { if (e.key === 'Escape') { e.stopPropagation(); done(null); } else { trapTab(e, bg); } } },
       h('div', {}, h('h3', {}, 'Replace your own dates?'),
         h('p', {}, `${plural(count, 'of the chosen entries already has', 'of the chosen entries already have')} a date you set. Replace ${count === 1 ? 'it' : 'them'}, or change only the others?`),
         h('div', { class: 'foRowActions' }, first, h('button', { type: 'button', class: 'emby-button raised button-delete', onclick: () => done('replace') }, 'Replace them too'),
