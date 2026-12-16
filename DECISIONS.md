@@ -380,7 +380,7 @@ Accepted from the Opus review of the 9.1 checkpoint (`PHASE_9_1_REVIEW.md`). Imp
 - **Rollback:** a franchise that uses ranges is schema 4, which 0.7.3.2 and earlier refuse to load. Remove the ranges (or restore the pre-upgrade backup) before going back.
 
 
-## D-053 · IMPLEMENTED, NOT YET RELEASED (2026-12-16, Phase 9.5.1 and the community collection) · Franchise templates: a data-only file, matched only against your own library
+## D-053 · RELEASED FOR TESTING in 0.7.5.0 (2026-12-16, Phase 9.5.1 and the community collection) · Franchise templates: a data-only file, matched only against your own library
 - **Problem:** building a large franchise (sources, viewing orders, splits, anchors, date fixes) takes hours, and the work cannot be shared: an export (D-030 backup) is full of one server's item IDs and file paths, and restoring it elsewhere would leak those paths and match nothing.
 - **Decision:**
   - **A separate file format**, `franchise-organizer-template`, `templateVersion` 1 (specification: [`docs/templates.md`](docs/templates.md)). It is not a franchise document: it holds no item IDs, file paths, franchise or collection IDs, revisions, artwork, user data, watch state or server settings.

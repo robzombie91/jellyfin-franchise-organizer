@@ -2,10 +2,14 @@
 
 Not every development change is a published release. Check the [GitHub Releases](https://github.com/robzombie91/jellyfin-franchise-organizer/releases) page for tagged builds and downloadable artifacts.
 
-## Unreleased
+## 0.7.5.0 — 2026-12-16
+
+Franchise Organizer 0.7.5.0 is a beta update for Jellyfin 12.4.x. Nothing about storage changes: franchises made from templates are ordinary franchises, read and written as in 0.7.4.x.
 
 - **Franchise templates.** Share a franchise's viewing orders without anything specific to your server. **Save as template** (franchise → Advanced) writes a file with the franchise's titles, matched by TMDB/TVDB/IMDb IDs, and its viewing orders, never paths, item IDs, artwork or users. **Apply a template file** previews it against your library first: each title is found, needs a choice between copies, or is missing (keep it as missing so it appears once you add it, pick a suggested title, or leave it out). Apply it as a new franchise, over an existing one (type its name to confirm), or add its orders to one; **Undo** restores the franchise afterwards.
 - **Community templates.** **Browse community templates** lists templates others shared, with votes, ratings and reviews, and applies them the same way. **Submit to the community** opens a GitHub form with your template filled in; templates are checked automatically and published once the maintainer approves them. Large templates (up to 1 MB, enough for shows that span decades) are submitted as a link to a GitHub gist. Vote with 👍/👎 and review (with `/rate 1-5`) on GitHub. Browsing is the only time the plugin contacts the internet, and only GitHub; nothing about your library is sent.
+- **Privacy:** browsing community templates is the only time the plugin contacts the internet (GitHub only, read-only, nothing about your library is sent). If you never open it, nothing changes.
+- Tests: a background-repair timing test no longer fails on a busy machine.
 
 ## 0.7.4.1 — 2026-12-16
 

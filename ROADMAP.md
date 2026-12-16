@@ -15,7 +15,7 @@ This document describes broad project direction, not a promise that every item i
 - Performance improvements for very large franchises.
 - Additional accessibility and mobile-client testing.
 - Better onboarding and configuration guidance.
-- Franchise templates and a community collection with voting and reviews: built, not yet released (design D-053, [docs/templates.md](docs/templates.md)).
+- Franchise templates and a community collection with voting and reviews: in testing since 0.7.5.0 (design D-053, [docs/templates.md](docs/templates.md)).
 
 ## Compatibility policy
 
