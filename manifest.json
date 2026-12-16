@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "0.7.5.0",
+        "changelog": "Franchise templates: save a franchise's viewing orders as a template (matched by TMDB/TVDB/IMDb IDs, no paths or item IDs) and apply one with a preview against your library: new franchise, replace an existing one, or add its orders, with Undo. Community templates: browse, vote on and review templates others shared, and submit your own through GitHub. Browsing community templates is the only time the plugin contacts the internet (GitHub, read-only). No storage changes from 0.7.4.x.",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://github.com/robzombie91/jellyfin-franchise-organizer/releases/download/v0.7.5.0/FranchiseOrganizer_0.7.5.0.zip",
+        "checksum": "4FC8863714C41F15CC80E1639B362AB5",
+        "timestamp": "2026-12-16T16:16:00Z"
+      },
+      {
         "version": "0.7.4.1",
         "changelog": "Split seasons: each part of a season split by episode range shows its own unwatched count and watched check instead of the whole season's. Admin page dialogs keep keyboard focus inside while open. No storage changes from 0.7.4.0.",
         "targetAbi": "12.4.0.0",
