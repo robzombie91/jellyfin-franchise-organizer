@@ -1,0 +1,281 @@
+{
+  "format": "franchise-organizer-template",
+  "templateVersion": 1,
+  "name": "WWE Universe",
+  "titles": [
+    {
+      "key": "wwe-breakdown-in-your-house",
+      "kind": "movie",
+      "title": "WWE Breakdown: In Your House",
+      "year": 1998,
+      "ids": {
+        "Imdb": "tt0297458",
+        "Tmdb": "214267"
+      }
+    },
+    {
+      "key": "wwe-capital-carnage",
+      "kind": "movie",
+      "title": "WWE Capital Carnage",
+      "year": 1998,
+      "ids": {
+        "Imdb": "tt0311994",
+        "Tmdb": "214293"
+      }
+    },
+    {
+      "key": "wwe-smackdown",
+      "kind": "series",
+      "title": "WWE SmackDown",
+      "year": 1999,
+      "ids": {
+        "Imdb": "tt0227972",
+        "Tmdb": "1549",
+        "Tvdb": "75640"
+      }
+    },
+    {
+      "key": "wwe-fully-loaded-in-your-house",
+      "kind": "movie",
+      "title": "WWE Fully Loaded: In Your House",
+      "year": 1998,
+      "ids": {
+        "Imdb": "tt0311170",
+        "Tmdb": "213364"
+      }
+    },
+    {
+      "key": "wwe-judgment-day-in-your-house",
+      "kind": "movie",
+      "title": "WWE Judgment Day: In Your House",
+      "year": 1998,
+      "ids": {
+        "Imdb": "tt0259099",
+        "Tmdb": "188705"
+      }
+    },
+    {
+      "key": "wwe-king-of-the-ring-1998",
+      "kind": "movie",
+      "title": "WWE King of the Ring 1998",
+      "year": 1998,
+      "ids": {
+        "Imdb": "tt0311996",
+        "Tmdb": "213047"
+      }
+    },
+    {
+      "key": "wwe-no-way-out-2001",
+      "kind": "movie",
+      "title": "WWE No Way Out 2001",
+      "year": 2001,
+      "ids": {
+        "Imdb": "tt0278811",
+        "Tmdb": "209583"
+      }
+    },
+    {
+      "key": "wwe-no-way-out-of-texas-in-your",
+      "kind": "movie",
+      "title": "WWE No Way Out of Texas: In Your House",
+      "year": 1998,
+      "ids": {
+        "Imdb": "tt0234343",
+        "Tmdb": "213323"
+      }
+    },
+    {
+      "key": "wwe-over-the-edge-in-your-house",
+      "kind": "movie",
+      "title": "WWE Over the Edge: In Your House",
+      "year": 1998,
+      "ids": {
+        "Imdb": "tt0311998",
+        "Tmdb": "213359"
+      }
+    },
+    {
+      "key": "wwe-rebellion-2000",
+      "kind": "movie",
+      "title": "WWE Rebellion 2000",
+      "year": 2000,
+      "ids": {
+        "Imdb": "tt0311999",
+        "Tmdb": "215472"
+      }
+    },
+    {
+      "key": "wwe-rock-bottom-in-your-house",
+      "kind": "movie",
+      "title": "WWE Rock Bottom: In Your House",
+      "year": 1998,
+      "ids": {
+        "Imdb": "tt0297461",
+        "Tmdb": "214302"
+      }
+    },
+    {
+      "key": "wwe-royal-rumble-1998",
+      "kind": "movie",
+      "title": "WWE Royal Rumble 1998",
+      "year": 1998,
+      "ids": {
+        "Imdb": "tt0234629",
+        "Tmdb": "32580"
+      }
+    },
+    {
+      "key": "wwe-royal-rumble-2001",
+      "kind": "movie",
+      "title": "WWE Royal Rumble 2001",
+      "year": 2001,
+      "ids": {
+        "Imdb": "tt0274769",
+        "Tmdb": "122907"
+      }
+    },
+    {
+      "key": "wwe-summerslam-1998",
+      "kind": "movie",
+      "title": "WWE SummerSlam 1998",
+      "year": 1998,
+      "ids": {
+        "Imdb": "tt0293944",
+        "Tmdb": "213372"
+      }
+    },
+    {
+      "key": "wwe-survivor-series-1998",
+      "kind": "movie",
+      "title": "WWE Survivor Series 1998",
+      "year": 1998,
+      "ids": {
+        "Imdb": "tt0264068",
+        "Tmdb": "209982"
+      }
+    },
+    {
+      "key": "wwe-survivor-series-2000",
+      "kind": "movie",
+      "title": "WWE Survivor Series 2000",
+      "year": 2000,
+      "ids": {
+        "Imdb": "tt0274118",
+        "Tmdb": "215468"
+      }
+    },
+    {
+      "key": "wwe-wrestlemania-xiv",
+      "kind": "movie",
+      "title": "WWE WrestleMania XIV",
+      "year": 1998,
+      "ids": {
+        "Imdb": "tt0236877",
+        "Tmdb": "58966"
+      }
+    },
+    {
+      "key": "wwe-wrestlemania-x-seven",
+      "kind": "movie",
+      "title": "WWE WrestleMania X-Seven",
+      "year": 2001,
+      "ids": {
+        "Imdb": "tt0282267",
+        "Tmdb": "209740"
+      }
+    },
+    {
+      "key": "wwe-raw",
+      "kind": "series",
+      "title": "WWE Raw",
+      "year": 1993,
+      "ids": {
+        "Imdb": "tt0185103",
+        "Tmdb": "4656",
+        "Tvdb": "76779"
+      }
+    }
+  ],
+  "orders": [
+    {
+      "name": "Default",
+      "presentation": "grouped",
+      "entries": [
+        {
+          "series": "wwe-raw"
+        },
+        {
+          "series": "wwe-smackdown"
+        },
+        {
+          "item": "wwe-breakdown-in-your-house",
+          "category": "movie"
+        },
+        {
+          "item": "wwe-capital-carnage",
+          "category": "movie"
+        },
+        {
+          "item": "wwe-fully-loaded-in-your-house",
+          "category": "movie"
+        },
+        {
+          "item": "wwe-judgment-day-in-your-house",
+          "category": "movie"
+        },
+        {
+          "item": "wwe-king-of-the-ring-1998",
+          "category": "movie"
+        },
+        {
+          "item": "wwe-no-way-out-2001",
+          "category": "movie"
+        },
+        {
+          "item": "wwe-no-way-out-of-texas-in-your",
+          "category": "movie"
+        },
+        {
+          "item": "wwe-over-the-edge-in-your-house",
+          "category": "movie"
+        },
+        {
+          "item": "wwe-rebellion-2000",
+          "category": "movie"
+        },
+        {
+          "item": "wwe-rock-bottom-in-your-house",
+          "category": "movie"
+        },
+        {
+          "item": "wwe-royal-rumble-1998",
+          "category": "movie"
+        },
+        {
+          "item": "wwe-royal-rumble-2001",
+          "category": "movie"
+        },
+        {
+          "item": "wwe-summerslam-1998",
+          "category": "movie"
+        },
+        {
+          "item": "wwe-survivor-series-1998",
+          "category": "movie"
+        },
+        {
+          "item": "wwe-survivor-series-2000",
+          "category": "movie"
+        },
+        {
+          "item": "wwe-wrestlemania-xiv",
+          "category": "movie"
+        },
+        {
+          "item": "wwe-wrestlemania-x-seven",
+          "category": "movie"
+        }
+      ]
+    }
+  ]
+}
