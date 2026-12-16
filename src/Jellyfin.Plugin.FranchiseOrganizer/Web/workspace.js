@@ -249,7 +249,7 @@ export async function open(ctx) {
     const edit = () => {
       if (!canEdit()) { return; }
       const doc = detail;
-      const input = h('input', { type: 'text', value: doc.Name, class: 'foInput', 'aria-label': 'Franchise name', required: true });
+      const input = h('input', { type: 'text', value: doc.Name, class: 'foInput', 'aria-label': 'Franchise name', required: true, maxlength: 200 });
       const dialog = h('dialog', { class: 'foSourceDialog foWorkspace', 'aria-label': 'Rename franchise' });
       const submit = (event) => {
         event.preventDefault();
@@ -566,7 +566,12 @@ export async function open(ctx) {
         h('header', { class: 'foWsHead' }, h('h2', {}, s.Name, ' ', h('span', { class: 'foWsChip warn foWsUnsaved', hidden: !anyDirty() }, 'unsaved')), s.Unresolved ? action(`${s.Unresolved} to review`, () => { tab = 'members'; remember(); draw(); }) : h('span', { class: `foWsChip ${s.Status}` }, STATUS[s.Status])),
         h('div', { class: 'foTabs', role: 'tablist' }, TABS.map(([k, t]) => h('button', { type: 'button', class: `foTab ${k === tab ? 'foActive' : ''}`, role: 'tab', id: `foWsTab-${k}`, 'aria-selected': String(k === tab), tabindex: k === tab ? 0 : -1,
           onclick: () => { tab = k; if (banner?.kind === 'ok') { banner = null; } remember(); draw(); },
-          onkeydown: (e) => { const i = TABS.findIndex((x) => x[0] === tab); const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (step) { tab = TABS[(i + step + TABS.length) % TABS.length][0]; remember(); draw(); container.querySelector(`#foWsTab-${tab}`).focus(); } } }, t))),
+          onkeydown: (e) => {
+            // Arrow keys move between tabs (wrapping); Home and End go to the first and last, as in any tab list.
+            const i = TABS.findIndex((x) => x[0] === tab);
+            const to = e.key === 'ArrowRight' ? (i + 1) % TABS.length : e.key === 'ArrowLeft' ? (i - 1 + TABS.length) % TABS.length : e.key === 'Home' ? 0 : e.key === 'End' ? TABS.length - 1 : -1;
+            if (to >= 0) { e.preventDefault(); tab = TABS[to][0]; remember(); draw(); container.querySelector(`#foWsTab-${tab}`).focus(); }
+          } }, t))),
         h('div', { class: 'foWsPanel', role: 'tabpanel', 'aria-labelledby': `foWsTab-${tab}` }, problemEl(), bannerEl(banner), body),
         h('div', { class: 'foWsSavebar', role: 'region', 'aria-label': 'Unsaved changes', hidden: !isDirty() }, h('span', { class: 'foWsChip warn' }, icon('edit'), ' Unsaved settings'), h('span', { class: 'foHint foWsNeeds', role: 'status' }, missing() || ''), h('span', { style: 'flex:1' }),
           h('button', { type: 'button', class: 'emby-button raised', onclick: () => { draft = JSON.parse(base); dropPreviews(); banner = null; draw(); } }, 'Cancel'),

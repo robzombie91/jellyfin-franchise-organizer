@@ -602,7 +602,9 @@ async function renderFlat(token, body, view, back) {
   const standalone = all.filter(isStandalone);
   const groups = all.filter((s) => s.Kind === 'Group');
   const total = seasons.reduce((n, s) => n + (s.EpisodeCount ?? s.ItemCount ?? s.Item?.ChildCount ?? 0), 0);
-  meta([years(all.map((s) => s.Item)), seasons.length ? plural(seasons.length, 'season') : null, total ? plural(total, 'episode') : null, standalone.length ? plural(standalone.length, standalone.every((s) => s.Category === 'Movie') ? 'movie' : 'movie or special', standalone.every((s) => s.Category === 'Movie') ? 'movies' : 'movies and specials') : null]);
+  // A season split into parts (episode ranges) is still one season.
+  const seasonCount = new Set(seasons.map((s) => s.Item?.Id ?? s.NodeId)).size;
+  meta([years(all.map((s) => s.Item)), seasonCount ? plural(seasonCount, 'season') : null, total ? plural(total, 'episode') : null, standalone.length ? plural(standalone.length, standalone.every((s) => s.Category === 'Movie') ? 'movie' : 'movie or special', standalone.every((s) => s.Category === 'Movie') ? 'movies' : 'movies and specials') : null]);
   if (!all.length) { body.replaceChildren(status('empty', 'Nothing in this view is available to you.')); return; }
   const parts = [];
   const viewer = viewerHere('flat') ? viewerSection(token, view, 'flat', all, next, back) : null;

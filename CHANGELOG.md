@@ -2,6 +2,14 @@
 
 Not every development change is a published release. Check the [GitHub Releases](https://github.com/robzombie91/jellyfin-franchise-organizer/releases) page for tagged builds and downloadable artifacts.
 
+## Unreleased
+
+- **Episode ranges in viewing orders.** A season entry can show part of its season, such as episodes 1–12, so a season can be split around a film or special, or two series can be interleaved. Add a range when adding a season, change it in the entry's settings, or use **Split** on a season row. Sections are named "Season 1 · Episodes 1–12" unless renamed.
+- A franchise that uses a range is saved as schema 4. Earlier versions of the plugin cannot load it: remove the ranges before going back to an earlier version.
+- Admin page: imported franchises now appear in the workspace straight away; the Export download is no longer cancelled early by some browsers; names are limited to 200 characters in the form, as the server already required; Home and End move between the workspace tabs.
+- Viewing-order editor: clearing a date correction in an entry's settings is shown as queued and can no longer be queued twice; dismissing a name prompt with Escape no longer leaves it waiting; a new item placed *before* an episode is no longer labelled "after" in the undo history.
+- The franchise page counts a season split into parts as one season.
+
 ## 0.7.3.2 — 2026-12-14
 
 Franchise Organizer 0.7.3.2 is a beta update for Jellyfin 12.4.x.

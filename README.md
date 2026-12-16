@@ -17,7 +17,7 @@ Franchise Organizer is a Jellyfin server plugin that presents media you already 
 - **Inline episode browser** on the franchise page: a series and season selector with a horizontally scrolling row of episodes, with watched marks, resume progress and Play buttons. Your series and season are remembered.
 - **List and Grid layouts** for the main content of every mode, remembered per user, franchise and mode.
 - **Play, Resume and Next Up** across the whole franchise, with the following episodes queued in viewing order.
-- **Visual viewing-order editor** in the Jellyfin dashboard: drag and drop, groups, hiding episodes or seasons, placing a film or special at an exact point between episodes, several viewing orders per franchise, and a draft with preview, undo and redo before you save.
+- **Visual viewing-order editor** in the Jellyfin dashboard: drag and drop, groups, hiding episodes or seasons, placing a film or special at an exact point between episodes, splitting a season into episode ranges (to interleave series or wrap a season around a film), several viewing orders per franchise, and a draft with preview, undo and redo before you save.
 - **Franchise cards that follow your library's sort, filters and letter picker** (Name, Date added, Release date, Date episode added), on every page of the listing.
 - **Navigation:** Viewing Order and Release Order load more entries as you scroll, with a bar to search the viewing order and jump to a series, season, position or Next Up.
 - **Date diagnostics** for administrators: advisory warnings for Release Order and bulk date corrections, kept in the franchise only (Jellyfin's metadata is never changed).

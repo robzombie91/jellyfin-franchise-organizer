@@ -3,7 +3,7 @@
 // sends the same list in one atomic request with the franchise's ETag. This module draws what the server returns and asks the server before anything is accepted; it
 // holds no ordering rules of its own. Drag and drop (dnd.js), buttons and keys all produce the same operations.
 import { h, plural, icon as glyph } from './dom.js';
-import { createDraft, uuid, flatten, findNode, parentOf, indexOf, sectionOverride, entryOverrides, sourceOf, overrideOp, moveOps, removalEffects, dissolveOps } from './draft.js';
+import { createDraft, uuid, flatten, findNode, parentOf, indexOf, sectionOverride, entryOverrides, sourceOf, sourceItemOf, overrideOp, moveOps, removalEffects, dissolveOps, isRanged, rangeLabel, inRange, splitOps, splitProblem } from './draft.js';
 import { createPicker, fetchSeasons, same } from './picker.js';
 import { openAnchorDialog } from './anchors.js';
 import { enableDrag } from './dnd.js';
@@ -39,7 +39,10 @@ export function describeNode(doc, view, node, names) {
   if (hiddenEps) { chips.push({ text: plural(hiddenEps, 'episode') + ' hidden', tone: 'warn' }); }
   let title = name; let sub = '';
   if (node.type === 'series') { sub = ['Series, all seasons', year].filter(Boolean).join(' · '); }
-  else if (node.type === 'season') { const o = sectionOverride(view, node.Id, null); title = name; sub = [`Season ${node.SeasonNumber}`, o?.DisplayName, year].filter(Boolean).join(' · '); }
+  else if (node.type === 'season') {
+    const o = sectionOverride(view, node.Id, null); title = name; sub = [`Season ${node.SeasonNumber}`, rangeLabel(node), o?.DisplayName, year].filter(Boolean).join(' · ');
+    if (isRanged(node)) { chips.push({ text: 'Part of the season', tone: 'manual' }); }
+  }
   else if (node.type === 'item') {
     sub = [node.Category, item?.Type === 'Episode' ? `S${item.ParentIndexNumber ?? '?'}E${item.IndexNumber ?? '?'}${item.SeriesName ? ' · ' + item.SeriesName : ''}` : '', year].filter(Boolean).join(' · ');
     if (node.Anchor) {
@@ -48,7 +51,7 @@ export function describeNode(doc, view, node, names) {
       chips.push({ text: `${node.Anchor.Placement} S${node.Anchor.Season}E${node.Anchor.Episode} of ${hostName}`, tone: 'anchor' });
     } else { chips.push({ text: 'Own place', tone: 'auto' }); }
   } else if (node.type === 'group') { title = node.Name; sub = `${node.Kind} · ${plural(node.Children.length, 'entry', 'entries')}`; }
-  if (node.type !== 'item' && node.type !== 'group' && !custom && !hiddenSeasons && !hidden) { chips.push({ text: 'Automatic', tone: 'auto' }); }
+  if (node.type !== 'item' && node.type !== 'group' && !custom && !hiddenSeasons && !hidden && !isRanged(node)) { chips.push({ text: 'Automatic', tone: 'auto' }); }
   if (src && src.Status !== 'Resolved') { chips.push({ text: src.Status === 'Missing' ? 'Missing from library' : 'Needs approval', tone: 'bad' }); }
   return { title, sub, chips, hidden, itemId: src?.ItemId || null, kind: node.type };
 }
@@ -150,8 +153,12 @@ export function createOrdersEditor({ franchiseId, detail, names: seedNames, conf
     status: (i) => {
       const v = view(); const nodes = v ? flatten(v) : [];
       const itemOf = (n) => doc().Sources.find((s) => s.SourceId === n.SourceId)?.ItemId;
-      if (i.Type === 'Series') { const seasons = nodes.filter((n) => n.type === 'season' && same(itemOf(n), i.Id)).map((n) => n.SeasonNumber); const all = nodes.some((n) => n.type === 'series' && same(itemOf(n), i.Id)); return { series: all, added: all, note: all ? 'In this order' : seasons.length ? `Seasons ${seasons.join(', ')} in this order` : '' }; }
-      if (i.Type === 'Season') { const a = nodes.some((n) => (n.type === 'season' && same(itemOf(n), i.SeriesId) && n.SeasonNumber === i.IndexNumber) || (n.type === 'series' && same(itemOf(n), i.SeriesId))); return { added: a, note: a ? 'In this order' : '' }; }
+      if (i.Type === 'Series') { const seasons = [...new Set(nodes.filter((n) => n.type === 'season' && same(itemOf(n), i.Id)).map((n) => n.SeasonNumber))]; const all = nodes.some((n) => n.type === 'series' && same(itemOf(n), i.Id)); return { series: all, added: all, note: all ? 'In this order' : seasons.length ? `Seasons ${seasons.join(', ')} in this order` : '' }; }
+      if (i.Type === 'Season') {
+        const parts = nodes.filter((n) => n.type === 'season' && same(itemOf(n), i.SeriesId) && n.SeasonNumber === i.IndexNumber);
+        const a = parts.some((n) => !isRanged(n)) || nodes.some((n) => n.type === 'series' && same(itemOf(n), i.SeriesId));
+        return { added: a, note: a ? 'In this order' : parts.length ? `${parts.map(rangeLabel).join(', ')} in this order` : '' };
+      }
       const a = nodes.some((n) => n.type === 'item' && same(itemOf(n), i.Id)); return { added: a, note: a ? 'In this order' : '' };
     },
     onAdd: (i, how) => add(i, how),
@@ -187,9 +194,14 @@ export function createOrdersEditor({ franchiseId, detail, names: seedNames, conf
     let seasons = [];
     try { seasons = (await fetchSeasons(series.Id)).filter((s) => s.IndexNumber !== null && s.IndexNumber !== undefined); } catch { problem = 'The seasons could not be loaded.'; paintBar(); return; }
     const sel = h('select', { class: 'foInput', 'aria-label': 'Season' }, seasons.map((s) => h('option', { value: s.IndexNumber }, `${s.IndexNumber === 0 ? 'Specials' : 'Season ' + s.IndexNumber}${s.ChildCount ? ` · ${s.ChildCount} episodes` : ''}${s.Name && !/^season \d+$|^specials$/i.test(s.Name) ? ` · ${s.Name}` : ''}`)));
-    const d = dialog(`Add a season of ${series.Name}`, [seasons.length ? sel : h('p', {}, 'This series has no numbered seasons.')], [['Add season', async () => {
+    const [from, to] = rangeFields(null); const err = h('p', { class: 'foWarn', role: 'alert' });
+    const d = dialog(`Add a season of ${series.Name}`, seasons.length ? [sel, h('h4', {}, 'Episodes (optional)'), h('div', { class: 'foFormRow' }, from.label, to.label),
+      h('p', { class: 'foHint' }, 'Leave both empty for the whole season. Give a range, such as 1 to 12, to add part of the season, so a film or another series can sit between its parts.'), err]
+      : [h('p', {}, 'This series has no numbered seasons.')], [['Add season', async () => {
+      const range = readRange(from.input, to.input); if (range.problem) { err.textContent = range.problem; return; }
       d.close(); names[dash(series.Id)] = series;
-      const id = uuid(); const ok = await act(`Add ${series.Name} season ${sel.value}`, [{ Op: 'addNode', ViewId: view().Id, NodeId: id, Type: 'season', ItemId: series.Id, SeasonNumber: Number(sel.value) }], `${series.Name} season ${sel.value} added.`);
+      const label = rangeLabel(range) ? `${series.Name} season ${sel.value}, ${rangeLabel(range).toLowerCase()}` : `${series.Name} season ${sel.value}`;
+      const id = uuid(); const ok = await act(`Add ${label}`, [{ Op: 'addNode', ViewId: view().Id, NodeId: id, Type: 'season', ItemId: series.Id, SeasonNumber: Number(sel.value), FirstEpisode: range.FirstEpisode, LastEpisode: range.LastEpisode }], `${label} added.`);
       if (ok) { focusRow(id); }
     }, seasons.length]]);
   };
@@ -200,7 +212,7 @@ export function createOrdersEditor({ franchiseId, detail, names: seedNames, conf
     names[dash(item.Id)] = item;
     openAnchorDialog({ title: `Place “${item.Name}” between episodes`, itemName: item.Name, series: hosts, current: null, opener: null, onApply: async (a) => {
       const id = uuid();
-      const ok = await act(`Add ${item.Name} after ${a.Season}x${a.Episode}`, [{ Op: 'addNode', ViewId: view().Id, NodeId: id, Type: 'item', ItemId: item.Id, Category: item.Type === 'Movie' ? 'Movie' : 'Special', AnchorSeriesItemId: a.SeriesItemId, AnchorSeason: a.Season, AnchorEpisode: a.Episode, AnchorPlacement: a.Placement }], `${item.Name} added and placed.`);
+      const ok = await act(`Add ${item.Name} ${String(a.Placement || 'After').toLowerCase()} ${a.Season}x${a.Episode}`, [{ Op: 'addNode', ViewId: view().Id, NodeId: id, Type: 'item', ItemId: item.Id, Category: item.Type === 'Movie' ? 'Movie' : 'Special', AnchorSeriesItemId: a.SeriesItemId, AnchorSeason: a.Season, AnchorEpisode: a.Episode, AnchorPlacement: a.Placement }], `${item.Name} added and placed.`);
       if (ok) { focusRow(id); }
     } });
   };
@@ -220,12 +232,62 @@ export function createOrdersEditor({ franchiseId, detail, names: seedNames, conf
       onRemove: () => act(`Remove placement of ${d.title}`, [{ Op: 'clearAnchor', ViewId: view().Id, NodeId: node.Id }], `Placement of ${d.title} removed. It keeps its own place.`) });
   };
 
+  // ---- episode ranges of season entries
+  // Two optional number fields for a range; empty means "from the start" / "to the end".
+  function rangeFields(node) {
+    const mk = (label, value) => { const input = h('input', { class: 'foInput', type: 'number', min: 0, step: 1, size: 6, value: value ?? '', 'aria-label': label, placeholder: label.startsWith('First') ? 'start' : 'end' }); return { input, label: h('label', { class: 'foField' }, h('span', {}, label), input) }; };
+    return [mk('First episode', node?.FirstEpisode), mk('Last episode', node?.LastEpisode)];
+  }
+  function readRange(fromInput, toInput) {
+    const read = (el) => (el.value.trim() === '' ? null : Number(el.value));
+    const FirstEpisode = read(fromInput); const LastEpisode = read(toInput);
+    if ([FirstEpisode, LastEpisode].some((v) => v !== null && (!Number.isInteger(v) || v < 0 || v > 99999))) { return { problem: 'Episode numbers are whole numbers from 0 to 99999.' }; }
+    if (FirstEpisode !== null && LastEpisode !== null && FirstEpisode > LastEpisode) { return { problem: 'The first episode cannot come after the last.' }; }
+    return { FirstEpisode, LastEpisode };
+  }
+  // Split a season entry in two after an episode: the first part stays where it is, the rest becomes a new entry right after it, ready to be moved
+  // (for example, to put a film or another series between the two parts).
+  const splitDialog = async (node) => {
+    const v = view(); const d = describeNode(doc(), v, node, names); const seriesId = sourceItemOf(doc(), node);
+    if (!seriesId) { problem = 'This series is not in the library right now, so its season cannot be split.'; paintBar(); announce(problem); return; }
+    const holder = h('div', {}, h('p', { class: 'foHint' }, 'Loading episodes…')); const err = h('p', { class: 'foWarn', role: 'alert' });
+    let pick = null; // a select of episodes, or a number field when they cannot be listed
+    const x = dialog(`Split ${d.title} · Season ${node.SeasonNumber}${rangeLabel(node) ? ` · ${rangeLabel(node)}` : ''}`, [
+      h('p', {}, 'The first part keeps this entry’s place and settings. The rest becomes a new entry right after it, which you can move anywhere in the order. Nothing in the library changes.'),
+      holder, err], [['Split', () => {
+      const after = pick && pick.value !== '' ? Number(pick.value) : NaN; const why = splitProblem(node, after);
+      if (why) { err.textContent = why; return; }
+      x.close();
+      const id = uuid();
+      act(`Split ${d.title} season ${node.SeasonNumber} after episode ${after}`, splitOps(v, node, after, id, seriesId), `Split after episode ${after}. The second part is the next entry.`).then((ok) => ok && focusRow(id));
+    }]]);
+    try {
+      const season = (await fetchSeasons(seriesId)).find((s) => s.IndexNumber === node.SeasonNumber);
+      const r = season ? await ApiClient.getItems(ApiClient.getCurrentUserId(), { ParentId: season.Id, IncludeItemTypes: 'Episode', SortBy: 'IndexNumber', SortOrder: 'Ascending', Limit: 1000, Fields: 'IndexNumber,IndexNumberEnd' }) : { Items: [] };
+      // The last number of each file in this entry, except the entry's last file: splitting after it would leave nothing for the second part.
+      const files = r.Items.filter((e) => e.IndexNumber !== null && e.IndexNumber !== undefined && inRange(node, e.IndexNumber));
+      const options = files.slice(0, -1).map((e) => h('option', { value: e.IndexNumberEnd ?? e.IndexNumber }, `After E${e.IndexNumber}${e.IndexNumberEnd && e.IndexNumberEnd !== e.IndexNumber ? `–E${e.IndexNumberEnd}` : ''} · ${e.Name || ''}`));
+      if (!options.length) { throw new Error('no episodes'); }
+      pick = h('select', { class: 'foInput', 'aria-label': 'Split after episode' }, options);
+      pick.value = String(files[Math.floor((files.length - 1) / 2)].IndexNumberEnd ?? files[Math.floor((files.length - 1) / 2)].IndexNumber);
+      holder.replaceChildren(h('label', { class: 'foField' }, h('span', {}, 'Split after'), pick));
+    } catch {
+      pick = h('input', { class: 'foInput', type: 'number', min: 0, step: 1, size: 6, 'aria-label': 'Last episode of the first part' });
+      holder.replaceChildren(h('p', { class: 'foHint' }, 'The episodes could not be listed. Enter the number of the last episode of the first part.'), h('label', { class: 'foField' }, h('span', {}, 'Split after episode'), pick));
+    }
+    pick.focus();
+  };
+
   // ---- small dialogs
-  function dialog(title, body, actions, { wide } = {}) {
-    const close = () => { bg.remove(); };
-    const bg = h('div', { class: 'foWsModal', role: 'dialog', 'aria-modal': 'true', 'aria-label': title, onkeydown: (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } } },
+  // onCancel runs when the dialog is dismissed without an action (Cancel, Escape, or a click outside it), so a caller waiting for an answer always gets one.
+  function dialog(title, body, actions, { wide, onCancel } = {}) {
+    const opener = document.activeElement;
+    const close = () => { bg.remove(); if (opener?.isConnected) { opener.focus(); } };
+    const cancel = () => { close(); onCancel?.(); };
+    const bg = h('div', { class: 'foWsModal', role: 'dialog', 'aria-modal': 'true', 'aria-label': title, onkeydown: (e) => { if (e.key === 'Escape') { e.stopPropagation(); cancel(); } },
+      onclick: (e) => { if (onCancel && e.target === bg) { cancel(); } } }, // only a question dialog closes on an outside click: a form would lose what was typed
       h('div', { class: wide ? 'foDialogWide' : '' }, h('h3', {}, title), ...body, h('div', { class: 'foRowActions' },
-        ...actions.map(([t, fn, enabled = true, cls = 'button-submit']) => h('button', { type: 'button', class: `emby-button raised ${cls}`, disabled: !enabled, onclick: fn }, t)), h('button', { type: 'button', class: 'emby-button raised', onclick: close }, 'Cancel'))));
+        ...actions.map(([t, fn, enabled = true, cls = 'button-submit']) => h('button', { type: 'button', class: `emby-button raised ${cls}`, disabled: !enabled, onclick: fn }, t)), h('button', { type: 'button', class: 'emby-button raised', onclick: cancel }, 'Cancel'))));
     document.body.append(bg);
     (bg.querySelector('input, select, textarea') || bg.querySelector('button')).focus();
     return { close, el: bg };
@@ -234,9 +296,7 @@ export function createOrdersEditor({ franchiseId, detail, names: seedNames, conf
     const input = h('input', { type: 'text', class: 'foInput', 'aria-label': label, value, maxlength: 100 });
     const go = () => { if (input.value.trim()) { d.close(); resolve(input.value.trim()); } };
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { go(); } });
-    const d = dialog(title, [h('label', { class: 'foField' }, h('span', {}, label), input)], [[ok, go]]);
-    d.el.addEventListener('click', (e) => { if (e.target === d.el) { d.close(); resolve(null); } });
-    d.el.querySelector('.foRowActions button:last-child').addEventListener('click', () => resolve(null));
+    const d = dialog(title, [h('label', { class: 'foField' }, h('span', {}, label), input)], [[ok, go]], { onCancel: () => resolve(null) });
     input.select();
   });
 
@@ -343,6 +403,12 @@ export function createOrdersEditor({ franchiseId, detail, names: seedNames, conf
     let hideTouched = false; // only an explicit click on "hide episode" changes an episode's visibility
     body.push(h('p', { class: 'foHint' }, 'Nothing here changes the library. These settings only change how this viewing order shows the entry. Leave a field empty to use the library\'s own value.'),
       h('div', { class: 'foFormRow' }, h('label', { class: 'foField' }, h('span', {}, 'Name shown'), dn), h('label', { class: 'foField' }, h('span', {}, 'Number shown'), dnum), h('label', { class: 'foField' }, h('span', {}, 'Position'), pos), h('label', { class: 'foWsMode' }, hid, ' Hidden')));
+    let rangeInputs = null;
+    if (node.type === 'season') {
+      rangeInputs = rangeFields(node); rangeInputs.err = h('p', { class: 'foWarn', role: 'alert' });
+      body.push(h('h4', {}, 'Episodes'), h('div', { class: 'foFormRow' }, rangeInputs[0].label, rangeInputs[1].label), rangeInputs.err,
+        h('p', { class: 'foHint' }, 'Leave both empty to show the whole season. A range shows part of it; add the season again with another range (or use Split) for the rest.'));
+    }
     let label = null;
     if (node.type === 'item') { label = h('select', { class: 'foInput', 'aria-label': 'Label' }, CATEGORIES.map((c) => h('option', { value: c, selected: node.Category === c }, c))); body.push(h('label', { class: 'foField' }, h('span', {}, 'Label'), label)); }
     // season sections of a whole series: hide or rename each season
@@ -367,11 +433,20 @@ export function createOrdersEditor({ franchiseId, detail, names: seedNames, conf
     body.push(h('h4', {}, node.type === 'item' ? 'Sort date' : 'Date correction or hidden episode'),
       h('div', { class: 'foFormRow' }, node.type === 'item' ? null : [eSeason, eEp], eDate, node.type === 'item' ? null : h('label', { class: 'foWsMode' }, eHide, ' hide episode')),
       ...eo.map((x) => h('div', { class: 'foFormRow' }, h('span', {}, `${x.Key.Season != null ? `S${x.Key.Season}E${x.Key.Episode} ` : ''}${x.Date ? x.Date.slice(0, 10) : ''}${x.Hidden ? ' hidden' : ''}`),
-        h('button', { type: 'button', class: 'emby-button raised', onclick: () => { ops.push({ Op: 'setEntryOverride', ViewId: v.Id, NodeId: node.Id, Season: x.Key.Season ?? null, Episode: x.Key.Episode ?? null, Date: null, Hidden: false }); }, 'aria-label': 'Clear this correction' }, 'Clear'))));
+        h('button', { type: 'button', class: 'emby-button raised', 'aria-label': 'Clear this correction', onclick: (e) => {
+          // Queued once, and shown as queued: it is applied with the other changes when Apply is pressed.
+          ops.push({ Op: 'setEntryOverride', ViewId: v.Id, NodeId: node.Id, Season: x.Key.Season ?? null, Episode: x.Key.Episode ?? null, Date: null, Hidden: false });
+          e.currentTarget.disabled = true; e.currentTarget.textContent = 'Cleared on Apply';
+        } }, 'Clear'))));
     const apply = () => {
       const all = [];
       if (o || dn.value || dnum.value !== '' || pos.value !== '' || hid.checked) { all.push(overrideOp(v, node.Id, null, { DisplayName: dn.value || null, DisplayNumber: num(dnum.value), Position: num(pos.value), Hidden: hid.checked })); }
       if (label && label.value !== node.Category) { all.push({ Op: 'updateNode', ViewId: v.Id, NodeId: node.Id, Category: label.value }); }
+      if (rangeInputs) {
+        const range = readRange(rangeInputs[0].input, rangeInputs[1].input);
+        if (range.problem) { rangeInputs.err.textContent = range.problem; rangeInputs[0].input.focus(); return; }
+        if (range.FirstEpisode !== (node.FirstEpisode ?? null) || range.LastEpisode !== (node.LastEpisode ?? null)) { all.push({ Op: 'setEpisodeRange', ViewId: v.Id, NodeId: node.Id, ...range }); }
+      }
       for (const r of seasonRows) { if (r.nm.value !== (r.so?.DisplayName ?? '') || r.hd.checked !== !!r.so?.Hidden) { all.push(overrideOp(v, node.Id, r.n, { DisplayName: r.nm.value || null, Hidden: r.hd.checked })); } }
       const entryOp = entryOverrideOp(v, node, { season: num(eSeason.value), episode: num(eEp.value), date: eDate.value, hidden: eHide.checked, hideTouched });
       if (entryOp) { all.push(entryOp); }
@@ -399,6 +474,7 @@ export function createOrdersEditor({ franchiseId, detail, names: seedNames, conf
       btn('arrow_upward', `Move ${d.title} up`, () => step(node.Id, -1), index === 0 ? 'foDisabled' : ''), btn('arrow_downward', `Move ${d.title} down`, () => step(node.Id, 1), index === count - 1 ? 'foDisabled' : ''),
       btn('drive_file_move', `Move ${d.title} to…`, () => moveDialog([node.Id])),
       node.type === 'item' && !parent ? btn('place', node.Anchor ? `Change where ${d.title} sits between episodes` : `Place ${d.title} between episodes`, () => editAnchor(node)) : null,
+      node.type === 'season' ? btn('call_split', `Split ${d.title} into two parts`, () => splitDialog(node)) : null,
       btn('tune', `Edit settings of ${d.title}`, () => details(node)),
       node.type !== 'group' ? btn(d.hidden ? 'visibility' : 'visibility_off', d.hidden ? `Show ${d.title}` : `Hide ${d.title}`, () => act(`${d.hidden ? 'Show' : 'Hide'} ${d.title}`, hideOps([node.Id], !d.hidden), `${d.title} ${d.hidden ? 'shown' : 'hidden'}.`)) : null,
       node.type === 'group' ? btn('folder_off', `Dissolve group ${d.title}, keeping its entries`, () => dissolve([node.Id])) : null,
