@@ -380,7 +380,7 @@ Accepted from the Opus review of the 9.1 checkpoint (`PHASE_9_1_REVIEW.md`). Imp
 - **Rollback:** a franchise that uses ranges is schema 4, which 0.7.3.2 and earlier refuse to load. Remove the ranges (or restore the pre-upgrade backup) before going back.
 
 
-## D-053 · PROPOSED (2026-12-16, Phase 9.5 design for the user's review; nothing implemented yet) · Franchise templates: a data-only file, matched only against your own library
+## D-053 · IMPLEMENTED, NOT YET RELEASED (2026-12-16, Phase 9.5.1 and the community collection) · Franchise templates: a data-only file, matched only against your own library
 - **Problem:** building a large franchise (sources, viewing orders, splits, anchors, date fixes) takes hours, and the work cannot be shared: an export (D-030 backup) is full of one server's item IDs and file paths, and restoring it elsewhere would leak those paths and match nothing.
 - **Decision:**
   - **A separate file format**, `franchise-organizer-template`, `templateVersion` 1 (specification: [`docs/templates.md`](docs/templates.md)). It is not a franchise document: it holds no item IDs, file paths, franchise or collection IDs, revisions, artwork, user data, watch state or server settings.
@@ -400,18 +400,27 @@ Accepted from the Opus review of the 9.1 checkpoint (`PHASE_9_1_REVIEW.md`). Imp
   - **Preview first.** Nothing is written until **Create franchise**, **Replace** or **Add orders**.
   - **The server re-checks at apply.** The apply request carries the template and the administrator's choices; the server validates and resolves again and does not trust the preview. The result is built through the same `DocumentValidator` and store path as any franchise, then projected like **Create**.
   - **Save as template** on a franchise writes the file from the franchise's sources and orders. A title without provider IDs is kept with a warning: it can only be matched by hand elsewhere.
-  - **Scope of 9.5.1:** the format, Save as template, and applying a template (new, replace or add orders) with preview, suggestions and Undo. The plugin makes **no network requests**: templates travel as files (shared on GitHub or anywhere), downloaded and uploaded by the administrator.
+  - **Scope of 9.5.1:** the format, Save as template, and applying a template (new, replace or add orders) with preview, suggestions and Undo. Templates travel as files (shared on GitHub or anywhere), downloaded and uploaded by the administrator.
+  - **Community collection** (added at the user's request, 2026-12-16; this brings forward what was planned as 9.5.2):
+    - **Submit:** **Save as template → Submit to the community…** opens the repository's *Submit a franchise template* issue form with the template filled in (copied to the clipboard instead when it is too long for a link). No GitHub token is ever held by the plugin; the administrator submits from their own browser and account.
+    - **Checked automatically:** the `community-templates` workflow validates every new or edited submission with the same rules as the plugin (`tools/templates/lib.mjs`; both validators are run against the same files in `tests/templates`) and comments with the result, labelled `template-valid` or `template-invalid`. Submissions are only parsed, never run, and no submitted text reaches a shell command.
+    - **Reviewed by a maintainer:** only an `approved` label from someone with write access publishes (anyone else's is taken off again). A `removed` label unpublishes. Editing a published submission does not change what is published until it is approved again.
+    - **Published to a separate branch, `templates`**, written only by the workflow: `index.json`, `templates/<slug>.json` and `submissions.json`. It shares no history with `main`, so templates never mix with the plugin's code.
+    - **Votes and reviews live on the submission issue:** 👍/👎 reactions are votes (one per person; the submitter's own and bots' are not counted); comments of at least 20 characters are reviews, and `/rate 1`–`/rate 5` in a comment is a rating (each person's latest counts). The workflow recounts them nightly into the index: votes, average rating, number of ratings and reviews, and the latest three reviews as plain text (500 characters at most). Voting and reviewing happen on GitHub, where people have accounts and spam is moderated; the plugin only shows the counts.
+    - **The plugin reads the collection only when an administrator opens _Browse community templates_.** It sends GET requests to `raw.githubusercontent.com/robzombie91/jellyfin-franchise-organizer/templates/`, nothing else, with no query and nothing about the library. Limits: index 1 MB, template 256 KB, 15-second timeout; the index is cached for 10 minutes (**Refresh** skips the cache). Every index entry is checked (slug pattern, SHA-256, counts, plain-text names) and each downloaded template must match its SHA-256 in the index, then goes through the same strict parser and preview as a file. A GitHub outage is reported as unavailable (502) and changes nothing.
 - **Safety requirements** (from the roadmap, made concrete):
   - Strict parsing: unknown properties, duplicate properties, comments and trailing commas are refused, with a clear message. A newer `templateVersion` is refused, not partly read.
   - Limits: file 256 KB; 100 titles (the franchise source limit); 20 orders; 500 entries per order; 5,000 date corrections and hidden episodes per order. Names up to 200 characters, the description up to 2,000, and no control characters.
   - Text from a template is only ever shown as text (never HTML). There are no URLs, scripts, paths or images in the format, so there is nothing to fetch, run or open.
   - Administrator-only endpoints (`RequiresElevation`, as all `Admin` routes). Preview is read-only. Matching runs against the server's own library and only reveals items the administrator can see.
 - **Later phases (each needs its own go-ahead):**
-  - 9.5.2: a community template collection (a separate repository with a review checklist and an automated validator). The plugin still only reads uploaded files.
+  - ~~9.5.2: a community template collection~~ done above, as a branch of this repository rather than a separate one, so the issue form, workflow and validator ship with the plugin's code.
   - 9.5.3: optional external metadata, opt-in and off by default, with its own decision record; no library data leaves the server without explicit consent.
 - **Rejected:**
   - Reusing the backup export as the sharing format: it carries server-specific IDs and paths, and its restore overwrites by ID.
   - Matching by title and year automatically: wrong matches would be silent. Close titles are offered as suggestions for the administrator to confirm.
   - Replacing an existing franchise without a typed confirmation, or merging orders entry by entry: a template's orders are added whole or replace the franchise's, so the result is predictable and the preview can say exactly what changes.
-  - Downloading templates from inside the plugin: a network dependency and a new trust boundary, left to 9.5.2/9.5.3 if wanted.
+  - ~~Downloading templates from inside the plugin~~: accepted for the community collection only, opt-in per click, read-only, checksummed and size-limited (see above).
+  - Voting inside the plugin: it would need a GitHub token on every server or a vote service of our own, and anonymous server votes are trivial to stuff. Votes stay on GitHub, one per account.
+  - Publishing submissions automatically once they pass the checks: the checks prove a template is well formed, not that its order is right or its name appropriate. A maintainer approves each one.
 - **Rollback:** nothing is stored beyond the franchises written from templates, which are ordinary franchises (schema 2–4); a missing reference (no item) reads in earlier versions as a missing title. A replaced franchise can be restored with Undo or from its rolling backups.

@@ -1,6 +1,6 @@
-# Franchise templates (draft, `templateVersion` 1)
+# Franchise templates (`templateVersion` 1)
 
-> Status: **proposed** (D-053). Not implemented yet; this specification is for review.
+> Status: implemented, not yet released (D-053).
 
 A franchise template describes a franchise and its viewing orders **without anything specific to one server**. Anyone can share one; each administrator applies it to their own library, where every title is matched by its provider IDs and the result is previewed before a franchise is created.
 
@@ -64,11 +64,13 @@ A franchise template describes a franchise and its viewing orders **without anyt
 - `{ "item": key, "category": c, "anchor": { "series": key, "season": s, "episode": e, "placement": "after" | "before" } }`: a film, special or single episode; `category` is `movie`, `special`, `ova`, `short`, `featurette` or `other`; `anchor` is optional.
 - `{ "group": name, "kind": "category" | "arc" | "era" | "virtualSeason", "items": [ item entries ] }`.
 
-Optional on series, season and item entries: `name` (section name; on a series entry use `seasonNames`, an object of season number to name), `hidden` (true), and on series and season entries `dates` (season, episode, `YYYY-MM-DD`) and `hiddenEpisodes` (season, episode).
+Optional on series, season and item entries: `name` (section name; on a series entry use `seasonNames`, an object of season number to name) and `hidden` (true). On series and season entries: `dates` (season, episode, `YYYY-MM-DD`) and `hiddenEpisodes` (season, episode); on series entries also `hiddenSeasons` (season numbers). On item entries: `date` (`YYYY-MM-DD`, the date it sorts by in a chronological order).
+
+The file is strict JSON: no comments, no trailing commas, no repeated or unknown properties. Dates must be real days between 1900 and 2200. The same title cannot appear twice in one order (as a whole series and as one of its seasons counts twice), and every key an entry uses must be defined under `titles` with a matching kind.
 
 ## Applying a template
 
-1. **Franchises → Apply template**, and choose the file. Nothing is written yet.
+1. **Templates → Apply a template file…** and choose the file, or **Browse community templates** and pick one. Nothing is written yet.
 2. Choose where it goes: **a new franchise** (the default), **replace an existing franchise** (its sources and viewing orders become the template's; its collection, artwork and settings stay), or **add the template's orders** to an existing franchise.
 3. The preview lists each title:
    - **Found**: matched by its provider IDs.
@@ -82,3 +84,27 @@ Your media, metadata and files are never changed. Suggestions are never used unl
 ## Saving a template
 
 **Save as template** on a franchise downloads its template. Check it before sharing: it contains the franchise name, the titles' names, years and provider IDs, and your viewing orders, and nothing else.
+
+**Save as template** is on the franchise's **Advanced** tab (save or cancel any edits first). **Download template** saves the file; **Submit to the community…** opens the submission form below.
+
+## The community collection
+
+Templates other people shared, checked automatically and approved by the maintainer.
+
+**Browsing.** **Templates → Browse community templates** lists them with their votes, rating and latest reviews. Opening the list is the only time the plugin contacts the internet: it downloads the list (and, when you pick one, the template) from this repository's `templates` branch on `raw.githubusercontent.com`. Nothing about your library or server is sent. A downloaded template must match the checksum in the list, and is previewed against your library like a file.
+
+**Submitting.**
+1. Open a franchise, then **Advanced → Save as template… → Submit to the community…**. GitHub's *Submit a franchise template* form opens with your template filled in (or copied to your clipboard if it is too long: paste it into the **Template** field). You need a GitHub account. You can also open the form directly from the repository's **Issues → New issue**.
+2. Within a minute a bot comments whether the template passed the checks. If not, edit the issue to fix it; it is checked again on every edit.
+3. A maintainer reviews it and adds the `approved` label. The bot publishes it, comments with its name, and every server can find it.
+
+**Voting and reviewing** happen on the template's GitHub issue (**Vote or review on GitHub** in the list):
+- React 👍 or 👎 to the first post to vote. One vote per person; the submitter's own vote is not counted.
+- Comment with your experience to review it, and add `/rate 1` to `/rate 5` anywhere in the comment to rate it. Only your latest rating counts.
+- The list's counts update every night (and whenever a template is published or removed).
+
+**For maintainers.**
+- `approved` publishes or, after an edit, republishes a submission (remove and re-add the label). Only people with write access can approve; anyone else's label is removed.
+- `removed` takes a template out of the collection. Close or lock the issue as usual for spam.
+- The `templates` branch is written only by the workflow. Do not edit it by hand: the nightly run would undo it.
+- Labels are created by the workflow the first time it runs.
