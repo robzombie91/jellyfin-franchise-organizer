@@ -15,7 +15,11 @@ This document describes broad project direction, not a promise that every item i
 - Performance improvements for very large franchises.
 - Additional accessibility and mobile-client testing.
 - Better onboarding and configuration guidance.
-- Franchise templates and a community collection with voting and reviews: in testing since 0.7.5.0 (design D-053, [docs/templates.md](docs/templates.md)).
+- Optional external metadata for templates (Phase 9.5.3): opt-in and off by default; not started.
+
+## Done recently
+
+- Franchise templates and a community collection with voting, reviews, duplicate flagging and a per-person submission limit: released in 0.7.5.0 and 0.7.5.1, closed 2026-12-16 (design D-053, [docs/templates.md](docs/templates.md)).
 
 ## Compatibility policy
 

@@ -1,6 +1,6 @@
 # Franchise templates (`templateVersion` 1)
 
-> Status: new in 0.7.5.0, in testing (D-053).
+> Status: released in 0.7.5.0 (fixes in 0.7.5.1); accepted (D-053).
 
 A franchise template describes a franchise and its viewing orders **without anything specific to one server**. Anyone can share one; each administrator applies it to their own library, where every title is matched by its provider IDs and the result is previewed before a franchise is created.
 

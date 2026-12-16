@@ -380,7 +380,7 @@ Accepted from the Opus review of the 9.1 checkpoint (`PHASE_9_1_REVIEW.md`). Imp
 - **Rollback:** a franchise that uses ranges is schema 4, which 0.7.3.2 and earlier refuse to load. Remove the ranges (or restore the pre-upgrade backup) before going back.
 
 
-## D-053 · RELEASED FOR TESTING in 0.7.5.0 (2026-12-16, Phase 9.5.1 and the community collection) · Franchise templates: a data-only file, matched only against your own library
+## D-053 · ACCEPTED (2026-12-16, released in 0.7.5.0 with fixes in 0.7.5.1; spam and duplicate checks added to the workflow; closed by the user 2026-12-16) · Phase 9.5.1 and the community collection · Franchise templates: a data-only file, matched only against your own library
 - **Problem:** building a large franchise (sources, viewing orders, splits, anchors, date fixes) takes hours, and the work cannot be shared: an export (D-030 backup) is full of one server's item IDs and file paths, and restoring it elsewhere would leak those paths and match nothing.
 - **Decision:**
   - **A separate file format**, `franchise-organizer-template`, `templateVersion` 1 (specification: [`docs/templates.md`](docs/templates.md)). It is not a franchise document: it holds no item IDs, file paths, franchise or collection IDs, revisions, artwork, user data, watch state or server settings.
@@ -415,7 +415,7 @@ Accepted from the Opus review of the 9.1 checkpoint (`PHASE_9_1_REVIEW.md`). Imp
   - Administrator-only endpoints (`RequiresElevation`, as all `Admin` routes). Preview is read-only. Matching runs against the server's own library and only reveals items the administrator can see.
 - **Later phases (each needs its own go-ahead):**
   - ~~9.5.2: a community template collection~~ done above, as a branch of this repository rather than a separate one, so the issue form, workflow and validator ship with the plugin's code.
-  - 9.5.3: optional external metadata, opt-in and off by default, with its own decision record; no library data leaves the server without explicit consent.
+  - 9.5.3 (not started; needs its own go-ahead): optional external metadata, opt-in and off by default, with its own decision record; no library data leaves the server without explicit consent.
 - **Rejected:**
   - Reusing the backup export as the sharing format: it carries server-specific IDs and paths, and its restore overwrites by ID.
   - Matching by title and year automatically: wrong matches would be silent. Close titles are offered as suggestions for the administrator to confirm.
