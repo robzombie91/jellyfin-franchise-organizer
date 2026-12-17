@@ -2,7 +2,9 @@
 
 Not every development change is a published release. Check the [GitHub Releases](https://github.com/robzombie91/jellyfin-franchise-organizer/releases) page for tagged builds and downloadable artifacts.
 
-## Unreleased
+## 1.0.0.4 — 2026-12-17
+
+Collection metadata release. New admin endpoints; no changes to stored franchises or settings.
 
 - **Collection metadata (Appearance tab):** match a franchise's collection to a TMDB collection, the way Identify works on a collection you made yourself.
   - Search TMDB from the new "Collection metadata" card (the franchise's name is filled in), then choose "Use this". Jellyfin downloads that collection's poster, backdrop and description onto the franchise's collection.
