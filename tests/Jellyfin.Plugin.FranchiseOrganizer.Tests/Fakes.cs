@@ -216,6 +216,10 @@ internal sealed class FakeUserLibrary : IUserLibrary
 
     public bool HasBackdrop(Guid itemId) => WithBackdrop.Contains(itemId);
 
+    public Dictionary<Guid, string> Overviews { get; } = [];
+
+    public string? OverviewOf(Guid itemId) => Overviews.GetValueOrDefault(itemId);
+
     public IReadOnlyList<BaseItemDto> Describe(Guid userId, IReadOnlyList<Guid> itemIds)
         => itemIds.Where(Visible.Contains).Select(i => new BaseItemDto
         {

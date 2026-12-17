@@ -70,6 +70,9 @@ public sealed class JellyfinUserLibrary : IUserLibrary
     public bool HasPrimaryImage(Guid itemId) => _libraryManager.GetItemById(itemId)?.HasImage(ImageType.Primary) == true;
 
     /// <inheritdoc />
+    public string? OverviewOf(Guid itemId) => _libraryManager.GetItemById(itemId)?.Overview is { } overview && !string.IsNullOrWhiteSpace(overview) ? overview : null;
+
+    /// <inheritdoc />
     public bool HasBackdrop(Guid itemId) => _libraryManager.GetItemById(itemId)?.HasImage(ImageType.Backdrop) == true;
 
     /// <inheritdoc />

@@ -2,6 +2,17 @@
 
 Not every development change is a published release. Check the [GitHub Releases](https://github.com/robzombie91/jellyfin-franchise-organizer/releases) page for tagged builds and downloadable artifacts.
 
+## 1.0.0.4 — 2026-12-17
+
+Collection metadata release. New admin endpoints; no changes to stored franchises or settings.
+
+- **Collection metadata (Appearance tab):** match a franchise's collection to a TMDB collection, the way Identify works on a collection you made yourself.
+  - Search TMDB from the new "Collection metadata" card (the franchise's name is filled in), then choose "Use this". Jellyfin downloads that collection's poster, backdrop and description onto the franchise's collection.
+  - The franchise page uses them when its poster or backdrop is set to Automatic, and the collection's description when the franchise has none of its own.
+  - The collection keeps the franchise's name (its name is locked against TMDB) and the plugin's marker, so syncing works as before.
+  - Refresh downloads the metadata again; Remove match takes away the match, description and images, and locks the collection again.
+  - Only the franchise's own collection, in Jellyfin's collections folder, can be matched. New admin endpoints: `GET`, `DELETE`, `POST .../Search`, `POST .../Apply` and `POST .../Refresh` under `FranchiseOrganizer/Admin/Franchises/{id}/CollectionMetadata`.
+
 ## 1.0.0.3 — 2026-12-16
 
 Admin page layout release. No storage or API changes.

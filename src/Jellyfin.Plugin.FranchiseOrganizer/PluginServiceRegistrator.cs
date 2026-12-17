@@ -57,6 +57,8 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<ILibraryGateway, JellyfinLibraryGateway>();
         serviceCollection.AddSingleton<IUserLibrary, JellyfinUserLibrary>();
         serviceCollection.AddSingleton<ICollectionGateway, JellyfinCollectionGateway>();
+        serviceCollection.AddSingleton<ICollectionMetadata, JellyfinCollectionMetadata>();
+        serviceCollection.AddSingleton<CollectionMetadataService>();
         serviceCollection.AddSingleton(provider => new LocationProbe(
             provider.GetRequiredService<ILibraryGateway>(),
             TimeSpan.FromSeconds(5),

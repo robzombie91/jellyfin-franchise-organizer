@@ -1,0 +1,220 @@
+using Jellyfin.Plugin.FranchiseOrganizer.Projection;
+using Jellyfin.Plugin.FranchiseOrganizer.Services;
+using MediaBrowser.Controller.Entities;
+using MediaBrowser.Controller.Entities.Movies;
+using MediaBrowser.Controller.Library;
+using MediaBrowser.Controller.Providers;
+using MediaBrowser.Model.Entities;
+using MediaBrowser.Model.IO;
+using MediaBrowser.Model.Providers;
+
+namespace Jellyfin.Plugin.FranchiseOrganizer.Jellyfin;
+
+/// <summary>A collection's metadata through Jellyfin's provider manager, the way the Identify dialog does it.</summary>
+public sealed class JellyfinCollectionMetadata : ICollectionMetadata, IDisposable
+{
+    private readonly ILibraryManager _libraryManager;
+    private readonly IProviderManager _providerManager;
+    private readonly IFileSystem _fileSystem;
+
+    // One metadata change at a time: a refresh reads and writes the whole item.
+    private readonly SemaphoreSlim _gate = new(1, 1);
+
+    /// <summary>Initializes a new instance of the <see cref="JellyfinCollectionMetadata"/> class.</summary>
+    /// <param name="libraryManager">Library manager.</param>
+    /// <param name="providerManager">Provider manager.</param>
+    /// <param name="fileSystem">File system.</param>
+    public JellyfinCollectionMetadata(ILibraryManager libraryManager, IProviderManager providerManager, IFileSystem fileSystem)
+    {
+        _libraryManager = libraryManager;
+        _providerManager = providerManager;
+        _fileSystem = fileSystem;
+    }
+
+    /// <inheritdoc />
+    public CollectionMetadataState? State(Guid collectionId)
+        => Find(collectionId) is { } boxSet
+            ? new CollectionMetadataState(
+                ExternalIds(boxSet.ProviderIds),
+                string.IsNullOrWhiteSpace(boxSet.Overview) ? null : boxSet.Overview,
+                boxSet.HasImage(ImageType.Primary),
+                boxSet.HasImage(ImageType.Backdrop),
+                boxSet.IsLocked)
+            : null;
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<CollectionMatch>> SearchAsync(Guid collectionId, string name, int? year, CancellationToken cancellationToken)
+    {
+        var boxSet = Require(collectionId);
+        var info = boxSet.GetLookupInfo();
+        info.Name = name;
+        info.Year = year;
+        info.ProviderIds = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase); // search by name, not by the current match or the marker
+
+        var results = await _providerManager.GetRemoteSearchResults<BoxSet, BoxSetInfo>(
+            new RemoteSearchQuery<BoxSetInfo> { SearchInfo = info, ItemId = boxSet.Id, IncludeDisabledProviders = true },
+            cancellationToken).ConfigureAwait(false);
+
+        return results
+            .Select(r => new CollectionMatch(r.Name, r.ProductionYear, r.ImageUrl, r.Overview, ExternalIds(r.ProviderIds), r.SearchProviderName))
+            .Where(r => r.ProviderIds.Count > 0)
+            .ToList();
+    }
+
+    /// <inheritdoc />
+    public async Task ApplyAsync(Guid collectionId, CollectionMatch match, bool replaceImages, CancellationToken cancellationToken)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var boxSet = Require(collectionId);
+            var name = boxSet.Name;
+            var marker = boxSet.ProviderIds.GetValueOrDefault(FranchiseExternalId.ProviderKey);
+
+            // A locked item is skipped by every remote provider. The name stays the franchise's: the plugin renames the collection with the franchise.
+            boxSet.IsLocked = false;
+            if (!boxSet.LockedFields.Contains(MetadataField.Name))
+            {
+                boxSet.LockedFields = [.. boxSet.LockedFields, MetadataField.Name];
+            }
+
+            // The new match replaces the old one entirely; only the marker carries over.
+            boxSet.ProviderIds = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (marker is not null) { boxSet.ProviderIds[FranchiseExternalId.ProviderKey] = marker; }
+            foreach (var (key, value) in match.ProviderIds) { boxSet.ProviderIds[key] = value; }
+            await boxSet.UpdateToRepositoryAsync(ItemUpdateType.MetadataEdit, cancellationToken).ConfigureAwait(false);
+
+            var result = new RemoteSearchResult
+            {
+                Name = match.Name,
+                ProductionYear = match.Year,
+                ImageUrl = match.ImageUrl,
+                Overview = match.Overview,
+                SearchProviderName = match.Provider,
+                ProviderIds = match.ProviderIds.ToDictionary(p => p.Key, p => p.Value, StringComparer.OrdinalIgnoreCase)
+            };
+
+            // Exactly what Identify does (ItemLookupController.ApplySearchCriteria).
+            await _providerManager.RefreshFullItem(
+                boxSet,
+                new MetadataRefreshOptions(new DirectoryService(_fileSystem))
+                {
+                    MetadataRefreshMode = MetadataRefreshMode.FullRefresh,
+                    ImageRefreshMode = MetadataRefreshMode.FullRefresh,
+                    ReplaceAllMetadata = true,
+                    ReplaceAllImages = replaceImages,
+                    SearchResult = result,
+                    RemoveOldMetadata = true
+                },
+                cancellationToken).ConfigureAwait(false);
+
+            await Restore(collectionId, name, marker, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task RefreshAsync(Guid collectionId, CancellationToken cancellationToken)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var boxSet = Require(collectionId);
+            if (ExternalIds(boxSet.ProviderIds).Count == 0)
+            {
+                // Without a match, a refresh would search by name and could pick any collection with a similar one.
+                throw new FranchiseException(FranchiseError.Conflict, "The collection has no metadata match to refresh; find a match first.");
+            }
+
+            var name = boxSet.Name;
+            var marker = boxSet.ProviderIds.GetValueOrDefault(FranchiseExternalId.ProviderKey);
+            if (boxSet.IsLocked)
+            {
+                boxSet.IsLocked = false;
+                await boxSet.UpdateToRepositoryAsync(ItemUpdateType.MetadataEdit, cancellationToken).ConfigureAwait(false);
+            }
+
+            await _providerManager.RefreshFullItem(
+                boxSet,
+                new MetadataRefreshOptions(new DirectoryService(_fileSystem))
+                {
+                    MetadataRefreshMode = MetadataRefreshMode.FullRefresh,
+                    ImageRefreshMode = MetadataRefreshMode.FullRefresh,
+                    ReplaceAllMetadata = true,
+                    ReplaceAllImages = false
+                },
+                cancellationToken).ConfigureAwait(false);
+
+            await Restore(collectionId, name, marker, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task ForgetAsync(Guid collectionId, CancellationToken cancellationToken)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var boxSet = Require(collectionId);
+            var marker = boxSet.ProviderIds.GetValueOrDefault(FranchiseExternalId.ProviderKey);
+            boxSet.ProviderIds = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (marker is not null) { boxSet.ProviderIds[FranchiseExternalId.ProviderKey] = marker; }
+            boxSet.Overview = null;
+            boxSet.IsLocked = true;
+
+            // Image files are deleted only where Jellyfin keeps the collection's own files; anything else is only unlinked.
+            var images = boxSet.ImageInfos.ToList();
+            foreach (var image in images.Where(i => i.IsLocalFile && !string.IsNullOrEmpty(i.Path) && IsOwnFile(boxSet, i.Path)))
+            {
+                try { _fileSystem.DeleteFile(image.Path); }
+                catch (IOException) { /* the link goes anyway; a leftover file is harmless */ }
+            }
+
+            boxSet.RemoveImages(images);
+            await boxSet.UpdateToRepositoryAsync(ItemUpdateType.MetadataEdit | ItemUpdateType.ImageUpdate, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <inheritdoc />
+    public void Dispose() => _gate.Dispose();
+
+    // Provider IDs other than the franchise's marker, without empty values.
+    private static Dictionary<string, string> ExternalIds(IReadOnlyDictionary<string, string>? ids)
+        => (ids ?? new Dictionary<string, string>())
+            .Where(p => !string.Equals(p.Key, FranchiseExternalId.ProviderKey, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(p.Value))
+            .ToDictionary(p => p.Key, p => p.Value, StringComparer.OrdinalIgnoreCase);
+
+    // After a refresh: the franchise's name and marker must still be on the collection (the projector finds the collection by its marker).
+    private async Task Restore(Guid collectionId, string name, string? marker, CancellationToken cancellationToken)
+    {
+        if (Find(collectionId) is not { } after) { return; }
+        var changed = false;
+        if (!string.Equals(after.Name, name, StringComparison.Ordinal)) { after.Name = name; changed = true; }
+        if (marker is not null && !string.Equals(after.ProviderIds.GetValueOrDefault(FranchiseExternalId.ProviderKey), marker, StringComparison.Ordinal))
+        {
+            after.ProviderIds[FranchiseExternalId.ProviderKey] = marker;
+            changed = true;
+        }
+
+        if (changed) { await after.UpdateToRepositoryAsync(ItemUpdateType.MetadataEdit, cancellationToken).ConfigureAwait(false); }
+    }
+
+    private bool IsOwnFile(BoxSet boxSet, string path)
+        => (!string.IsNullOrEmpty(boxSet.ContainingFolderPath) && _fileSystem.ContainsSubPath(boxSet.ContainingFolderPath, path))
+            || _fileSystem.ContainsSubPath(boxSet.GetInternalMetadataPath(), path);
+
+    private BoxSet? Find(Guid id) => id == Guid.Empty ? null : _libraryManager.GetItemById(id) as BoxSet;
+
+    private BoxSet Require(Guid id) => Find(id) ?? throw new FranchiseException(FranchiseError.Conflict, "The collection no longer exists.");
+}
