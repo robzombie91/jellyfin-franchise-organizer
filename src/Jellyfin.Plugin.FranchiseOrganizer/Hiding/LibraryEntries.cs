@@ -139,7 +139,8 @@ public sealed class LibraryEntries
         var art = _settings.ArtworkOf(franchiseId);
         Guid? poster = ChosenItem(doc, art.PosterSourceId, _resolver, members, _library.HasPrimaryImage) is { } chosenPoster ? chosenPoster : collection is { } a && _library.HasPrimaryImage(a) ? a : members.Where(_library.HasPrimaryImage).Select(m => (Guid?)m).FirstOrDefault();
         Guid? backdrop = ChosenItem(doc, art.BackdropSourceId, _resolver, members, _library.HasBackdrop) is { } chosenBackdrop ? chosenBackdrop : collection is { } b && _library.HasBackdrop(b) ? b : members.Where(_library.HasBackdrop).Select(m => (Guid?)m).FirstOrDefault();
-        return new FranchisePageInfo(_settings.DescriptionOf(franchiseId), poster, backdrop, members, CustomVersion(franchiseId, art.PosterCustom), CustomVersion(franchiseId, art.BackdropCustom));
+        var description = _settings.DescriptionOf(franchiseId) is { Length: > 0 } own ? own : collection is { } d ? _library.OverviewOf(d) : null; // the collection's own (matched) description when the franchise has none
+        return new FranchisePageInfo(description, poster, backdrop, members, CustomVersion(franchiseId, art.PosterCustom), CustomVersion(franchiseId, art.BackdropCustom));
     }
 
     // The uploaded image's cache-busting version, only if its file is there; otherwise null so the automatic or member artwork is used.

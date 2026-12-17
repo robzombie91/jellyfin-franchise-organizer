@@ -808,3 +808,24 @@ a.foOpen { text-decoration: none; }
 }
 .foApp .foNextUp .foEpImage { box-shadow: 0 0 0 2px var(--fo-accent); }
 @media (prefers-reduced-motion: reduce) { .foApp .foImage, .foApp .foEpImage { transition: none; } .foApp .foCell:hover .foImage, .foApp .foThumb:hover .foImage, .foApp .foEpLink:hover .foEpImage { transform: none; } }
+
+/* Collection metadata (Appearance tab): Identify for the franchise's collection. */
+.foCmStatus { display: flex; gap: 1em; align-items: flex-start; flex-wrap: wrap; }
+.foCmPoster { width: 6.5em; aspect-ratio: 2 / 3; object-fit: cover; border-radius: .3em; display: block; background: rgba(128,128,128,.15); }
+.foCmPoster.empty, .foCmThumb.empty { display: flex; align-items: center; justify-content: center; color: var(--fo-ws-muted); font-size: .8em; text-align: center; }
+.foCmFacts { flex: 1 1 18em; min-width: 0; }
+.foCmFacts > p { margin: 0 0 .4em; }
+.foCmFacts a { color: var(--fo-ws-accent); }
+.foCmOverview { color: var(--fo-ws-muted); margin: .3em 0; max-width: 60em; }
+.foCmOverview.clamp { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.foCmNote { border-left: 3px solid var(--fo-ws-accent); padding-left: .5em; }
+.foCmSearch { margin-top: .8em; border-top: 1px solid var(--fo-ws-line); padding-top: .8em; display: flex; flex-direction: column; gap: .5em; }
+.foCmForm { display: flex; flex-wrap: wrap; gap: .5em; align-items: center; }
+.foCmForm label { display: inline-flex; gap: .4em; align-items: center; white-space: nowrap; }
+.foCmResults:focus { outline: none; }
+.foCmQuery { width: min(22em, 60vw); }
+.foCmResults { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 30em), 1fr)); gap: .5em; max-height: max(24em, 60vh); overflow: auto; }
+.foCmResult { display: flex; gap: .7em; align-items: center; padding: .5em; border: 1px solid var(--fo-ws-line); border-radius: .4em; }
+.foCmThumb { width: 3.6em; aspect-ratio: 2 / 3; object-fit: cover; border-radius: .25em; flex: none; background: rgba(128,128,128,.15); }
+.foCmText { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .15em; }
+.foCmResult > button { flex: none; }

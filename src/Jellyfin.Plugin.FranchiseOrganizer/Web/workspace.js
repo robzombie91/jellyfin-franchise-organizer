@@ -98,6 +98,9 @@ export async function open(ctx) {
   // The date editor (Phase 9.4.2) has its own draft and Save, like the viewing-order editor; it is kept while the administrator visits other tabs.
   let datesEd = null, datesFor = null, datesLoading = null;
   const dropDates = () => { datesEd?.destroy(); datesEd = null; datesFor = null; };
+  // The collection metadata card (Identify for the franchise's collection) acts at once and has no draft; it is kept per franchise so tab switches do not reload it.
+  let metaEd = null, metaFor = null, metaLoading = null;
+  const dropMeta = () => { metaEd?.destroy(); metaEd = null; metaFor = null; };
   const remember = () => { try { sessionStorage.setItem(KEY, JSON.stringify({ id: selected, tab, showDates })); } catch { /* private mode */ } };
   // Announcements go to the workspace's own live region (never to a visible line, so nothing is said twice on screen).
   const live = h('div', { class: 'foWsLive foWsSr', role: 'status', 'aria-live': 'polite' });
@@ -120,6 +123,7 @@ export async function open(ctx) {
     detail = presentation = draft = base = null; dropPreviews();
     if (ordersEd && (ordersFor !== selected || !ordersEd.isDirty())) { dropOrders(); }
     if (datesEd && (datesFor !== selected || !datesEd.isDirty())) { dropDates(); }
+    dropMeta();
     if (!selected) { return; }
     [detail, presentation] = await Promise.all([api('GET', `${FR}/${selected}`), api('GET', `${FR}/${selected}/Presentation`)]);
     const ids = [...new Set(detail.Sources.map((s) => s.ItemId).filter(Boolean))];
@@ -410,6 +414,24 @@ export async function open(ctx) {
     return host;
   };
 
+  // Loaded only when used, like the date editor, so it can never stop the workspace from drawing.
+  const collectionMeta = () => {
+    const host = h('div', { class: 'foCmHost' });
+    const id = selected;
+    if (metaEd && metaFor === id) { metaEd.refresh(); host.append(metaEd.el); return host; }
+    host.append(h('div', { class: 'foWsCard' }, h('h3', {}, 'Collection metadata'), h('p', { class: 'foHint' }, 'Loading…')));
+    (metaLoading ||= import('./collection.js')).then((m) => {
+      if (selected !== id) { return; }
+      if (!metaEd || metaFor !== id) {
+        metaFor = id;
+        metaEd = m.createCollectionMetadata({ franchiseId: id, api, explain, confirm: confirmDialog, presentation: () => presentation,
+          onChanged: (text) => { say(text); loadList().then(() => draw(true)).catch(() => {}); } });
+      }
+      host.replaceChildren(metaEd.el);
+    }).catch(() => { metaLoading = null; host.replaceChildren(h('p', { class: 'foWarn', role: 'alert' }, 'The collection metadata tools could not be loaded.')); });
+    return host;
+  };
+
   const orderTools = () => {
     const switchTo = (datesMode) => { showDates = datesMode; remember(); draw(); };
     const button = (label, datesMode, dirty) => h('button', { type: 'button', class: 'emby-button raised', 'aria-pressed': String(showDates === datesMode), onclick: () => switchTo(datesMode) }, label, dirty ? ' • Unsaved' : '');
@@ -520,14 +542,14 @@ export async function open(ctx) {
         h('select', { id: 'foWsInlineViewer', class: 'foInput', 'aria-describedby': 'foWsInlineViewerHint', onchange: (e) => { d.inlineViewer = e.target.value; touch(); } },
           VIEWER_LIST.map(([v, label]) => h('option', { value: v, selected: d.inlineViewer === v }, label)))),
       h('p', { class: 'foHint', id: 'foWsInlineViewerHint' }, 'Where users can browse episodes inline on the franchise page; elsewhere episodes open on their own page. Nothing is deleted.'));
-    if (!general) { return h('div', { class: 'foWsCard' }, h('h3', {}, 'Artwork'), h('p', { class: 'foHint' }, 'Automatic, taken from one of this franchise’s own series or movies (it follows the member if its file is renamed or moved), or an image you upload. Uploads are kept by this plugin only; no media, metadata or library artwork is ever written.'),
-        slotUi('poster', 'Poster'), slotUi('backdrop', 'Backdrop')); }
+    if (!general) { return h('div', { class: 'foGeneral' }, h('div', { class: 'foWsCard' }, h('h3', {}, 'Artwork'), h('p', { class: 'foHint' }, 'Automatic, taken from one of this franchise’s own series or movies (it follows the member if its file is renamed or moved), or an image you upload. Uploads are kept by this plugin only; no media, metadata or library artwork is ever written.'),
+        slotUi('poster', 'Poster'), slotUi('backdrop', 'Backdrop')), collectionMeta()); }
     return h('div', { class: 'foGeneral' },
       h('div', { class: 'foWsCard' }, nameField(),
         h('details', {}, h('summary', {}, 'Overview, links and sync status'), overview())),
       h('div', { class: 'foWsCard' }, h('h3', {}, 'Description'),
         h('textarea', { class: 'foInput foDescription', rows: 3, maxlength: 4000, 'aria-label': 'Description', oninput: (e) => { d.description = e.target.value; bar(); } }, d.description),
-        h('p', { class: 'foHint' }, 'Left empty, the first member’s own description is shown. Stored in this plugin only.')),
+        h('p', { class: 'foHint' }, 'Left empty, the collection’s description is shown when it is matched on TMDB (Appearance tab), otherwise the first member’s own. Stored in this plugin only.')),
       h('div', { class: 'foWsCard' }, h('h3', {}, 'Library listings'),
         h('p', { class: 'foHint' }, 'Where the media lives is not the same as where the franchise card is shown.'),
         h('label', { class: 'foWsRow' }, h('input', { type: 'checkbox', checked: d.showInLibrary, onchange: (e) => { d.showInLibrary = e.target.checked; if (!d.showInLibrary) { d.hideOriginals = false; } touch(); } }), ' Show the franchise card in library listings'),
@@ -625,5 +647,5 @@ export async function open(ctx) {
   document.addEventListener('click', guard, true);
   container.textContent = 'Loading…';
   await reload();
-  return { reload, isDirty: anyDirty, close: () => { detach(); dropOrders(); dropDates(); }, toast };
+  return { reload, isDirty: anyDirty, close: () => { detach(); dropOrders(); dropDates(); dropMeta(); }, toast };
 }

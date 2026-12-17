@@ -39,6 +39,11 @@ public interface IUserLibrary
     /// <returns>True if it has one.</returns>
     bool HasBackdrop(Guid itemId);
 
+    /// <summary>The item's description (overview), if it has one.</summary>
+    /// <param name="itemId">Item.</param>
+    /// <returns>The description, or null.</returns>
+    string? OverviewOf(Guid itemId) => null;
+
     /// <summary>The subset of items the user may see, checked live (nothing cached).</summary>
     /// <param name="userId">User.</param>
     /// <param name="itemIds">Items.</param>
