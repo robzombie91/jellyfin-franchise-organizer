@@ -1,7 +1,7 @@
 {
   "format": "franchise-organizer-template-index",
   "indexVersion": 1,
-  "generatedAt": "2026-12-19T16:40:57.999Z",
+  "generatedAt": "2026-12-19T16:50:11.618Z",
   "templates": [
     {
       "slug": "avatar-9",
@@ -21,9 +21,9 @@
     {
       "slug": "marvel-cinematic-universe-13",
       "name": "Marvel Cinematic Universe",
-      "titles": 29,
+      "titles": 32,
       "orders": 1,
-      "sha256": "ee2633e0fc06c598e7b614bf3d7b7d39370706e064a7f5922db5af112e5a5379",
+      "sha256": "e1cac7d625e5a463b5304a8742161e1c91955e15a69c9f79584f675b66c06f70",
       "issue": 13,
       "votesUp": 0,
       "votesDown": 0,
@@ -31,7 +31,7 @@
       "reviews": 0,
       "latestReviews": [],
       "submitter": "robzombie91",
-      "approvedAt": "2026-12-16T17:26:09.140Z"
+      "approvedAt": "2026-12-19T16:50:10.059Z"
     },
     {
       "slug": "pokemon-18",

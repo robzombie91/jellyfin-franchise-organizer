@@ -284,6 +284,27 @@
       }
     },
     {
+      "key": "marvel-one-shot-item-47",
+      "kind": "movie",
+      "title": "Marvel One-Shot: Item 47",
+      "year": 2012,
+      "ids": {
+        "Imdb": "tt2247732",
+        "Tmdb": "119569"
+      }
+    },
+    {
+      "key": "marvel-s-agents-of-s-h-i-e-l-d",
+      "kind": "series",
+      "title": "Marvel's Agents of S.H.I.E.L.D.",
+      "year": 2013,
+      "ids": {
+        "Imdb": "tt2364582",
+        "Tmdb": "1403",
+        "Tvdb": "263365"
+      }
+    },
+    {
       "key": "marvel-s-agent-carter",
       "kind": "series",
       "title": "Marvel's Agent Carter",
@@ -292,6 +313,16 @@
         "Imdb": "tt3475734",
         "Tmdb": "61550",
         "Tvdb": "281485"
+      }
+    },
+    {
+      "key": "marvel-one-shot-all-hail-the-kin",
+      "kind": "movie",
+      "title": "Marvel One-Shot: All Hail the King",
+      "year": 2014,
+      "ids": {
+        "Imdb": "tt3438640",
+        "Tmdb": "253980"
       }
     }
   ],
@@ -309,10 +340,7 @@
           "category": "movie"
         },
         {
-          "season": "marvel-s-agent-carter",
-          "number": 1,
-          "first": 1,
-          "last": 7
+          "series": "marvel-s-agent-carter"
         },
         {
           "item": "captain-marvel",
@@ -343,12 +371,44 @@
           "category": "movie"
         },
         {
+          "item": "marvel-one-shot-item-47",
+          "category": "movie"
+        },
+        {
+          "season": "marvel-s-agents-of-s-h-i-e-l-d",
+          "number": 1,
+          "first": 1,
+          "last": 7
+        },
+        {
           "item": "thor-the-dark-world",
           "category": "movie"
         },
         {
+          "season": "marvel-s-agents-of-s-h-i-e-l-d",
+          "number": 1,
+          "first": 8,
+          "last": 12
+        },
+        {
           "item": "iron-man-3",
           "category": "movie"
+        },
+        {
+          "season": "marvel-s-agents-of-s-h-i-e-l-d",
+          "number": 1,
+          "first": 13,
+          "last": 15
+        },
+        {
+          "item": "marvel-one-shot-all-hail-the-kin",
+          "category": "movie"
+        },
+        {
+          "season": "marvel-s-agents-of-s-h-i-e-l-d",
+          "number": 1,
+          "first": 16,
+          "last": 16
         },
         {
           "item": "captain-america-the-winter-soldi",
