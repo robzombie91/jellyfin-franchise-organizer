@@ -1,0 +1,85 @@
+{
+  "format": "franchise-organizer-template",
+  "templateVersion": 1,
+  "name": "Got Talent",
+  "titles": [
+    {
+      "key": "america-s-got-talent",
+      "kind": "series",
+      "title": "America's Got Talent",
+      "year": 2006,
+      "ids": {
+        "Imdb": "tt0759364",
+        "Tmdb": "4551",
+        "Tvdb": "79490"
+      }
+    },
+    {
+      "key": "britain-s-got-talent",
+      "kind": "series",
+      "title": "Britain's Got Talent",
+      "year": 2007,
+      "ids": {
+        "Imdb": "tt1034201",
+        "Tmdb": "11370",
+        "Tvdb": "80727"
+      }
+    },
+    {
+      "key": "america-s-got-talent-the-champio",
+      "kind": "series",
+      "title": "America's Got Talent: The Champions",
+      "year": 2019,
+      "ids": {
+        "Imdb": "tt8510328",
+        "Tmdb": "158354",
+        "Tvdb": "353433"
+      }
+    },
+    {
+      "key": "america-s-got-talent-extreme",
+      "kind": "series",
+      "title": "America's Got Talent: Extreme",
+      "year": 2022,
+      "ids": {
+        "Imdb": "tt15533092",
+        "Tmdb": "156130",
+        "Tvdb": "404479"
+      }
+    },
+    {
+      "key": "america-s-got-talent-all-stars",
+      "kind": "series",
+      "title": "America's Got Talent: All-Stars",
+      "year": 2023,
+      "ids": {
+        "Imdb": "tt22525742",
+        "Tmdb": "214113",
+        "Tvdb": "426931"
+      }
+    }
+  ],
+  "orders": [
+    {
+      "name": "Default",
+      "presentation": "grouped",
+      "entries": [
+        {
+          "series": "america-s-got-talent"
+        },
+        {
+          "series": "britain-s-got-talent"
+        },
+        {
+          "series": "america-s-got-talent-the-champio"
+        },
+        {
+          "series": "america-s-got-talent-extreme"
+        },
+        {
+          "series": "america-s-got-talent-all-stars"
+        }
+      ]
+    }
+  ]
+}

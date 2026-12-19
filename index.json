@@ -1,7 +1,7 @@
 {
   "format": "franchise-organizer-template-index",
   "indexVersion": 1,
-  "generatedAt": "2026-12-19T16:52:30.505Z",
+  "generatedAt": "2026-12-19T16:53:52.213Z",
   "templates": [
     {
       "slug": "avatar-9",
@@ -17,6 +17,21 @@
       "latestReviews": [],
       "submitter": "robzombie91",
       "approvedAt": "2026-12-16T16:37:32.295Z"
+    },
+    {
+      "slug": "got-talent-25",
+      "name": "Got Talent",
+      "titles": 5,
+      "orders": 1,
+      "sha256": "d24ae715a97c9d19efb55a5acb0803107dadd59997aa9d15a10fd806716fdcda",
+      "issue": 25,
+      "votesUp": 0,
+      "votesDown": 0,
+      "ratings": 0,
+      "reviews": 0,
+      "latestReviews": [],
+      "submitter": "robzombie91",
+      "approvedAt": "2026-12-19T16:53:50.958Z"
     },
     {
       "slug": "marvel-cinematic-universe-24",
