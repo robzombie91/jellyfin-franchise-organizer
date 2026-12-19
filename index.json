@@ -1,7 +1,7 @@
 {
   "format": "franchise-organizer-template-index",
   "indexVersion": 1,
-  "generatedAt": "2026-12-16T21:51:13.785Z",
+  "generatedAt": "2026-12-19T16:40:57.999Z",
   "templates": [
     {
       "slug": "avatar-9",
@@ -51,9 +51,9 @@
     {
       "slug": "wwe-universe-17",
       "name": "WWE Universe",
-      "titles": 19,
+      "titles": 43,
       "orders": 1,
-      "sha256": "dcdead4d623b0d85764c9cc7142b4bf839cbcd5950f3f69e1c5c9c9c13c5ad6a",
+      "sha256": "2e3bbd099cd9103c920815989692483ece6bd31856d11b36d138d82d10363a06",
       "issue": 17,
       "votesUp": 0,
       "votesDown": 0,
@@ -61,7 +61,7 @@
       "reviews": 0,
       "latestReviews": [],
       "submitter": "robzombie91",
-      "approvedAt": "2026-12-16T21:48:23.974Z"
+      "approvedAt": "2026-12-19T16:40:56.580Z"
     }
   ]
 }

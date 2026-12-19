@@ -194,6 +194,245 @@
         "Tmdb": "4656",
         "Tvdb": "76779"
       }
+    },
+    {
+      "key": "wwe-armageddon-2002",
+      "kind": "movie",
+      "title": "WWE Armageddon 2002",
+      "year": 2002,
+      "ids": {
+        "Imdb": "tt0344537",
+        "Tmdb": "215986"
+      }
+    },
+    {
+      "key": "wwe-backlash-2001",
+      "kind": "movie",
+      "title": "WWE Backlash 2001",
+      "year": 2001,
+      "ids": {
+        "Imdb": "tt2444950",
+        "Tmdb": "215508"
+      }
+    },
+    {
+      "key": "wwe-backlash-2002",
+      "kind": "movie",
+      "title": "WWE Backlash 2002",
+      "year": 2002,
+      "ids": {
+        "Imdb": "tt0314864",
+        "Tmdb": "215882"
+      }
+    },
+    {
+      "key": "wwe-global-warning",
+      "kind": "movie",
+      "title": "WWE Global Warning",
+      "year": 2002,
+      "ids": {
+        "Imdb": "tt0406323",
+        "Tmdb": "215988"
+      }
+    },
+    {
+      "key": "wwe-insurrextion-2001",
+      "kind": "movie",
+      "title": "WWE Insurrextion 2001",
+      "year": 2001,
+      "ids": {
+        "Imdb": "tt0311993",
+        "Tmdb": "215683"
+      }
+    },
+    {
+      "key": "wwe-insurrextion-2002",
+      "kind": "movie",
+      "title": "WWE Insurrextion 2002",
+      "year": 2002,
+      "ids": {
+        "Imdb": "tt0316874",
+        "Tmdb": "215886"
+      }
+    },
+    {
+      "key": "wwe-invasion",
+      "kind": "movie",
+      "title": "WWE InVasion",
+      "year": 2001,
+      "ids": {
+        "Imdb": "tt0290671",
+        "Tmdb": "215694"
+      }
+    },
+    {
+      "key": "wwe-judgment-day-2001",
+      "kind": "movie",
+      "title": "WWE Judgment Day 2001",
+      "year": 2001,
+      "ids": {
+        "Imdb": "tt0292730",
+        "Tmdb": "215687"
+      }
+    },
+    {
+      "key": "wwe-judgment-day-2002",
+      "kind": "movie",
+      "title": "WWE Judgment Day 2002",
+      "year": 2002,
+      "ids": {
+        "Imdb": "tt0316875",
+        "Tmdb": "215889"
+      }
+    },
+    {
+      "key": "wwe-king-of-the-ring-2001",
+      "kind": "movie",
+      "title": "WWE King of the Ring 2001",
+      "year": 2001,
+      "ids": {
+        "Imdb": "tt0292731",
+        "Tmdb": "215690"
+      }
+    },
+    {
+      "key": "wwe-king-of-the-ring-2002",
+      "kind": "movie",
+      "title": "WWE King of the Ring 2002",
+      "year": 2002,
+      "ids": {
+        "Imdb": "tt0316876",
+        "Tmdb": "215891"
+      }
+    },
+    {
+      "key": "wwe-no-mercy-2001",
+      "kind": "movie",
+      "title": "WWE No Mercy 2001",
+      "year": 2001,
+      "ids": {
+        "Imdb": "tt0295013",
+        "Tmdb": "215708"
+      }
+    },
+    {
+      "key": "wwe-no-mercy-2002",
+      "kind": "movie",
+      "title": "WWE No Mercy 2002",
+      "year": 2002,
+      "ids": {
+        "Imdb": "tt0338542",
+        "Tmdb": "215980"
+      }
+    },
+    {
+      "key": "wwe-no-way-out-2002",
+      "kind": "movie",
+      "title": "WWE No Way Out 2002",
+      "year": 2002,
+      "ids": {
+        "Imdb": "tt0307643",
+        "Tmdb": "215866"
+      }
+    },
+    {
+      "key": "wwe-rebellion-2002",
+      "kind": "movie",
+      "title": "WWE Rebellion 2002",
+      "year": 2002,
+      "ids": {
+        "Imdb": "tt0406327",
+        "Tmdb": "215982"
+      }
+    },
+    {
+      "key": "wwe-royal-rumble-2002",
+      "kind": "movie",
+      "title": "WWE Royal Rumble 2002",
+      "year": 2002,
+      "ids": {
+        "Imdb": "tt0304645",
+        "Tmdb": "122912"
+      }
+    },
+    {
+      "key": "wwe-summerslam-2001",
+      "kind": "movie",
+      "title": "WWE SummerSlam 2001",
+      "year": 2001,
+      "ids": {
+        "Imdb": "tt0292705",
+        "Tmdb": "215700"
+      }
+    },
+    {
+      "key": "wwe-summerslam-2002",
+      "kind": "movie",
+      "title": "WWE SummerSlam 2002",
+      "year": 2002,
+      "ids": {
+        "Imdb": "tt0330944",
+        "Tmdb": "84677"
+      }
+    },
+    {
+      "key": "wwe-super-tuesday",
+      "kind": "movie",
+      "title": "WWE Super Tuesday",
+      "year": 2002,
+      "ids": {
+        "Tmdb": "988469"
+      }
+    },
+    {
+      "key": "wwe-survivor-series-2001",
+      "kind": "movie",
+      "title": "WWE Survivor Series 2001",
+      "year": 2001,
+      "ids": {
+        "Imdb": "tt0300533",
+        "Tmdb": "62548"
+      }
+    },
+    {
+      "key": "wwe-survivor-series-2002",
+      "kind": "movie",
+      "title": "WWE Survivor Series 2002",
+      "year": 2002,
+      "ids": {
+        "Imdb": "tt0339752",
+        "Tmdb": "84680"
+      }
+    },
+    {
+      "key": "wwe-unforgiven-2001",
+      "kind": "movie",
+      "title": "WWE Unforgiven 2001",
+      "year": 2001,
+      "ids": {
+        "Imdb": "tt0295015",
+        "Tmdb": "209855"
+      }
+    },
+    {
+      "key": "wwe-unforgiven-2002",
+      "kind": "movie",
+      "title": "WWE Unforgiven 2002",
+      "year": 2002,
+      "ids": {
+        "Imdb": "tt0337745",
+        "Tmdb": "215921"
+      }
+    },
+    {
+      "key": "wwe-vengeance-2001",
+      "kind": "movie",
+      "title": "WWE Vengeance 2001",
+      "year": 2001,
+      "ids": {
+        "Imdb": "tt0303205",
+        "Tmdb": "215728"
+      }
     }
   ],
   "orders": [
@@ -273,6 +512,102 @@
         },
         {
           "item": "wwe-wrestlemania-x-seven",
+          "category": "movie"
+        },
+        {
+          "item": "wwe-armageddon-2002",
+          "category": "movie"
+        },
+        {
+          "item": "wwe-backlash-2001",
+          "category": "movie"
+        },
+        {
+          "item": "wwe-backlash-2002",
+          "category": "movie"
+        },
+        {
+          "item": "wwe-global-warning",
+          "category": "movie"
+        },
+        {
+          "item": "wwe-insurrextion-2001",
+          "category": "movie"
+        },
+        {
+          "item": "wwe-insurrextion-2002",
+          "category": "movie"
+        },
+        {
+          "item": "wwe-invasion",
+          "category": "movie"
+        },
+        {
+          "item": "wwe-judgment-day-2001",
+          "category": "movie"
+        },
+        {
+          "item": "wwe-judgment-day-2002",
+          "category": "movie"
+        },
+        {
+          "item": "wwe-king-of-the-ring-2001",
+          "category": "movie"
+        },
+        {
+          "item": "wwe-king-of-the-ring-2002",
+          "category": "movie"
+        },
+        {
+          "item": "wwe-no-mercy-2001",
+          "category": "movie"
+        },
+        {
+          "item": "wwe-no-mercy-2002",
+          "category": "movie"
+        },
+        {
+          "item": "wwe-no-way-out-2002",
+          "category": "movie"
+        },
+        {
+          "item": "wwe-rebellion-2002",
+          "category": "movie"
+        },
+        {
+          "item": "wwe-royal-rumble-2002",
+          "category": "movie"
+        },
+        {
+          "item": "wwe-summerslam-2001",
+          "category": "movie"
+        },
+        {
+          "item": "wwe-summerslam-2002",
+          "category": "movie"
+        },
+        {
+          "item": "wwe-super-tuesday",
+          "category": "movie"
+        },
+        {
+          "item": "wwe-survivor-series-2001",
+          "category": "movie"
+        },
+        {
+          "item": "wwe-survivor-series-2002",
+          "category": "movie"
+        },
+        {
+          "item": "wwe-unforgiven-2001",
+          "category": "movie"
+        },
+        {
+          "item": "wwe-unforgiven-2002",
+          "category": "movie"
+        },
+        {
+          "item": "wwe-vengeance-2001",
           "category": "movie"
         }
       ]
