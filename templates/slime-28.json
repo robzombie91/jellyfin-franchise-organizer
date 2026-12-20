@@ -1,0 +1,57 @@
+{
+  "format": "franchise-organizer-template",
+  "templateVersion": 1,
+  "name": "Slime",
+  "titles": [
+    {
+      "key": "that-time-i-got-reincarnated-as",
+      "kind": "series",
+      "title": "That Time I Got Reincarnated as a Slime",
+      "year": 2018,
+      "ids": {
+        "Imdb": "tt9054364",
+        "Tmdb": "82684",
+        "Tvdb": "352408"
+      }
+    },
+    {
+      "key": "that-time-i-got-reincarnated-as-2",
+      "kind": "movie",
+      "title": "That Time I Got Reincarnated as a Slime the Movie: Scarlet Bond",
+      "year": 2022,
+      "ids": {
+        "Imdb": "tt15467380",
+        "Tmdb": "876792"
+      }
+    },
+    {
+      "key": "that-time-i-got-reincarnated-as-3",
+      "kind": "movie",
+      "title": "That Time I Got Reincarnated as a Slime the Movie: Tears of the Azure Sea",
+      "year": 2026,
+      "ids": {
+        "Imdb": "tt38650409",
+        "Tmdb": "1363974"
+      }
+    }
+  ],
+  "orders": [
+    {
+      "name": "Default",
+      "presentation": "grouped",
+      "entries": [
+        {
+          "series": "that-time-i-got-reincarnated-as"
+        },
+        {
+          "item": "that-time-i-got-reincarnated-as-2",
+          "category": "movie"
+        },
+        {
+          "item": "that-time-i-got-reincarnated-as-3",
+          "category": "movie"
+        }
+      ]
+    }
+  ]
+}

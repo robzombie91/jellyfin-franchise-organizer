@@ -1,7 +1,7 @@
 {
   "format": "franchise-organizer-template-index",
   "indexVersion": 1,
-  "generatedAt": "2026-12-20T00:32:54.630Z",
+  "generatedAt": "2026-12-20T00:33:59.206Z",
   "templates": [
     {
       "slug": "avatar-9",
@@ -77,6 +77,21 @@
       "latestReviews": [],
       "submitter": "robzombie91",
       "approvedAt": "2026-12-16T21:51:12.729Z"
+    },
+    {
+      "slug": "slime-28",
+      "name": "Slime",
+      "titles": 3,
+      "orders": 1,
+      "sha256": "c65d114baef90fec6b43581d4f318e95e3882e801cc5b6ad4ee7e663bd9fa84c",
+      "issue": 28,
+      "votesUp": 0,
+      "votesDown": 0,
+      "ratings": 0,
+      "reviews": 0,
+      "latestReviews": [],
+      "submitter": "robzombie91",
+      "approvedAt": "2026-12-20T00:33:57.684Z"
     },
     {
       "slug": "wwe-universe-17",
