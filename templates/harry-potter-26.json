@@ -1,0 +1,127 @@
+{
+  "format": "franchise-organizer-template",
+  "templateVersion": 1,
+  "name": "Harry Potter",
+  "titles": [
+    {
+      "key": "harry-potter-and-the-chamber-of",
+      "kind": "movie",
+      "title": "Harry Potter and the Chamber of Secrets",
+      "year": 2002,
+      "ids": {
+        "Imdb": "tt0295297",
+        "Tmdb": "672"
+      }
+    },
+    {
+      "key": "harry-potter-and-the-deathly-hal",
+      "kind": "movie",
+      "title": "Harry Potter and the Deathly Hallows: Part 1",
+      "year": 2010,
+      "ids": {
+        "Imdb": "tt0926084",
+        "Tmdb": "12444"
+      }
+    },
+    {
+      "key": "harry-potter-and-the-deathly-hal-2",
+      "kind": "movie",
+      "title": "Harry Potter and the Deathly Hallows: Part 2",
+      "year": 2011,
+      "ids": {
+        "Imdb": "tt1201607",
+        "Tmdb": "12445"
+      }
+    },
+    {
+      "key": "harry-potter-and-the-goblet-of-f",
+      "kind": "movie",
+      "title": "Harry Potter and the Goblet of Fire",
+      "year": 2005,
+      "ids": {
+        "Imdb": "tt0330373",
+        "Tmdb": "674"
+      }
+    },
+    {
+      "key": "harry-potter-and-the-half-blood",
+      "kind": "movie",
+      "title": "Harry Potter and the Half-Blood Prince",
+      "year": 2009,
+      "ids": {
+        "Imdb": "tt0417741",
+        "Tmdb": "767"
+      }
+    },
+    {
+      "key": "harry-potter-and-the-order-of-th",
+      "kind": "movie",
+      "title": "Harry Potter and the Order of the Phoenix",
+      "year": 2007,
+      "ids": {
+        "Imdb": "tt0373889",
+        "Tmdb": "675"
+      }
+    },
+    {
+      "key": "harry-potter-and-the-philosopher",
+      "kind": "movie",
+      "title": "Harry Potter and the Philosopher's Stone",
+      "year": 2001,
+      "ids": {
+        "Imdb": "tt0241527",
+        "Tmdb": "671"
+      }
+    },
+    {
+      "key": "harry-potter-and-the-prisoner-of",
+      "kind": "movie",
+      "title": "Harry Potter and the Prisoner of Azkaban",
+      "year": 2004,
+      "ids": {
+        "Imdb": "tt0304141",
+        "Tmdb": "673"
+      }
+    }
+  ],
+  "orders": [
+    {
+      "name": "Default",
+      "presentation": "grouped",
+      "entries": [
+        {
+          "item": "harry-potter-and-the-philosopher",
+          "category": "movie"
+        },
+        {
+          "item": "harry-potter-and-the-chamber-of",
+          "category": "movie"
+        },
+        {
+          "item": "harry-potter-and-the-prisoner-of",
+          "category": "movie"
+        },
+        {
+          "item": "harry-potter-and-the-goblet-of-f",
+          "category": "movie"
+        },
+        {
+          "item": "harry-potter-and-the-order-of-th",
+          "category": "movie"
+        },
+        {
+          "item": "harry-potter-and-the-half-blood",
+          "category": "movie"
+        },
+        {
+          "item": "harry-potter-and-the-deathly-hal",
+          "category": "movie"
+        },
+        {
+          "item": "harry-potter-and-the-deathly-hal-2",
+          "category": "movie"
+        }
+      ]
+    }
+  ]
+}

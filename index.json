@@ -1,7 +1,7 @@
 {
   "format": "franchise-organizer-template-index",
   "indexVersion": 1,
-  "generatedAt": "2026-12-19T16:53:52.213Z",
+  "generatedAt": "2026-12-20T00:32:54.630Z",
   "templates": [
     {
       "slug": "avatar-9",
@@ -32,6 +32,21 @@
       "latestReviews": [],
       "submitter": "robzombie91",
       "approvedAt": "2026-12-19T16:53:50.958Z"
+    },
+    {
+      "slug": "harry-potter-26",
+      "name": "Harry Potter",
+      "titles": 8,
+      "orders": 1,
+      "sha256": "e263241b7a7d223dec419e6d504f3236c5c871ca1671f05332534ab30ec25709",
+      "issue": 26,
+      "votesUp": 0,
+      "votesDown": 0,
+      "ratings": 0,
+      "reviews": 0,
+      "latestReviews": [],
+      "submitter": "robzombie91",
+      "approvedAt": "2026-12-20T00:32:53.361Z"
     },
     {
       "slug": "marvel-cinematic-universe-24",
