@@ -1,7 +1,7 @@
 {
   "format": "franchise-organizer-template-index",
   "indexVersion": 1,
-  "generatedAt": "2026-12-21T03:23:30.847Z",
+  "generatedAt": "2026-12-21T03:27:15.977Z",
   "templates": [
     {
       "slug": "avatar-9",
@@ -51,9 +51,10 @@
     {
       "slug": "marvel-cinematic-universe-24",
       "name": "Marvel Cinematic Universe",
-      "titles": 32,
+      "description": "Every Marvel Studios film and Disney+ series through Avengers: Doomsday (2026), with the One-Shots, Agent Carter and all of Agents of S.H.I.E.L.D., in story order. Agents of S.H.I.E.L.D. is split around the films it ties into; after Endgame the order follows Disney+'s timeline order where it gives one, otherwise release order.",
+      "titles": 63,
       "orders": 1,
-      "sha256": "e1cac7d625e5a463b5304a8742161e1c91955e15a69c9f79584f675b66c06f70",
+      "sha256": "6196d0feab4e6dbc96f47a12e93327381589dda6889ddc311864e69c13668774",
       "issue": 24,
       "votesUp": 0,
       "votesDown": 0,
@@ -61,7 +62,7 @@
       "reviews": 0,
       "latestReviews": [],
       "submitter": "robzombie91",
-      "approvedAt": "2026-12-19T16:51:43.427Z"
+      "approvedAt": "2026-12-21T03:27:14.335Z"
     },
     {
       "slug": "pokemon-18",

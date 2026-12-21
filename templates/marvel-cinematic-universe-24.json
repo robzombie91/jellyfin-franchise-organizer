@@ -2,6 +2,7 @@
   "format": "franchise-organizer-template",
   "templateVersion": 1,
   "name": "Marvel Cinematic Universe",
+  "description": "Every Marvel Studios film and Disney+ series through Avengers: Doomsday (2026), with the One-Shots, Agent Carter and all of Agents of S.H.I.E.L.D., in story order. Agents of S.H.I.E.L.D. is split around the films it ties into; after Endgame the order follows Disney+'s timeline order where it gives one, otherwise release order.",
   "titles": [
     {
       "key": "captain-america-the-first-avenge",
@@ -324,11 +325,336 @@
         "Imdb": "tt3438640",
         "Tmdb": "253980"
       }
+    },
+    {
+      "key": "the-incredible-hulk",
+      "kind": "movie",
+      "title": "The Incredible Hulk",
+      "year": 2008,
+      "ids": {
+        "Imdb": "tt0800080",
+        "Tmdb": "1724"
+      }
+    },
+    {
+      "key": "spider-man-no-way-home",
+      "kind": "movie",
+      "title": "Spider-Man: No Way Home",
+      "year": 2021,
+      "ids": {
+        "Imdb": "tt10872600",
+        "Tmdb": "634649"
+      }
+    },
+    {
+      "key": "doctor-strange-multiverse-of-madness",
+      "kind": "movie",
+      "title": "Doctor Strange in the Multiverse of Madness",
+      "year": 2022,
+      "ids": {
+        "Imdb": "tt9419884",
+        "Tmdb": "453395"
+      }
+    },
+    {
+      "key": "thor-love-and-thunder",
+      "kind": "movie",
+      "title": "Thor: Love and Thunder",
+      "year": 2022,
+      "ids": {
+        "Imdb": "tt10648342",
+        "Tmdb": "616037"
+      }
+    },
+    {
+      "key": "black-panther-wakanda-forever",
+      "kind": "movie",
+      "title": "Black Panther: Wakanda Forever",
+      "year": 2022,
+      "ids": {
+        "Imdb": "tt9114286",
+        "Tmdb": "505642"
+      }
+    },
+    {
+      "key": "ant-man-and-the-wasp-quantumania",
+      "kind": "movie",
+      "title": "Ant-Man and the Wasp: Quantumania",
+      "year": 2023,
+      "ids": {
+        "Imdb": "tt10954600",
+        "Tmdb": "640146"
+      }
+    },
+    {
+      "key": "guardians-of-the-galaxy-vol-3",
+      "kind": "movie",
+      "title": "Guardians of the Galaxy Vol. 3",
+      "year": 2023,
+      "ids": {
+        "Imdb": "tt6791350",
+        "Tmdb": "447365"
+      }
+    },
+    {
+      "key": "the-marvels",
+      "kind": "movie",
+      "title": "The Marvels",
+      "year": 2023,
+      "ids": {
+        "Imdb": "tt10676048",
+        "Tmdb": "609681"
+      }
+    },
+    {
+      "key": "deadpool-and-wolverine",
+      "kind": "movie",
+      "title": "Deadpool & Wolverine",
+      "year": 2024,
+      "ids": {
+        "Imdb": "tt6263850",
+        "Tmdb": "533535"
+      }
+    },
+    {
+      "key": "captain-america-brave-new-world",
+      "kind": "movie",
+      "title": "Captain America: Brave New World",
+      "year": 2025,
+      "ids": {
+        "Imdb": "tt14513804",
+        "Tmdb": "822119"
+      }
+    },
+    {
+      "key": "thunderbolts",
+      "kind": "movie",
+      "title": "Thunderbolts*",
+      "year": 2025,
+      "ids": {
+        "Imdb": "tt20969586",
+        "Tmdb": "986056"
+      }
+    },
+    {
+      "key": "the-fantastic-four-first-steps",
+      "kind": "movie",
+      "title": "The Fantastic Four: First Steps",
+      "year": 2025,
+      "ids": {
+        "Imdb": "tt10676052",
+        "Tmdb": "617126"
+      }
+    },
+    {
+      "key": "spider-man-brand-new-day",
+      "kind": "movie",
+      "title": "Spider-Man: Brand New Day",
+      "year": 2026,
+      "ids": {
+        "Imdb": "tt22084616",
+        "Tmdb": "969681"
+      }
+    },
+    {
+      "key": "avengers-doomsday",
+      "kind": "movie",
+      "title": "Avengers: Doomsday",
+      "year": 2026,
+      "ids": {
+        "Imdb": "tt21357150",
+        "Tmdb": "1003596"
+      }
+    },
+    {
+      "key": "werewolf-by-night",
+      "kind": "movie",
+      "title": "Werewolf by Night",
+      "year": 2022,
+      "ids": {
+        "Imdb": "tt15318872",
+        "Tmdb": "894205"
+      }
+    },
+    {
+      "key": "guardians-holiday-special",
+      "kind": "movie",
+      "title": "The Guardians of the Galaxy Holiday Special",
+      "year": 2022,
+      "ids": {
+        "Imdb": "tt13623136",
+        "Tmdb": "774752"
+      }
+    },
+    {
+      "key": "wandavision",
+      "kind": "series",
+      "title": "WandaVision",
+      "year": 2021,
+      "ids": {
+        "Imdb": "tt9140560",
+        "Tmdb": "85271",
+        "Tvdb": "362392"
+      }
+    },
+    {
+      "key": "the-falcon-and-the-winter-soldier",
+      "kind": "series",
+      "title": "The Falcon and the Winter Soldier",
+      "year": 2021,
+      "ids": {
+        "Imdb": "tt9208876",
+        "Tmdb": "88396",
+        "Tvdb": "362496"
+      }
+    },
+    {
+      "key": "loki",
+      "kind": "series",
+      "title": "Loki",
+      "year": 2021,
+      "ids": {
+        "Imdb": "tt9140554",
+        "Tmdb": "84958",
+        "Tvdb": "362472"
+      }
+    },
+    {
+      "key": "what-if",
+      "kind": "series",
+      "title": "What If...?",
+      "year": 2021,
+      "ids": {
+        "Imdb": "tt10168312",
+        "Tmdb": "91363",
+        "Tvdb": "367147"
+      }
+    },
+    {
+      "key": "hawkeye",
+      "kind": "series",
+      "title": "Hawkeye",
+      "year": 2021,
+      "ids": {
+        "Imdb": "tt10160804",
+        "Tmdb": "88329",
+        "Tvdb": "367146"
+      }
+    },
+    {
+      "key": "moon-knight",
+      "kind": "series",
+      "title": "Moon Knight",
+      "year": 2022,
+      "ids": {
+        "Imdb": "tt10234724",
+        "Tmdb": "92749",
+        "Tvdb": "368611"
+      }
+    },
+    {
+      "key": "ms-marvel",
+      "kind": "series",
+      "title": "Ms. Marvel",
+      "year": 2022,
+      "ids": {
+        "Imdb": "tt10857164",
+        "Tmdb": "92782",
+        "Tvdb": "368612"
+      }
+    },
+    {
+      "key": "she-hulk-attorney-at-law",
+      "kind": "series",
+      "title": "She-Hulk: Attorney at Law",
+      "year": 2022,
+      "ids": {
+        "Imdb": "tt10857160",
+        "Tmdb": "92783",
+        "Tvdb": "368613"
+      }
+    },
+    {
+      "key": "secret-invasion",
+      "kind": "series",
+      "title": "Secret Invasion",
+      "year": 2023,
+      "ids": {
+        "Imdb": "tt13157618",
+        "Tmdb": "114472",
+        "Tvdb": "393203"
+      }
+    },
+    {
+      "key": "echo",
+      "kind": "series",
+      "title": "Echo",
+      "year": 2024,
+      "ids": {
+        "Imdb": "tt13966962",
+        "Tmdb": "122226",
+        "Tvdb": "412431"
+      }
+    },
+    {
+      "key": "agatha-all-along",
+      "kind": "series",
+      "title": "Agatha All Along",
+      "year": 2024,
+      "ids": {
+        "Imdb": "tt15571732",
+        "Tmdb": "138501",
+        "Tvdb": "412429"
+      }
+    },
+    {
+      "key": "daredevil-born-again",
+      "kind": "series",
+      "title": "Daredevil: Born Again",
+      "year": 2025,
+      "ids": {
+        "Imdb": "tt18923754",
+        "Tmdb": "202555",
+        "Tvdb": "422712"
+      }
+    },
+    {
+      "key": "ironheart",
+      "kind": "series",
+      "title": "Ironheart",
+      "year": 2025,
+      "ids": {
+        "Imdb": "tt13623126",
+        "Tmdb": "114471",
+        "Tvdb": "393204"
+      }
+    },
+    {
+      "key": "wonder-man",
+      "kind": "series",
+      "title": "Wonder Man",
+      "year": 2026,
+      "ids": {
+        "Imdb": "tt21066182",
+        "Tmdb": "198178",
+        "Tvdb": "428629"
+      }
+    },
+    {
+      "key": "visionquest",
+      "kind": "series",
+      "title": "VisionQuest",
+      "year": 2026,
+      "ids": {
+        "Imdb": "tt23112594",
+        "Tmdb": "213375",
+        "Tvdb": "426606"
+      }
     }
   ],
   "orders": [
     {
-      "name": "Default",
+      "name": "Story order",
       "presentation": "grouped",
       "entries": [
         {
@@ -352,6 +678,10 @@
         },
         {
           "item": "iron-man-2",
+          "category": "movie"
+        },
+        {
+          "item": "the-incredible-hulk",
           "category": "movie"
         },
         {
@@ -415,6 +745,12 @@
           "category": "movie"
         },
         {
+          "season": "marvel-s-agents-of-s-h-i-e-l-d",
+          "number": 1,
+          "first": 17,
+          "last": 22
+        },
+        {
           "item": "guardians-of-the-galaxy",
           "category": "movie"
         },
@@ -423,16 +759,40 @@
           "category": "movie"
         },
         {
+          "season": "marvel-s-agents-of-s-h-i-e-l-d",
+          "number": 2,
+          "first": 1,
+          "last": 19
+        },
+        {
           "item": "avengers-age-of-ultron",
           "category": "movie"
+        },
+        {
+          "season": "marvel-s-agents-of-s-h-i-e-l-d",
+          "number": 2,
+          "first": 20,
+          "last": 22
         },
         {
           "item": "ant-man",
           "category": "movie"
         },
         {
+          "season": "marvel-s-agents-of-s-h-i-e-l-d",
+          "number": 3,
+          "first": 1,
+          "last": 19
+        },
+        {
           "item": "captain-america-civil-war",
           "category": "movie"
+        },
+        {
+          "season": "marvel-s-agents-of-s-h-i-e-l-d",
+          "number": 3,
+          "first": 20,
+          "last": 22
         },
         {
           "item": "black-widow",
@@ -451,6 +811,10 @@
           "category": "movie"
         },
         {
+          "season": "marvel-s-agents-of-s-h-i-e-l-d",
+          "number": 4
+        },
+        {
           "item": "thor-ragnarok",
           "category": "movie"
         },
@@ -459,12 +823,44 @@
           "category": "movie"
         },
         {
+          "season": "marvel-s-agents-of-s-h-i-e-l-d",
+          "number": 5,
+          "first": 1,
+          "last": 18
+        },
+        {
           "item": "avengers-infinity-war",
           "category": "movie"
         },
         {
+          "season": "marvel-s-agents-of-s-h-i-e-l-d",
+          "number": 5,
+          "first": 19,
+          "last": 22
+        },
+        {
           "item": "avengers-endgame",
           "category": "movie"
+        },
+        {
+          "season": "marvel-s-agents-of-s-h-i-e-l-d",
+          "number": 6
+        },
+        {
+          "season": "marvel-s-agents-of-s-h-i-e-l-d",
+          "number": 7
+        },
+        {
+          "series": "loki"
+        },
+        {
+          "series": "what-if"
+        },
+        {
+          "series": "wandavision"
+        },
+        {
+          "series": "the-falcon-and-the-winter-soldier"
         },
         {
           "item": "shang-chi-and-the-legend-of-the",
@@ -476,6 +872,99 @@
         },
         {
           "item": "eternals",
+          "category": "movie"
+        },
+        {
+          "item": "spider-man-no-way-home",
+          "category": "movie"
+        },
+        {
+          "item": "doctor-strange-multiverse-of-madness",
+          "category": "movie"
+        },
+        {
+          "series": "hawkeye"
+        },
+        {
+          "series": "moon-knight"
+        },
+        {
+          "item": "black-panther-wakanda-forever",
+          "category": "movie"
+        },
+        {
+          "series": "echo"
+        },
+        {
+          "series": "she-hulk-attorney-at-law"
+        },
+        {
+          "series": "ms-marvel"
+        },
+        {
+          "item": "thor-love-and-thunder",
+          "category": "movie"
+        },
+        {
+          "item": "werewolf-by-night",
+          "category": "special"
+        },
+        {
+          "item": "guardians-holiday-special",
+          "category": "special"
+        },
+        {
+          "item": "ant-man-and-the-wasp-quantumania",
+          "category": "movie"
+        },
+        {
+          "item": "guardians-of-the-galaxy-vol-3",
+          "category": "movie"
+        },
+        {
+          "series": "secret-invasion"
+        },
+        {
+          "item": "the-marvels",
+          "category": "movie"
+        },
+        {
+          "item": "deadpool-and-wolverine",
+          "category": "movie"
+        },
+        {
+          "series": "agatha-all-along"
+        },
+        {
+          "series": "daredevil-born-again"
+        },
+        {
+          "item": "captain-america-brave-new-world",
+          "category": "movie"
+        },
+        {
+          "item": "thunderbolts",
+          "category": "movie"
+        },
+        {
+          "series": "ironheart"
+        },
+        {
+          "series": "wonder-man"
+        },
+        {
+          "item": "the-fantastic-four-first-steps",
+          "category": "movie"
+        },
+        {
+          "series": "visionquest"
+        },
+        {
+          "item": "spider-man-brand-new-day",
+          "category": "movie"
+        },
+        {
+          "item": "avengers-doomsday",
           "category": "movie"
         }
       ]
