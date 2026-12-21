@@ -47,6 +47,7 @@ Contributions should preserve these core constraints:
 
 - Add or update unit tests for model, storage, API, and reconciliation behavior.
 - Add or update web tests for client-side behavior. Run them with `node --test tests/web/*.test.mjs` (Node.js 22; `./build.sh` runs only the .NET tests).
+- `.github/workflows/ci.yml` runs the .NET tests, the web tests and the version check on every push to `main` and every pull request; a pull request should pass it before review.
 - Use an isolated Jellyfin test instance for integration testing.
 - Never run destructive experiments against a production server or a contributor's real media library.
 - Include the test commands and results in the pull request description.
@@ -54,13 +55,17 @@ Contributions should preserve these core constraints:
 
 ## Releasing (maintainers)
 
-From 1.0.0.1 on, releases are published by `.github/workflows/release.yml`:
+From 1.0.0.1 on, releases are published by `.github/workflows/release.yml`. Release notes are written once, in `CHANGELOG.md`; `tools/release/set-version.mjs` copies the version (and a one-line summary) into every other file that carries it.
 
-1. Commit the version change: `build.yaml` (version and changelog), the project's `<Version>`, `meta.json` and `CHANGELOG.md`.
-2. Build the package from that commit, with a clean working tree. The plugin records the commit it was built from, and the release check refuses a package whose source changed afterwards.
-3. Commit `packages/<version>/` (the zip with the DLL and `meta.json`, `SHA256SUMS`, `release-notes.md`) and the new first entry in `manifest.json` (MD5 of the zip).
-4. Check it: `node tools/release/verify-release.mjs <version>`.
-5. Push that commit to a branch named `publish-v<version>`. The workflow checks the candidate again, builds it, runs every .NET and JavaScript test, compares the packaged plugin with its own build, refuses an existing release or tag, publishes, and checks the uploaded file. Merge to `main` afterwards; that makes the manifest live.
+1. Add the release's section to `CHANGELOG.md`: a `## <version> — <YYYY-MM-DD>` heading, a one-paragraph summary, then the details as a list. The summary is what `build.yaml` and `manifest.json` will show.
+2. Set the version: `node tools/release/set-version.mjs bump <version>`. This sets `<Version>` in the project file, `version` in `meta.json`, and `version` and `changelog` in `build.yaml` (the changelog becomes `<version>: <summary>`; pass `--summary "..."` to use other text). Commit these files with `CHANGELOG.md`.
+3. Build the package from that commit, with a clean working tree: `./build.sh`, then zip the DLL and `meta.json` from `dist/FranchiseOrganizer/` as `packages/<version>/FranchiseOrganizer_<version>.zip`. The plugin records the commit it was built from, and the release check refuses a package whose source changed afterwards.
+4. Write `packages/<version>/release-notes.md` (starting with `Franchise Organizer <version> `) and `packages/<version>/SHA256SUMS` (`sha256sum FranchiseOrganizer_<version>.zip`, run in that folder).
+5. Add the catalog entry: `node tools/release/set-version.mjs manifest <version>`. It adds the version as the first entry in `manifest.json`, with the zip's MD5 and the release URL (after a rebuild it updates that entry instead). The entry's changelog defaults to the `CHANGELOG.md` summary; pass `--summary "..."` for longer text, and `--timestamp <ISO 8601>` to set its date.
+6. Check it: `node tools/release/verify-release.mjs <version>`. Then commit `packages/<version>/` and `manifest.json`; nothing else may change after the build in step 3.
+7. Push that commit to a branch named `publish-v<version>`. The workflow checks the candidate again, builds it, runs every .NET and JavaScript test, compares the packaged plugin with its own build, refuses an existing release or tag, publishes, and checks the uploaded file. Merge to `main` afterwards; that makes the manifest live.
+
+`node tools/release/set-version.mjs check` confirms that the project file, `meta.json`, `build.yaml`, `CHANGELOG.md` and `manifest.json` agree; CI runs it on every push and pull request.
 
 Earlier releases have a workflow file each (`publish-<version>.yml`); leave them and their packages as they are.
 
@@ -68,7 +73,7 @@ Earlier releases have a workflow file each (`publish-<version>.yml`); leave them
 
 - [ ] The change has a clear purpose and limited scope.
 - [ ] Tests cover the new behavior or regression.
-- [ ] `./build.sh` passes.
+- [ ] `./build.sh` and `node --test tests/web/*.test.mjs` pass, and so does CI.
 - [ ] Documentation is updated where needed.
 - [ ] No credentials, tokens, personal paths, or library exports are included.
 - [ ] No original media, NFO, artwork, or metadata is modified.
