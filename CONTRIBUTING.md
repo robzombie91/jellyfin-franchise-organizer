@@ -67,7 +67,7 @@ From 1.0.0.1 on, releases are published by `.github/workflows/release.yml`. Rele
 
 `node tools/release/set-version.mjs check` confirms that the project file, `meta.json`, `build.yaml`, `CHANGELOG.md` and `manifest.json` agree; CI runs it on every push and pull request.
 
-Earlier releases have a workflow file each (`publish-<version>.yml`); leave them and their packages as they are.
+Releases before 1.0.0.1 were published by a workflow file each; those files have been removed, as their releases are published and they could not run again. Leave the packages of earlier releases in `packages/` as they are.
 
 ## Pull request checklist
 
