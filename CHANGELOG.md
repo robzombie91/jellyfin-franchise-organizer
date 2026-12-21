@@ -2,6 +2,15 @@
 
 Not every development change is a published release. Check the [GitHub Releases](https://github.com/robzombie91/jellyfin-franchise-organizer/releases) page for tagged builds and downloadable artifacts.
 
+## 1.0.0.6 — 2026-12-21
+
+Collection artwork fix: franchise collections get their franchise's poster and backdrop, so the home page, the Collections library and apps show them. No changes to stored franchises or settings.
+
+- **Collection artwork:** the plugin creates its collections locked, so Jellyfin never fetched artwork for them, and only collections matched on TMDB had a poster. Home rows, the Collections library and apps showed them blank.
+  - Each franchise's collection now gets a copy of the franchise's artwork in its own folder: the uploaded image, else the chosen member's, else the first member's that has one (the franchise page's rule).
+  - It is updated at every sync, when the franchise is saved, and after a TMDB match is made, refreshed or removed. The copy is replaced only when the image changes.
+  - An image the plugin did not put there (a TMDB match's, or one set in Jellyfin) is never replaced. Matching on TMDB removes the copies first, so the match's images are downloaded as before.
+
 ## 1.0.0.5 — 2026-12-21
 
 Admin page release: a rebuilt administration page that fits its layout to the room it has, plugin settings with defaults for new franchises, and TMDB and TheTVDB suggestions for collections.
