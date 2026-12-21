@@ -154,6 +154,9 @@ public sealed class BackupService
             (await _store.RestoreAsync(document).ConfigureAwait(false) ? restored : skipped).Add(document.Id);
         }
 
+        // A restored franchise is new on this server: it starts with this server's new-franchise defaults (an export carries no presentation settings).
+        foreach (var id in restored) { _settings?.ApplyNewFranchiseDefaults(id); }
+
         var artworkRestored = 0;
         var artworkSkipped = 0;
         if (_settings is not null && images.Count > 0)

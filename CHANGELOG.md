@@ -2,6 +2,23 @@
 
 Not every development change is a published release. Check the [GitHub Releases](https://github.com/robzombie91/jellyfin-franchise-organizer/releases) page for tagged builds and downloadable artifacts.
 
+## 1.0.0.5 — 2026-12-21
+
+Admin page release: a rebuilt administration page that fits its layout to the room it has, plugin settings with defaults for new franchises, and TMDB and TheTVDB suggestions for collections.
+
+- **Layout by available space:** the page measures its own width, not the device, so a window snapped to half the screen gets the tablet layout.
+  - Phone or narrow window: the franchise list or one franchise, with a Back button and a ⋯ menu.
+  - Half window or tablet: the franchise uses the full width; a switcher opens the list.
+  - Full window: the list beside the franchise.
+  - Large monitor: adds a side column with a preview, the franchise at a glance and quick links.
+- **Franchise tabs:** General, Content, Viewing orders, Appearance and Maintenance. A save bar names what changed. The page follows the skin's accent colour.
+- **Plugin settings:** defaults for new franchises (library card, hidden originals, libraries, viewing modes, default mode, inline episode viewer, matching on TMDB).
+  - They apply to franchises you create, templates applied as new franchises, and imported backups. The New franchise dialog shows them.
+  - "Apply to existing…" copies chosen parts to the franchises you have, after listing every franchise that would change.
+  - Sync delay, Sync all now, backup, and cleanup before uninstalling moved here.
+- **Collection metadata:** the Appearance tab suggests the TMDB collection your movies' own metadata points to. When the TheTVDB plugin is installed, it also lists the TheTVDB lists the titles belong to, with a link, and can save a list's ID on the collection. Nothing is downloaded from TheTVDB.
+- New admin endpoints: `GET`, `PUT Defaults`, `DELETE Defaults`, `POST Defaults/Apply` and `PUT Sync` under `FranchiseOrganizer/Admin/Settings`; `GET Suggestions` and `PUT TvdbList` under `.../CollectionMetadata`.
+
 ## 1.0.0.4 — 2026-12-17
 
 Collection metadata release. New admin endpoints; no changes to stored franchises or settings.

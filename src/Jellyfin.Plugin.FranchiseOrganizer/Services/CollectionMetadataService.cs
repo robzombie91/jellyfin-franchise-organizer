@@ -1,5 +1,7 @@
 using System.Text.RegularExpressions;
+using Jellyfin.Plugin.FranchiseOrganizer.Jellyfin;
 using Jellyfin.Plugin.FranchiseOrganizer.Projection;
+using Jellyfin.Plugin.FranchiseOrganizer.Resolution;
 using Jellyfin.Plugin.FranchiseOrganizer.Storage;
 
 namespace Jellyfin.Plugin.FranchiseOrganizer.Services;
@@ -14,7 +16,29 @@ namespace Jellyfin.Plugin.FranchiseOrganizer.Services;
 /// <param name="HasPoster">Whether the collection has a poster.</param>
 /// <param name="HasBackdrop">Whether the collection has a backdrop.</param>
 /// <param name="Locked">Whether Jellyfin's refreshes skip the collection.</param>
-public record CollectionMetadataStatus(Guid? CollectionId, bool Available, string? Reason, string SearchName, IReadOnlyDictionary<string, string> ProviderIds, string? Overview, bool HasPoster, bool HasBackdrop, bool Locked);
+/// <param name="TvdbList">The TheTVDB list saved on the collection, if any (kept apart from the match's provider IDs).</param>
+public record CollectionMetadataStatus(Guid? CollectionId, bool Available, string? Reason, string SearchName, IReadOnlyDictionary<string, string> ProviderIds, string? Overview, bool HasPoster, bool HasBackdrop, bool Locked, string? TvdbList = null);
+
+/// <summary>A TMDB collection that some of the franchise's movies belong to.</summary>
+/// <param name="Id">TMDB collection ID.</param>
+/// <param name="Name">Its name, as the movies' metadata gives it.</param>
+/// <param name="Members">How many of the franchise's movies belong to it.</param>
+/// <param name="Movies">How many movies the franchise has.</param>
+public record TmdbCollectionSuggestion(string Id, string? Name, int Members, int Movies);
+
+/// <summary>An official TheTVDB list that some of the franchise's members are on.</summary>
+/// <param name="Id">List ID.</param>
+/// <param name="Members">How many members are on it.</param>
+/// <param name="Total">How many members the franchise has (in the library).</param>
+/// <param name="Url">Where to see it on TheTVDB.</param>
+public record TvdbListSuggestion(string Id, int Members, int Total, string Url);
+
+/// <summary>What the franchise's own members say about the collections they belong to.</summary>
+/// <param name="Tmdb">TMDB collections, most members first.</param>
+/// <param name="TvdbAvailable">Whether the TheTVDB plugin is installed and running.</param>
+/// <param name="TvdbLists">TheTVDB lists, most members first (empty without the plugin).</param>
+/// <param name="TvdbList">The list saved on the collection, if any.</param>
+public record CollectionSuggestions(IReadOnlyList<TmdbCollectionSuggestion> Tmdb, bool TvdbAvailable, IReadOnlyList<TvdbListSuggestion> TvdbLists, string? TvdbList);
 
 /// <summary>Matches a franchise's own collection to a metadata provider's collection (TMDB), as Identify does for a hand-made collection.</summary>
 public sealed partial class CollectionMetadataService
@@ -25,13 +49,16 @@ public sealed partial class CollectionMetadataService
     private readonly FranchiseStore _store;
     private readonly ICollectionGateway _collections;
     private readonly ICollectionMetadata _metadata;
+    private readonly ReferenceResolver? _resolver;
 
     /// <summary>Initializes a new instance of the <see cref="CollectionMetadataService"/> class.</summary>
     /// <param name="store">Store.</param>
     /// <param name="collections">Collections.</param>
     /// <param name="metadata">Jellyfin's metadata for collections.</param>
-    public CollectionMetadataService(FranchiseStore store, ICollectionGateway collections, ICollectionMetadata metadata)
+    /// <param name="resolver">Finds the members in the library (for suggestions).</param>
+    public CollectionMetadataService(FranchiseStore store, ICollectionGateway collections, ICollectionMetadata metadata, ReferenceResolver? resolver = null)
     {
+        _resolver = resolver;
         _store = store;
         _collections = collections;
         _metadata = metadata;
@@ -49,8 +76,111 @@ public sealed partial class CollectionMetadataService
             return new CollectionMetadataStatus(doc.CollectionId, false, reason ?? "The franchise's collection no longer exists. Sync the franchise to create it again.", doc.Name, empty, null, false, false, true);
         }
 
-        return new CollectionMetadataStatus(collectionId, true, null, doc.Name, state.ProviderIds, state.Overview, state.HasPoster, state.HasBackdrop, state.Locked);
+        var ids = state.ProviderIds.Where(p => !IsTvdbList(p.Key)).ToDictionary(p => p.Key, p => p.Value, StringComparer.OrdinalIgnoreCase);
+        var list = state.ProviderIds.FirstOrDefault(p => IsTvdbList(p.Key)).Value;
+        return new CollectionMetadataStatus(collectionId, true, null, doc.Name, ids, state.Overview, state.HasPoster, state.HasBackdrop, state.Locked, string.IsNullOrWhiteSpace(list) ? null : list);
     }
+
+    /// <summary>
+    /// What the franchise's own members say: the TMDB collections its movies belong to and, with the TheTVDB plugin, the official lists its members are on.
+    /// Read from the library only; nothing is downloaded.
+    /// </summary>
+    /// <param name="franchiseId">Franchise.</param>
+    /// <returns>The suggestions.</returns>
+    public async Task<CollectionSuggestions> SuggestionsAsync(Guid franchiseId)
+    {
+        var doc = await Document(franchiseId).ConfigureAwait(false);
+        var members = _resolver is null ? [] : _metadata.MembersOf(doc.Sources
+            .Select(x => _resolver.Resolve(x.Ref))
+            .Where(r => r.Status == ResolutionStatus.Resolved && r.Item is not null)
+            .Select(r => r.Item!.Id));
+        var movies = members.Count(m => m.IsMovie);
+        var tmdb = members.Where(m => m.IsMovie && m.TmdbCollectionId is not null)
+            .GroupBy(m => m.TmdbCollectionId!, StringComparer.Ordinal)
+            .Select(g => new TmdbCollectionSuggestion(g.Key, g.Select(m => m.TmdbCollectionName).OfType<string>().GroupBy(n => n).OrderByDescending(n => n.Count()).Select(n => n.Key).FirstOrDefault(), g.Count(), movies))
+            .OrderByDescending(x => x.Members).ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        var tvdb = _metadata.TvdbAvailable;
+        var lists = !tvdb ? [] : members.SelectMany(m => m.TvdbListIds.Distinct().Select(id => (id, m.ItemId)))
+            .GroupBy(x => x.id, StringComparer.Ordinal)
+            .Select(g => new TvdbListSuggestion(g.Key, g.Count(), members.Count, TvdbListUrl(g.Key)))
+            .OrderByDescending(x => x.Members).ThenBy(x => x.Id, StringComparer.Ordinal)
+            .Take(20)
+            .ToList();
+        string? saved = null;
+        if (OwnedCollection(doc, out _) is { } box && _metadata.State(box) is { } state)
+        {
+            saved = state.ProviderIds.FirstOrDefault(p => IsTvdbList(p.Key)).Value;
+        }
+
+        return new CollectionSuggestions(tmdb, tvdb, lists, string.IsNullOrWhiteSpace(saved) ? null : saved);
+    }
+
+    /// <summary>
+    /// Matches the collection to the TMDB collection most of the franchise's movies belong to, when there is a clear one (at least two movies, more than half
+    /// of them) and the collection has no match yet. Used for new franchises when the administrator turned it on.
+    /// </summary>
+    /// <param name="franchiseId">Franchise.</param>
+    /// <param name="cancellationToken">Cancellation.</param>
+    /// <returns>Whether a match was made.</returns>
+    public async Task<bool> AutoMatchAsync(Guid franchiseId, CancellationToken cancellationToken)
+    {
+        var status = await StatusAsync(franchiseId).ConfigureAwait(false);
+        if (!status.Available || status.ProviderIds.Count > 0) { return false; }
+        var best = (await SuggestionsAsync(franchiseId).ConfigureAwait(false)).Tmdb.FirstOrDefault();
+        if (best is null || best.Members < 2 || best.Members * 2 <= best.Movies) { return false; }
+        await ApplyAsync(franchiseId, new CollectionMatch(best.Name, null, null, null, new Dictionary<string, string> { ["Tmdb"] = best.Id }, "TheMovieDb"), true, cancellationToken).ConfigureAwait(false);
+        return true;
+    }
+
+    /// <summary>
+    /// For a franchise just created: <see cref="AutoMatchAsync"/> when the new-franchise defaults ask for it. Never fails the creation: a provider that
+    /// cannot be reached, a missing collection or a slow answer (over a minute) only means no match is made.
+    /// </summary>
+    /// <param name="franchiseId">The new franchise.</param>
+    /// <param name="settings">Settings (for the defaults).</param>
+    /// <returns>Whether a match was made.</returns>
+    public async Task<bool> MatchNewFranchiseAsync(Guid franchiseId, FranchiseSettings settings)
+    {
+        if (!settings.Defaults().MatchCollection) { return false; }
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(1));
+        try
+        {
+            return await AutoMatchAsync(franchiseId, timeout.Token).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is FranchiseException or OperationCanceledException or HttpRequestException or IOException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Saves (or, with null, removes) the TheTVDB list the collection stands for, as a provider ID on the collection. Nothing is downloaded from TheTVDB.
+    /// </summary>
+    /// <param name="franchiseId">Franchise.</param>
+    /// <param name="listId">The list ID (digits), or null.</param>
+    /// <param name="cancellationToken">Cancellation.</param>
+    /// <returns>The status afterwards.</returns>
+    public async Task<CollectionMetadataStatus> SetTvdbListAsync(Guid franchiseId, string? listId, CancellationToken cancellationToken)
+    {
+        var id = string.IsNullOrWhiteSpace(listId) ? null : listId.Trim();
+        if (id is not null)
+        {
+            if (id.Length > 12 || !id.All(char.IsAsciiDigit)) { throw new FranchiseException(FranchiseError.Invalid, "A TheTVDB list ID is a number."); }
+            if (!_metadata.TvdbAvailable) { throw new FranchiseException(FranchiseError.Conflict, "The TheTVDB plugin is not installed or not running."); }
+        }
+
+        var collectionId = await Owned(franchiseId).ConfigureAwait(false);
+        await _metadata.SetProviderIdAsync(collectionId, JellyfinCollectionMetadata.TvdbListKey, id, cancellationToken).ConfigureAwait(false);
+        return await StatusAsync(franchiseId).ConfigureAwait(false);
+    }
+
+    /// <summary>Where a TheTVDB list is shown on TheTVDB's site.</summary>
+    /// <param name="id">List ID.</param>
+    /// <returns>The address.</returns>
+    public static string TvdbListUrl(string id) => $"https://www.thetvdb.com/dereferrer/list/{Uri.EscapeDataString(id)}";
+
+    private static bool IsTvdbList(string key) => string.Equals(key, JellyfinCollectionMetadata.TvdbListKey, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Searches the metadata providers for collections.</summary>
     /// <param name="franchiseId">Franchise.</param>
@@ -128,7 +258,7 @@ public sealed partial class CollectionMetadataService
                 throw new FranchiseException(FranchiseError.Invalid, "The franchise's own ID cannot be part of a match.");
             }
 
-            if (string.IsNullOrWhiteSpace(value)) { continue; }
+            if (string.IsNullOrWhiteSpace(value) || IsTvdbList(key ?? string.Empty)) { continue; } // the TheTVDB list is saved on its own
             if (!ProviderKey().IsMatch(key ?? string.Empty) || value.Length > 100 || value.Any(char.IsControl))
             {
                 throw new FranchiseException(FranchiseError.Invalid, "The match has an invalid provider ID.");

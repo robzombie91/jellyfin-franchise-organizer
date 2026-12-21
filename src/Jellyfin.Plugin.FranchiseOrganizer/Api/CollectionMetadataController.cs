@@ -16,6 +16,10 @@ public record CollectionMetadataSearch(string? Name, int? Year = null);
 /// <param name="ReplaceImages">Whether to replace images the collection already has (default true).</param>
 public record CollectionMetadataApply(CollectionMatch? Match, bool ReplaceImages = true);
 
+/// <summary>The TheTVDB list a collection stands for.</summary>
+/// <param name="Id">List ID; empty or null removes it.</param>
+public record TvdbListRequest(string? Id);
+
 /// <summary>
 /// The franchise collection's own Jellyfin metadata (Identify for collections): search the metadata providers, match, refresh or remove the match.
 /// Administrators only; only the franchise's own collection is ever changed.
@@ -60,6 +64,20 @@ public class CollectionMetadataController : ControllerBase
     /// <returns>The status afterwards.</returns>
     [HttpPost("Refresh")]
     public async Task<ActionResult<CollectionMetadataStatus>> Refresh(Guid id) => await _service.RefreshAsync(id, CancellationToken.None).ConfigureAwait(false);
+
+    /// <summary>What the franchise's members say about the collections they belong to: TMDB collections, and TheTVDB lists when that plugin is installed.</summary>
+    /// <param name="id">Franchise.</param>
+    /// <returns>The suggestions.</returns>
+    [HttpGet("Suggestions")]
+    public async Task<ActionResult<CollectionSuggestions>> Suggestions(Guid id) => await _service.SuggestionsAsync(id).ConfigureAwait(false);
+
+    /// <summary>Saves the TheTVDB list the collection stands for (an ID on the collection; nothing is downloaded), or removes it with an empty ID.</summary>
+    /// <param name="id">Franchise.</param>
+    /// <param name="request">The list.</param>
+    /// <returns>The status afterwards.</returns>
+    [HttpPut("TvdbList")]
+    public async Task<ActionResult<CollectionMetadataStatus>> SetTvdbList(Guid id, [FromBody] TvdbListRequest request)
+        => await _service.SetTvdbListAsync(id, request?.Id, CancellationToken.None).ConfigureAwait(false);
 
     /// <summary>Removes the match with its description and images, and locks the collection again.</summary>
     /// <param name="id">Franchise.</param>

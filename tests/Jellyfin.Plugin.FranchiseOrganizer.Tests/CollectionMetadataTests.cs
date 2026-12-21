@@ -18,7 +18,7 @@ public sealed class CollectionMetadataTests : IDisposable
 
     public void Dispose() => _w.Dispose();
 
-    private CollectionMetadataService Sut() => new(_w.Store, _w.Collections, _meta);
+    private CollectionMetadataService Sut() => new(_w.Store, _w.Collections, _meta, _w.Resolver);
 
     private static CollectionMatch Match(string tmdb = "86311", string name = "The Avengers Collection")
         => new(name, 2012, "https://image.tmdb.org/t/p/original/a.jpg", "Earth's mightiest heroes.", new Dictionary<string, string> { ["Tmdb"] = tmdb }, "TheMovieDb");
@@ -211,6 +211,90 @@ public sealed class CollectionMetadataTests : IDisposable
         Assert.Null((await entries.PageInfoAsync(User, id))!.Description);
     }
 
+    private async Task<(Guid Franchise, Guid Box, Library.MediaItem[] Movies)> Movies(params (string? Tmdb, string? Name, string? Tvdb)[] movies)
+    {
+        var items = movies.Select((m, i) => _w.Library.Add("Movie " + i, Model.MediaKind.Movie, ids: ("Tmdb", (100 + i).ToString(System.Globalization.CultureInfo.InvariantCulture)))).ToArray();
+        for (var i = 0; i < items.Length; i++)
+        {
+            _meta.Members[items[i].Id] = new MemberCollections(items[i].Id, true, movies[i].Tmdb, movies[i].Name, Jellyfin.JellyfinCollectionMetadata.SplitLists(movies[i].Tvdb));
+        }
+
+        var f = await _w.Create("Saga", items);
+        var box = _w.Collections.Put("Saga", CollectionProjector.MarkerFor(f.Document.Id)).Id;
+        await _w.Store.SetCollectionIdAsync(f.Document.Id, box);
+        _meta.States[box] = new CollectionMetadataState(new Dictionary<string, string>(), null, false, false, true);
+        return (f.Document.Id, box, items);
+    }
+
+    [Fact]
+    public async Task SuggestionsCountTheMoviesInEachTmdbCollection()
+    {
+        var (id, _, _) = await Movies(("10", "Saga Collection", null), ("10", "Saga Collection", null), ("20", "Other", null), (null, null, null));
+        var s = await Sut().SuggestionsAsync(id);
+        Assert.Equal([("10", "Saga Collection", 2, 4), ("20", "Other", 1, 4)], s.Tmdb.Select(x => (x.Id, x.Name, x.Members, x.Movies)));
+        Assert.False(s.TvdbAvailable);
+        Assert.Empty(s.TvdbLists); // the TheTVDB plugin is not installed
+    }
+
+    [Fact]
+    public async Task TvdbListsAreSuggestedOnlyWithThePluginAndCanBeSavedAndRemoved()
+    {
+        var (id, box, _) = await Movies((null, null, "5;6;"), (null, null, "5;"), (null, null, "x;7"));
+        var s = await Sut().SuggestionsAsync(id);
+        Assert.Empty(s.TvdbLists);
+        await Assert.ThrowsAsync<FranchiseException>(() => Sut().SetTvdbListAsync(id, "5", CancellationToken.None));
+
+        _meta.Tvdb = true;
+        s = await Sut().SuggestionsAsync(id);
+        Assert.Equal([("5", 2, 3), ("6", 1, 3), ("7", 1, 3)], s.TvdbLists.Select(x => (x.Id, x.Members, x.Total)));
+        Assert.StartsWith("https://www.thetvdb.com/", s.TvdbLists[0].Url, StringComparison.Ordinal);
+
+        var status = await Sut().SetTvdbListAsync(id, " 5 ", CancellationToken.None);
+        Assert.Equal("5", status.TvdbList);
+        Assert.Empty(status.ProviderIds); // a list alone is not a match
+        Assert.Equal("5", (await Sut().SuggestionsAsync(id)).TvdbList);
+        Assert.Equal(FranchiseError.Invalid, (await Assert.ThrowsAsync<FranchiseException>(() => Sut().SetTvdbListAsync(id, "5; DROP", CancellationToken.None))).Error);
+
+        Assert.Null((await Sut().SetTvdbListAsync(id, null, CancellationToken.None)).TvdbList);
+        Assert.False(_meta.States[box].ProviderIds.ContainsKey("TvdbCollection"));
+    }
+
+    [Fact]
+    public void AMatchNeverCarriesTheTvdbListKey()
+    {
+        var clean = CollectionMetadataService.Validate(new CollectionMatch("x", null, null, null, new Dictionary<string, string> { ["Tmdb"] = "1", ["TvdbCollection"] = "9" }, null));
+        Assert.Equal(["Tmdb"], clean.ProviderIds.Keys);
+    }
+
+    [Fact]
+    public async Task AutomaticMatchNeedsAClearMajorityOfTheMovies()
+    {
+        var (id, box, _) = await Movies(("10", "Saga Collection", null), ("10", "Saga Collection", null), ("20", "Other", null), (null, null, null));
+        Assert.False(await Sut().AutoMatchAsync(id, CancellationToken.None)); // 2 of 4 is not more than half
+        Assert.Empty(_meta.Applied);
+
+        var (id2, box2, _) = await Movies(("10", "Saga Collection", null), ("10", "Saga Collection", null), ("20", "Other", null));
+        Assert.True(await Sut().AutoMatchAsync(id2, CancellationToken.None));
+        var applied = _meta.Applied.Single();
+        Assert.Equal(box2, applied.Collection);
+        Assert.Equal("10", applied.Match.ProviderIds["Tmdb"]);
+
+        Assert.False(await Sut().AutoMatchAsync(id2, CancellationToken.None)); // already matched: left alone
+        Assert.Single(_meta.Applied);
+    }
+
+    [Fact]
+    public async Task NewFranchisesAreMatchedOnlyWhenTheDefaultsSaySoAndNeverFail()
+    {
+        var (id, _, _) = await Movies(("10", "Saga Collection", null), ("10", "Saga Collection", null));
+        Assert.False(await Sut().MatchNewFranchiseAsync(id, _w.Settings));
+        _w.Settings.SetDefaults(new NewFranchiseDefaults(MatchCollection: true), null);
+        _meta.Fail = true;
+        Assert.False(await Sut().MatchNewFranchiseAsync(id, _w.Settings)); // the provider is unreachable: no match, no error
+        _meta.Fail = false;
+        Assert.True(await Sut().MatchNewFranchiseAsync(id, _w.Settings));
+    }
+
     [Fact]
     public void TheControllerIsForAdministratorsOnly()
     {
@@ -233,6 +317,23 @@ public sealed class CollectionMetadataTests : IDisposable
         public int Forgets { get; private set; }
 
         public bool Fail { get; set; }
+
+        public bool Tvdb { get; set; }
+
+        public Dictionary<Guid, MemberCollections> Members { get; } = [];
+
+        public bool TvdbAvailable => Tvdb;
+
+        public IReadOnlyList<MemberCollections> MembersOf(IEnumerable<Guid> itemIds) => itemIds.Where(Members.ContainsKey).Select(i => Members[i]).ToList();
+
+        public Task SetProviderIdAsync(Guid collectionId, string key, string? value, CancellationToken cancellationToken)
+        {
+            var old = States[collectionId];
+            var ids = new Dictionary<string, string>(old.ProviderIds, StringComparer.OrdinalIgnoreCase);
+            if (value is null) { ids.Remove(key); } else { ids[key] = value; }
+            States[collectionId] = old with { ProviderIds = ids };
+            return Task.CompletedTask;
+        }
 
         public CollectionMetadataState? State(Guid collectionId) => States.GetValueOrDefault(collectionId);
 
