@@ -1,7 +1,7 @@
 {
   "format": "franchise-organizer-template-index",
   "indexVersion": 1,
-  "generatedAt": "2026-12-20T00:33:59.206Z",
+  "generatedAt": "2026-12-21T03:23:30.847Z",
   "templates": [
     {
       "slug": "avatar-9",
@@ -96,9 +96,10 @@
     {
       "slug": "wwe-universe-17",
       "name": "WWE Universe",
+      "description": "Raw, SmackDown and the pay-per-views of 1998 and 2000–2002 in air-date order: each event sits between the weekly episodes around it. Events are dated, so they sort correctly even when a library has no release date for them.",
       "titles": 43,
       "orders": 1,
-      "sha256": "2e3bbd099cd9103c920815989692483ece6bd31856d11b36d138d82d10363a06",
+      "sha256": "5c1e841b4896066e75503b11c82fa90952756167ad5256b30bcce06996da44fd",
       "issue": 17,
       "votesUp": 0,
       "votesDown": 0,
@@ -106,7 +107,7 @@
       "reviews": 0,
       "latestReviews": [],
       "submitter": "robzombie91",
-      "approvedAt": "2026-12-19T16:40:56.580Z"
+      "approvedAt": "2026-12-21T03:23:28.809Z"
     }
   ]
 }
