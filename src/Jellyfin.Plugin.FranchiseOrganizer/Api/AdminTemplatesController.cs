@@ -55,6 +55,7 @@ public class AdminTemplatesController : ControllerBase
     private readonly CollectionProjector _projector;
     private readonly IUserLibrary _library;
     private readonly FranchiseSettings _settings;
+    private readonly CollectionMetadataService? _metadata;
 
     /// <summary>Initializes a new instance of the <see cref="AdminTemplatesController"/> class.</summary>
     /// <param name="store">Store.</param>
@@ -63,8 +64,10 @@ public class AdminTemplatesController : ControllerBase
     /// <param name="projector">Projector.</param>
     /// <param name="library">User-scoped library.</param>
     /// <param name="settings">Presentation settings.</param>
-    public AdminTemplatesController(FranchiseStore store, TemplateService templates, CommunityTemplates community, CollectionProjector projector, IUserLibrary library, FranchiseSettings settings)
+    /// <param name="metadata">Collection metadata (automatic TMDB match for new franchises, when turned on).</param>
+    public AdminTemplatesController(FranchiseStore store, TemplateService templates, CommunityTemplates community, CollectionProjector projector, IUserLibrary library, FranchiseSettings settings, CollectionMetadataService? metadata = null)
     {
+        _metadata = metadata;
         _store = store;
         _templates = templates;
         _community = community;
@@ -115,7 +118,7 @@ public class AdminTemplatesController : ControllerBase
         {
             var document = _templates.Build(template, request.Choices, CanSee, TemplateTarget.New, null, request.Name);
             written = await _store.CreateAsync(document).ConfigureAwait(false);
-            _settings.SetNewFranchiseDefault(written.Document.Id);
+            _settings.ApplyNewFranchiseDefaults(written.Document.Id);
         }
         else
         {
@@ -133,6 +136,7 @@ public class AdminTemplatesController : ControllerBase
         }
 
         var projection = await _projector.SyncAsync(written.Document.Id).ConfigureAwait(false);
+        if (request.Mode == TemplateTarget.New && _metadata is not null) { await _metadata.MatchNewFranchiseAsync(written.Document.Id, _settings).ConfigureAwait(false); }
         return new TemplateApplyResult(written.Document.Id, written.Document.Name, before, written.Document.Revision, projection);
     }
 

@@ -17,6 +17,14 @@ public record CollectionMatch(string? Name, int? Year, string? ImageUrl, string?
 /// <param name="Locked">Whether Jellyfin's metadata refresh skips the collection.</param>
 public record CollectionMetadataState(IReadOnlyDictionary<string, string> ProviderIds, string? Overview, bool HasPoster, bool HasBackdrop, bool Locked);
 
+/// <summary>The collections a library item belongs to, as its own metadata says (set by the TMDB and TheTVDB metadata providers).</summary>
+/// <param name="ItemId">The item.</param>
+/// <param name="IsMovie">Whether it is a movie (TMDB records collections for movies only).</param>
+/// <param name="TmdbCollectionId">The TMDB collection the movie belongs to, if any.</param>
+/// <param name="TmdbCollectionName">That collection's name, if known.</param>
+/// <param name="TvdbListIds">The official TheTVDB lists the item is on (TheTVDB plugin only).</param>
+public record MemberCollections(Guid ItemId, bool IsMovie, string? TmdbCollectionId, string? TmdbCollectionName, IReadOnlyList<string> TvdbListIds);
+
 /// <summary>
 /// Jellyfin's own metadata for a collection (BoxSet): the Identify flow an administrator uses on a hand-made collection. The plugin creates its collections
 /// locked, so Jellyfin never matches them by name on its own; matching one unlocks it and pins its provider IDs, so refreshes keep to that match.
@@ -58,4 +66,23 @@ public interface ICollectionMetadata
     /// <param name="cancellationToken">Cancellation.</param>
     /// <returns>A task.</returns>
     Task ForgetAsync(Guid collectionId, CancellationToken cancellationToken);
+
+    /// <summary>Gets a value indicating whether the TheTVDB plugin is installed and running.</summary>
+    bool TvdbAvailable => false;
+
+    /// <summary>What the given library items' own metadata says about the collections they belong to. Items that no longer exist are left out.</summary>
+    /// <param name="itemIds">Items (the franchise's members).</param>
+    /// <returns>One entry per existing item.</returns>
+    IReadOnlyList<MemberCollections> MembersOf(IEnumerable<Guid> itemIds) => [];
+
+    /// <summary>
+    /// Sets or removes one provider ID on the collection without downloading anything (for example the TheTVDB list it stands for). Other IDs,
+    /// the marker and every other field stay as they are.
+    /// </summary>
+    /// <param name="collectionId">Collection.</param>
+    /// <param name="key">Provider key.</param>
+    /// <param name="value">The ID, or null to remove it.</param>
+    /// <param name="cancellationToken">Cancellation.</param>
+    /// <returns>A task.</returns>
+    Task SetProviderIdAsync(Guid collectionId, string key, string? value, CancellationToken cancellationToken) => Task.CompletedTask;
 }

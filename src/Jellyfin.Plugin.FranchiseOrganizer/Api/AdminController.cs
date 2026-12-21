@@ -27,6 +27,7 @@ public class AdminController : ControllerBase
     private readonly IUserLibrary _library;
     private readonly FranchiseSettings _settings;
     private readonly UserPreferenceStore _preferences;
+    private readonly CollectionMetadataService? _metadata;
 
     /// <summary>Initializes a new instance of the <see cref="AdminController"/> class.</summary>
     /// <param name="store">Store.</param>
@@ -37,8 +38,10 @@ public class AdminController : ControllerBase
     /// <param name="describer">Describer.</param>
     /// <param name="settings">Presentation settings.</param>
     /// <param name="preferences">Users' saved views.</param>
-    public AdminController(FranchiseStore store, ReferenceResolver resolver, FranchiseEditor editor, CollectionProjector projector, IUserLibrary library, AdminDescriber describer, FranchiseSettings settings, UserPreferenceStore? preferences = null)
+    /// <param name="metadata">Collection metadata (automatic TMDB match for new franchises, when turned on).</param>
+    public AdminController(FranchiseStore store, ReferenceResolver resolver, FranchiseEditor editor, CollectionProjector projector, IUserLibrary library, AdminDescriber describer, FranchiseSettings settings, UserPreferenceStore? preferences = null, CollectionMetadataService? metadata = null)
     {
+        _metadata = metadata;
         _settings = settings;
         _preferences = preferences ?? new UserPreferenceStore(Path.Combine(Path.GetTempPath(), "fo-unused-prefs"), Microsoft.Extensions.Logging.Abstractions.NullLogger<UserPreferenceStore>.Instance);
         _describer = describer;
@@ -342,8 +345,10 @@ public class AdminController : ControllerBase
         var inputs = request.SeriesIds?.Select(i => (SourceInput?)new SourceInput(null, i)).ToList();
         var document = _editor.Apply(FranchiseEditor.Empty(), request.Name, inputs, CanSee);
         await _store.CreateAsync(document).ConfigureAwait(false);
-        _settings.SetNewFranchiseDefault(document.Id);
+        _settings.ApplyNewFranchiseDefaults(document.Id);
         var result = await Projected(document.Id).ConfigureAwait(false);
+        if (_metadata is not null) { await _metadata.MatchNewFranchiseAsync(document.Id, _settings).ConfigureAwait(false); }
+
         return Created($"FranchiseOrganizer/Admin/Franchises/{document.Id:N}", result);
     }
 

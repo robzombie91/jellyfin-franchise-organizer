@@ -94,21 +94,131 @@ public sealed class FranchiseSettings
     public string InlineViewerOf(Guid franchiseId)
         => Read(s => s.InlineViewer.TryGetValue(franchiseId, out var v) && InlineViewerNames.Contains(v) ? v : "all");
 
+    /// <summary>Gets the settings a new franchise starts with: the administrator's choice, or the built-in defaults.</summary>
+    /// <returns>The defaults.</returns>
+    public NewFranchiseDefaults Defaults() => Read(s => s.Defaults ?? NewFranchiseDefaults.BuiltIn);
+
+    /// <summary>Gets whether the administrator has chosen defaults (false means the built-in ones apply).</summary>
+    public bool HasCustomDefaults => Read(s => s.Defaults is not null);
+
+    /// <summary>A token for the new-franchise defaults, sent back as If-Match when they are changed.</summary>
+    /// <returns>A quoted token.</returns>
+    public string DefaultsVersion() => Read(s => DefaultsVersionOf(s.Defaults));
+
+    /// <summary>Stores the settings new franchises start with. Validated as a whole first; nothing changes if anything is invalid.</summary>
+    /// <param name="defaults">The defaults (null restores the built-in ones).</param>
+    /// <param name="ifMatch">The version last read; null skips the check.</param>
+    /// <returns>The version after the change.</returns>
+    public string SetDefaults(NewFranchiseDefaults? defaults, string? ifMatch)
+    {
+        var clean = defaults is null ? null : Normalize(defaults);
+        lock (_gate)
+        {
+            var state = Load();
+            RequireWritable();
+            if (!string.IsNullOrWhiteSpace(ifMatch) && !string.Equals(ifMatch.Trim(), DefaultsVersionOf(state.Defaults), StringComparison.Ordinal))
+            {
+                throw new FranchiseException(FranchiseError.PreconditionFailed, "The new franchise defaults changed since they were read. Reload them and apply your changes again.");
+            }
+
+            Mutate(s =>
+            {
+                if (DefaultsVersionOf(s.Defaults) == DefaultsVersionOf(clean)) { return false; }
+                s.Defaults = clean;
+                return true;
+            });
+            return DefaultsVersionOf(_state!.Defaults);
+        }
+    }
+
     /// <summary>
-    /// Gives a newly created franchise the default inline viewer setting (<c>seasons</c>). Best effort: if the settings file cannot be
-    /// written, the franchise is still created and simply uses <c>all</c>.
+    /// Gives a newly created (or restored) franchise the new-franchise defaults. Best effort: if the settings file cannot be written, the franchise
+    /// is still created and simply uses the plugin's fallbacks (card shown, nothing hidden, every mode, inline viewer everywhere).
     /// </summary>
     /// <param name="franchiseId">The new franchise.</param>
-    public void SetNewFranchiseDefault(Guid franchiseId)
+    public void ApplyNewFranchiseDefaults(Guid franchiseId)
     {
         try
         {
-            Apply(franchiseId, new PresentationChange(InlineViewer: "seasons"), null);
+            Apply(franchiseId, ChangeFor(Defaults(), DefaultFields.All), null);
         }
         catch (Exception ex) when (ex is FranchiseException or IOException or UnauthorizedAccessException)
         {
-            _logger.LogWarning(ex, "Could not store the default inline viewer setting for new franchise {FranchiseId}; it uses \"all\"", franchiseId);
+            _logger.LogWarning(ex, "Could not store the new franchise defaults for franchise {FranchiseId}; it uses the fallbacks", franchiseId);
         }
+    }
+
+    /// <summary>Which of the given parts of a franchise's settings differ from the new-franchise defaults.</summary>
+    /// <param name="franchiseId">Franchise.</param>
+    /// <param name="fields">The parts to compare.</param>
+    /// <returns>The parts that differ.</returns>
+    public DefaultFields Differences(Guid franchiseId, DefaultFields fields) => Read(s =>
+    {
+        var d = s.Defaults ?? NewFranchiseDefaults.BuiltIn;
+        var found = DefaultFields.None;
+        if (fields.HasFlag(DefaultFields.LibraryCard)
+            && (!s.NotInLibrary.Contains(franchiseId) != d.ShowInLibrary || s.Hide.Contains(franchiseId) != (d.HideOriginals && d.ShowInLibrary)))
+        {
+            found |= DefaultFields.LibraryCard;
+        }
+
+        if (fields.HasFlag(DefaultFields.DisplayLibraries)
+            && !(s.Display.TryGetValue(franchiseId, out var shown) ? shown.Select(l => l.Id) : []).Order().SequenceEqual((d.DisplayLibraries ?? []).Select(l => l.Id).Order()))
+        {
+            found |= DefaultFields.DisplayLibraries;
+        }
+
+        if (fields.HasFlag(DefaultFields.ViewingModes))
+        {
+            var m = s.Modes.GetValueOrDefault(franchiseId) ?? new ModeVisibility([], null);
+            if (!m.Hidden.SequenceEqual(d.HiddenModes ?? []) || m.Default != d.DefaultMode) { found |= DefaultFields.ViewingModes; }
+        }
+
+        if (fields.HasFlag(DefaultFields.InlineViewer) && (s.InlineViewer.GetValueOrDefault(franchiseId) ?? "all") != d.InlineViewer)
+        {
+            found |= DefaultFields.InlineViewer;
+        }
+
+        return found;
+    });
+
+    /// <summary>Sets the given parts of a franchise's settings to the new-franchise defaults. Descriptions, sort names and artwork are never touched.</summary>
+    /// <param name="franchiseId">Franchise.</param>
+    /// <param name="fields">The parts to set.</param>
+    public void ApplyDefaults(Guid franchiseId, DefaultFields fields) => Apply(franchiseId, ChangeFor(Defaults(), fields), null);
+
+    private static PresentationChange ChangeFor(NewFranchiseDefaults d, DefaultFields fields)
+    {
+        var card = fields.HasFlag(DefaultFields.LibraryCard);
+        var modes = fields.HasFlag(DefaultFields.ViewingModes);
+        return new PresentationChange(
+            ShowInLibrary: card ? d.ShowInLibrary : null,
+            HideOriginals: card ? d.HideOriginals && d.ShowInLibrary : null,
+            DisplayLibraries: fields.HasFlag(DefaultFields.DisplayLibraries) ? d.DisplayLibraries ?? [] : null,
+            HiddenModes: modes ? d.HiddenModes ?? [] : null,
+            DefaultMode: modes ? d.DefaultMode ?? string.Empty : null,
+            InlineViewer: fields.HasFlag(DefaultFields.InlineViewer) ? d.InlineViewer : null);
+    }
+
+    private static NewFranchiseDefaults Normalize(NewFranchiseDefaults d)
+    {
+        var (hidden, chosen) = NormalizeModes(d.HiddenModes ?? [], d.DefaultMode ?? string.Empty);
+        var viewer = string.IsNullOrWhiteSpace(d.InlineViewer) ? NewFranchiseDefaults.BuiltIn.InlineViewer : d.InlineViewer.Trim();
+        if (!InlineViewerNames.Contains(viewer)) { throw new FranchiseException(FranchiseError.Invalid, $"\"{viewer}\" is not an inline viewer setting."); }
+        return new NewFranchiseDefaults(
+            d.ShowInLibrary,
+            d.HideOriginals && d.ShowInLibrary,
+            NormalizeLibraries(d.DisplayLibraries ?? []),
+            ModeNames.Where(hidden!.Contains).ToList(),
+            string.IsNullOrEmpty(chosen) ? null : chosen,
+            viewer,
+            d.MatchCollection);
+    }
+
+    private static string DefaultsVersionOf(NewFranchiseDefaults? d)
+    {
+        var canonical = d is null ? "builtin" : JsonSerializer.Serialize(d, Json);
+        return "\"" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)), 0, 8).ToLowerInvariant() + "\"";
     }
 
     /// <summary>Whether a franchise hides its originals. Off unless set.</summary>
@@ -451,6 +561,9 @@ public sealed class FranchiseSettings
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public Dictionary<Guid, string>? InlineViewer { get; set; }
 
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public NewFranchiseDefaults? NewFranchiseDefaults { get; set; }
+
         [JsonExtensionData]
         public Dictionary<string, JsonElement>? Extra { get; set; }
     }
@@ -473,6 +586,8 @@ public sealed class FranchiseSettings
 
         public Dictionary<Guid, string> InlineViewer { get; init; } = [];
 
+        public NewFranchiseDefaults? Defaults { get; set; }
+
         public Dictionary<string, JsonElement>? Extra { get; init; }
 
         public static State From(Content c) => new()
@@ -485,6 +600,7 @@ public sealed class FranchiseSettings
             Artwork = c.Artwork ?? [],
             Modes = c.Modes ?? [],
             InlineViewer = c.InlineViewer ?? [],
+            Defaults = c.NewFranchiseDefaults,
             Extra = c.Extra,
         };
 
@@ -498,6 +614,7 @@ public sealed class FranchiseSettings
             Artwork = new Dictionary<Guid, FranchiseArtwork>(Artwork),
             Modes = new Dictionary<Guid, ModeVisibility>(Modes),
             InlineViewer = new Dictionary<Guid, string>(InlineViewer),
+            Defaults = Defaults,
             Extra = Extra is null ? null : new Dictionary<string, JsonElement>(Extra),
         };
 
@@ -511,6 +628,7 @@ public sealed class FranchiseSettings
             Artwork = Artwork.Count == 0 ? null : Artwork,
             Modes = Modes.Count == 0 ? null : Modes,
             InlineViewer = InlineViewer.Count == 0 ? null : InlineViewer,
+            NewFranchiseDefaults = Defaults,
             Extra = Extra is { Count: > 0 } ? Extra : null,
         };
     }
@@ -543,3 +661,40 @@ public sealed record ModeVisibility(IReadOnlyList<string> Hidden, string? Defaul
 /// <param name="DefaultMode">Default viewing mode (empty clears it; null leaves it as it is).</param>
 /// <param name="InlineViewer">Where the inline episode viewer appears: all, seasons or disabled (null leaves it as it is).</param>
 public sealed record PresentationChange(bool? ShowInLibrary = null, bool? HideOriginals = null, string? Description = null, string? SortName = null, IReadOnlyList<Library.DisplayLibrary>? DisplayLibraries = null, FranchiseArtwork? Artwork = null, IReadOnlyList<string>? HiddenModes = null, string? DefaultMode = null, string? InlineViewer = null);
+
+/// <summary>The settings a new franchise starts with (Plugin settings → New franchise defaults). Stored in settings.json; an older version keeps them untouched.</summary>
+/// <param name="ShowInLibrary">Show the franchise card in library listings.</param>
+/// <param name="HideOriginals">Hide the franchise's original entries in listings (only with the card shown).</param>
+/// <param name="DisplayLibraries">Libraries to show the card in; empty = automatic (every library holding a member).</param>
+/// <param name="HiddenModes">Viewing modes hidden on the franchise page.</param>
+/// <param name="DefaultMode">The viewing mode users start in, or null for automatic.</param>
+/// <param name="InlineViewer">Where the inline episode viewer appears: all, seasons or disabled.</param>
+/// <param name="MatchCollection">Match the collection on TMDB automatically when most of the franchise's movies belong to one TMDB collection.</param>
+public sealed record NewFranchiseDefaults(bool ShowInLibrary = true, bool HideOriginals = false, IReadOnlyList<Library.DisplayLibrary>? DisplayLibraries = null, IReadOnlyList<string>? HiddenModes = null, string? DefaultMode = null, string InlineViewer = "seasons", bool MatchCollection = false)
+{
+    /// <summary>Gets the defaults used until an administrator chooses others (those of 1.0.0.4: card shown, nothing hidden, inline viewer for Seasons and Shows).</summary>
+    public static NewFranchiseDefaults BuiltIn { get; } = new();
+}
+
+/// <summary>The parts of a franchise's settings the new-franchise defaults cover, for applying them to existing franchises.</summary>
+[Flags]
+public enum DefaultFields
+{
+    /// <summary>Nothing.</summary>
+    None = 0,
+
+    /// <summary>Whether the card is shown and the originals hidden.</summary>
+    LibraryCard = 1,
+
+    /// <summary>Which libraries show the card.</summary>
+    DisplayLibraries = 2,
+
+    /// <summary>Hidden viewing modes and the default mode.</summary>
+    ViewingModes = 4,
+
+    /// <summary>Where the inline episode viewer appears.</summary>
+    InlineViewer = 8,
+
+    /// <summary>Everything.</summary>
+    All = LibraryCard | DisplayLibraries | ViewingModes | InlineViewer,
+}

@@ -1,5 +1,6 @@
 using Jellyfin.Plugin.FranchiseOrganizer.Projection;
 using Jellyfin.Plugin.FranchiseOrganizer.Services;
+using MediaBrowser.Common.Plugins;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Movies;
 using MediaBrowser.Controller.Library;
@@ -13,6 +14,13 @@ namespace Jellyfin.Plugin.FranchiseOrganizer.Jellyfin;
 /// <summary>A collection's metadata through Jellyfin's provider manager, the way the Identify dialog does it.</summary>
 public sealed class JellyfinCollectionMetadata : ICollectionMetadata, IDisposable
 {
+    /// <summary>The TheTVDB plugin's ID (jellyfin-plugin-tvdb).</summary>
+    public static readonly Guid TvdbPluginId = new("a677c0da-fac5-4cde-941a-7134223f14c8");
+
+    /// <summary>The provider key under which the TheTVDB plugin records the official lists an item is on ("123;456;").</summary>
+    public const string TvdbListKey = "TvdbCollection";
+
+    private readonly IPluginManager? _plugins;
     private readonly ILibraryManager _libraryManager;
     private readonly IProviderManager _providerManager;
     private readonly IFileSystem _fileSystem;
@@ -24,8 +32,10 @@ public sealed class JellyfinCollectionMetadata : ICollectionMetadata, IDisposabl
     /// <param name="libraryManager">Library manager.</param>
     /// <param name="providerManager">Provider manager.</param>
     /// <param name="fileSystem">File system.</param>
-    public JellyfinCollectionMetadata(ILibraryManager libraryManager, IProviderManager providerManager, IFileSystem fileSystem)
+    /// <param name="plugins">Installed plugins (to know whether TheTVDB is there).</param>
+    public JellyfinCollectionMetadata(ILibraryManager libraryManager, IProviderManager providerManager, IFileSystem fileSystem, IPluginManager? plugins = null)
     {
+        _plugins = plugins;
         _libraryManager = libraryManager;
         _providerManager = providerManager;
         _fileSystem = fileSystem;
@@ -41,6 +51,50 @@ public sealed class JellyfinCollectionMetadata : ICollectionMetadata, IDisposabl
                 boxSet.HasImage(ImageType.Backdrop),
                 boxSet.IsLocked)
             : null;
+
+    /// <inheritdoc />
+    public bool TvdbAvailable => _plugins?.GetPlugin(TvdbPluginId) is { IsEnabledAndSupported: true };
+
+    /// <inheritdoc />
+    public IReadOnlyList<MemberCollections> MembersOf(IEnumerable<Guid> itemIds)
+    {
+        var found = new List<MemberCollections>();
+        foreach (var id in itemIds.Distinct())
+        {
+            if (_libraryManager.GetItemById(id) is not { } item) { continue; }
+            var movie = item as Movie;
+            var tmdb = item.ProviderIds.GetValueOrDefault(nameof(MetadataProvider.TmdbCollection));
+            var lists = SplitLists(item.ProviderIds.GetValueOrDefault(TvdbListKey));
+            found.Add(new MemberCollections(item.Id, movie is not null, string.IsNullOrWhiteSpace(tmdb) ? null : tmdb.Trim(), string.IsNullOrWhiteSpace(movie?.CollectionName) ? null : movie.CollectionName, lists));
+        }
+
+        return found;
+    }
+
+    /// <summary>The list IDs in a TheTVDB plugin value ("123;456;"): digits only, distinct, in order.</summary>
+    /// <param name="value">The stored value.</param>
+    /// <returns>The IDs.</returns>
+    public static IReadOnlyList<string> SplitLists(string? value)
+        => (value ?? string.Empty).Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(x => x.Length is > 0 and <= 12 && x.All(char.IsAsciiDigit)).Distinct().ToList();
+
+    /// <inheritdoc />
+    public async Task SetProviderIdAsync(Guid collectionId, string key, string? value, CancellationToken cancellationToken)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var boxSet = Require(collectionId);
+            var ids = new Dictionary<string, string>(boxSet.ProviderIds, StringComparer.OrdinalIgnoreCase);
+            if (value is null) { if (!ids.Remove(key)) { return; } } else { ids[key] = value; }
+            boxSet.ProviderIds = ids;
+            await boxSet.UpdateToRepositoryAsync(ItemUpdateType.MetadataEdit, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
 
     /// <inheritdoc />
     public async Task<IReadOnlyList<CollectionMatch>> SearchAsync(Guid collectionId, string name, int? year, CancellationToken cancellationToken)
@@ -78,9 +132,11 @@ public sealed class JellyfinCollectionMetadata : ICollectionMetadata, IDisposabl
                 boxSet.LockedFields = [.. boxSet.LockedFields, MetadataField.Name];
             }
 
-            // The new match replaces the old one entirely; only the marker carries over.
+            // The new match replaces the old one entirely; only the marker (and a TheTVDB list chosen separately) carry over.
+            var list = boxSet.ProviderIds.GetValueOrDefault(TvdbListKey);
             boxSet.ProviderIds = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             if (marker is not null) { boxSet.ProviderIds[FranchiseExternalId.ProviderKey] = marker; }
+            if (!string.IsNullOrEmpty(list)) { boxSet.ProviderIds[TvdbListKey] = list; }
             foreach (var (key, value) in match.ProviderIds) { boxSet.ProviderIds[key] = value; }
             await boxSet.UpdateToRepositoryAsync(ItemUpdateType.MetadataEdit, cancellationToken).ConfigureAwait(false);
 
@@ -108,7 +164,7 @@ public sealed class JellyfinCollectionMetadata : ICollectionMetadata, IDisposabl
                 },
                 cancellationToken).ConfigureAwait(false);
 
-            await Restore(collectionId, name, marker, cancellationToken).ConfigureAwait(false);
+            await Restore(collectionId, name, marker, cancellationToken, list).ConfigureAwait(false);
         }
         finally
         {
@@ -123,13 +179,14 @@ public sealed class JellyfinCollectionMetadata : ICollectionMetadata, IDisposabl
         try
         {
             var boxSet = Require(collectionId);
-            if (ExternalIds(boxSet.ProviderIds).Count == 0)
+            if (!ExternalIds(boxSet.ProviderIds).Keys.Any(k => !string.Equals(k, TvdbListKey, StringComparison.OrdinalIgnoreCase)))
             {
                 // Without a match, a refresh would search by name and could pick any collection with a similar one.
                 throw new FranchiseException(FranchiseError.Conflict, "The collection has no metadata match to refresh; find a match first.");
             }
 
             var name = boxSet.Name;
+            var list = boxSet.ProviderIds.GetValueOrDefault(TvdbListKey);
             var marker = boxSet.ProviderIds.GetValueOrDefault(FranchiseExternalId.ProviderKey);
             if (boxSet.IsLocked)
             {
@@ -148,7 +205,7 @@ public sealed class JellyfinCollectionMetadata : ICollectionMetadata, IDisposabl
                 },
                 cancellationToken).ConfigureAwait(false);
 
-            await Restore(collectionId, name, marker, cancellationToken).ConfigureAwait(false);
+            await Restore(collectionId, name, marker, cancellationToken, list).ConfigureAwait(false);
         }
         finally
         {
@@ -196,7 +253,7 @@ public sealed class JellyfinCollectionMetadata : ICollectionMetadata, IDisposabl
             .ToDictionary(p => p.Key, p => p.Value, StringComparer.OrdinalIgnoreCase);
 
     // After a refresh: the franchise's name and marker must still be on the collection (the projector finds the collection by its marker).
-    private async Task Restore(Guid collectionId, string name, string? marker, CancellationToken cancellationToken)
+    private async Task Restore(Guid collectionId, string name, string? marker, CancellationToken cancellationToken, string? list = null)
     {
         if (Find(collectionId) is not { } after) { return; }
         var changed = false;
@@ -204,6 +261,12 @@ public sealed class JellyfinCollectionMetadata : ICollectionMetadata, IDisposabl
         if (marker is not null && !string.Equals(after.ProviderIds.GetValueOrDefault(FranchiseExternalId.ProviderKey), marker, StringComparison.Ordinal))
         {
             after.ProviderIds[FranchiseExternalId.ProviderKey] = marker;
+            changed = true;
+        }
+
+        if (!string.IsNullOrEmpty(list) && !string.Equals(after.ProviderIds.GetValueOrDefault(TvdbListKey), list, StringComparison.Ordinal))
+        {
+            after.ProviderIds[TvdbListKey] = list;
             changed = true;
         }
 
