@@ -50,14 +50,17 @@ public sealed partial class CollectionMetadataService
     private readonly ICollectionGateway _collections;
     private readonly ICollectionMetadata _metadata;
     private readonly ReferenceResolver? _resolver;
+    private readonly FranchiseSettings? _settings;
 
     /// <summary>Initializes a new instance of the <see cref="CollectionMetadataService"/> class.</summary>
     /// <param name="store">Store.</param>
     /// <param name="collections">Collections.</param>
     /// <param name="metadata">Jellyfin's metadata for collections.</param>
-    /// <param name="resolver">Finds the members in the library (for suggestions).</param>
-    public CollectionMetadataService(FranchiseStore store, ICollectionGateway collections, ICollectionMetadata metadata, ReferenceResolver? resolver = null)
+    /// <param name="resolver">Finds the members in the library (for suggestions and artwork).</param>
+    /// <param name="settings">The franchises' artwork choices (to give each collection its franchise's artwork).</param>
+    public CollectionMetadataService(FranchiseStore store, ICollectionGateway collections, ICollectionMetadata metadata, ReferenceResolver? resolver = null, FranchiseSettings? settings = null)
     {
+        _settings = settings;
         _resolver = resolver;
         _store = store;
         _collections = collections;
@@ -155,6 +158,53 @@ public sealed partial class CollectionMetadataService
     }
 
     /// <summary>
+    /// Gives the franchise's collection its franchise's poster and backdrop, as copies on the collection itself, so places the plugin's web client does not
+    /// touch (home rows, the Collections library, apps) show them too. The image is the uploaded one, else the chosen member's, else the first member's that
+    /// has one, as on the franchise page. A collection's own image (a TMDB match's, or one set in Jellyfin) is left alone; nothing changes for an unchanged image.
+    /// </summary>
+    /// <param name="franchiseId">Franchise.</param>
+    /// <param name="cancellationToken">Cancellation.</param>
+    /// <returns>How many images changed.</returns>
+    public async Task<int> SyncArtworkAsync(Guid franchiseId, CancellationToken cancellationToken)
+    {
+        if (_settings is null || _settings.Problem is not null) { return 0; }
+        if ((await _store.GetAsync(franchiseId).ConfigureAwait(false))?.Document is not { } doc || OwnedCollection(doc, out _) is not { } collectionId) { return 0; }
+
+        var members = Members(doc);
+        var art = _settings.ArtworkOf(franchiseId);
+        var changed = 0;
+        foreach (var (slot, custom, chosen) in new[] { (ArtworkSlot.Poster, art.PosterCustom, art.PosterSourceId), (ArtworkSlot.Backdrop, art.BackdropCustom, art.BackdropSourceId) })
+        {
+            var file = custom is not null && _settings.Images.Exists(franchiseId, custom) ? new ArtworkFile(_settings.Images.PathOf(franchiseId, custom), "upload|" + custom.Sha256) : null;
+            if (file is null && _resolver is not null && Hiding.LibraryEntries.ChosenItem(doc, chosen, _resolver, members, m => _metadata.ItemImage(m, slot) is not null) is { } item)
+            {
+                file = _metadata.ItemImage(item, slot);
+            }
+
+            file ??= members.Select(m => _metadata.ItemImage(m, slot)).FirstOrDefault(f => f is not null);
+            if (await _metadata.SetArtworkAsync(collectionId, slot, file, cancellationToken).ConfigureAwait(false)) { changed++; }
+        }
+
+        return changed;
+    }
+
+    /// <summary><see cref="SyncArtworkAsync"/>, for callers whose own work is done: a failure only costs the collection's artwork until the next sync.</summary>
+    /// <param name="franchiseId">Franchise.</param>
+    /// <param name="cancellationToken">Cancellation.</param>
+    /// <returns>How many images changed (0 on failure).</returns>
+    public async Task<int> SyncArtworkQuietlyAsync(Guid franchiseId, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return await SyncArtworkAsync(franchiseId, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FranchiseException or InvalidOperationException)
+        {
+            return 0;
+        }
+    }
+
+    /// <summary>
     /// Saves (or, with null, removes) the TheTVDB list the collection stands for, as a provider ID on the collection. Nothing is downloaded from TheTVDB.
     /// </summary>
     /// <param name="franchiseId">Franchise.</param>
@@ -216,6 +266,7 @@ public sealed partial class CollectionMetadataService
         var clean = Validate(match);
         var collectionId = await Owned(franchiseId).ConfigureAwait(false);
         await Provider(() => _metadata.ApplyAsync(collectionId, clean, replaceImages, cancellationToken)).ConfigureAwait(false);
+        await SyncArtworkQuietlyAsync(franchiseId, cancellationToken).ConfigureAwait(false); // where the match brought no image, the franchise's own goes back
         return await StatusAsync(franchiseId).ConfigureAwait(false);
     }
 
@@ -227,6 +278,7 @@ public sealed partial class CollectionMetadataService
     {
         var collectionId = await Owned(franchiseId).ConfigureAwait(false);
         await Provider(() => _metadata.RefreshAsync(collectionId, cancellationToken)).ConfigureAwait(false);
+        await SyncArtworkQuietlyAsync(franchiseId, cancellationToken).ConfigureAwait(false); // where the match brought no image, the franchise's own goes back
         return await StatusAsync(franchiseId).ConfigureAwait(false);
     }
 
@@ -238,6 +290,7 @@ public sealed partial class CollectionMetadataService
     {
         var collectionId = await Owned(franchiseId).ConfigureAwait(false);
         await _metadata.ForgetAsync(collectionId, cancellationToken).ConfigureAwait(false);
+        await SyncArtworkQuietlyAsync(franchiseId, cancellationToken).ConfigureAwait(false);
         return await StatusAsync(franchiseId).ConfigureAwait(false);
     }
 
@@ -290,6 +343,15 @@ public sealed partial class CollectionMetadataService
         {
             throw new FranchiseException(FranchiseError.Unavailable, $"The metadata provider could not be reached: {ex.Message}");
         }
+    }
+
+    // The series and movies the franchise lists, for every user: what the franchise page's automatic artwork is taken from (HiddenMembers.VisibleMembers, without a user).
+    private List<Guid> Members(Model.FranchiseDocument doc)
+    {
+        if (_resolver is null) { return []; }
+        var listed = doc.Views.SelectMany(v => Model.ViewNodes.All(v)).Select(Model.ViewNodes.SourceOf).OfType<Guid>().ToHashSet();
+        return doc.Sources.Where(x => x.Ref.Kind != Model.MediaKind.Episode && listed.Contains(x.Id))
+            .Select(x => _resolver.Resolve(x.Ref).Item?.Id).OfType<Guid>().Distinct().ToList();
     }
 
     private async Task<Model.FranchiseDocument> Document(Guid franchiseId)

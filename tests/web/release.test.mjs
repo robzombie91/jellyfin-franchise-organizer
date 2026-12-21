@@ -62,7 +62,7 @@ test('every disagreement is reported', () => {
     [{ change: edit('build.yaml', (s) => s.replace(`version: "${V}"`, 'version: "1.0.0.0"')) }, /build.yaml version/],
     [{ change: edit('src/Jellyfin.Plugin.FranchiseOrganizer/Plugin.cs', (s) => s.replace('c0f4', 'ffff')) }, /Plugin.cs guid/],
     [{ change: edit('CHANGELOG.md', (s) => s.replace(`## ${V}`, '## Unreleased')) }, /CHANGELOG/],
-    [{ change: edit(`packages/${V}/SHA256SUMS`, (s) => `0${s.slice(1)}`) }, /SHA256SUMS/],
+    [{ change: edit(`packages/${V}/SHA256SUMS`, (s) => `${s[0] === '0' ? '1' : '0'}${s.slice(1)}`) }, /SHA256SUMS/], // always a different first digit (the fixture's hash changes each run)
     [{ change: edit('manifest.json', (s) => s.replace(/"checksum":"[0-9A-F]+"/, '"checksum":"00"')) }, /manifest checksum/],
     [{ change: edit('manifest.json', (s) => s.replace(`/v${V}/`, '/v1.0.0.0/')) }, /manifest sourceUrl/],
     [{ change: edit('manifest.json', (s) => s.replace(`"version":"${V}"`, '"version":"1.0.0.0"')) }, /no entry/],

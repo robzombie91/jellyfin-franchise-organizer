@@ -44,7 +44,7 @@ public sealed class Phase911Tests : IDisposable
         return Be32((uint)data.Length).Concat(typed).Concat(Be32(Crc(typed))).ToArray();
     }
 
-    private static byte[] Png(int w = 200, int h = 300, byte seed = 0)
+    internal static byte[] Png(int w = 200, int h = 300, byte seed = 0)
     {
         var ihdr = Be32((uint)w).Concat(Be32((uint)h)).Concat(new byte[] { 8, 2, 0, 0, 0 }).ToArray();
         using var z = new MemoryStream();

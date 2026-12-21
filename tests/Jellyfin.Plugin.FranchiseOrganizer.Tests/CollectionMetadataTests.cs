@@ -18,7 +18,7 @@ public sealed class CollectionMetadataTests : IDisposable
 
     public void Dispose() => _w.Dispose();
 
-    private CollectionMetadataService Sut() => new(_w.Store, _w.Collections, _meta, _w.Resolver);
+    private CollectionMetadataService Sut() => new(_w.Store, _w.Collections, _meta, _w.Resolver, _w.Settings);
 
     private static CollectionMatch Match(string tmdb = "86311", string name = "The Avengers Collection")
         => new(name, 2012, "https://image.tmdb.org/t/p/original/a.jpg", "Earth's mightiest heroes.", new Dictionary<string, string> { ["Tmdb"] = tmdb }, "TheMovieDb");
@@ -302,6 +302,121 @@ public sealed class CollectionMetadataTests : IDisposable
         Assert.Equal(MediaBrowser.Common.Api.Policies.RequiresElevation, authorize.Policy);
     }
 
+    [Fact]
+    public async Task TheCollectionGetsTheFranchisePagesArtworkFirstMemberWithAnImageByDefault()
+    {
+        var a = _w.Series("Saga A", "101");
+        var b = _w.Series("Saga B", "102");
+        var f = await _w.Create("Saga", a, b);
+        var id = f.Document.Id;
+        var box = _w.Collections.Put("Saga", CollectionProjector.MarkerFor(id)).Id;
+        await _w.Store.SetCollectionIdAsync(id, box);
+        var posterB = new ArtworkFile("/library/b/poster.jpg", "b1");
+        _meta.Images[(b.Id, ArtworkSlot.Poster)] = posterB;
+
+        Assert.Equal(1, await Sut().SyncArtworkAsync(id, CancellationToken.None));
+        Assert.Equal(posterB, _meta.Artwork[(box, ArtworkSlot.Poster)]); // A has no poster, so B's
+        Assert.False(_meta.Artwork.ContainsKey((box, ArtworkSlot.Backdrop))); // nothing to give, nothing written
+        Assert.Equal(0, await Sut().SyncArtworkAsync(id, CancellationToken.None)); // unchanged: no write
+
+        // The administrator's chosen member wins once it has an image; until then the automatic choice stays.
+        var sourceA = f.Document.Sources.Single(x => _w.Resolver.Resolve(x.Ref).Item?.Id == a.Id).Id;
+        _w.Settings.Apply(id, new PresentationChange(Artwork: new FranchiseArtwork(sourceA, sourceA)), null);
+        Assert.Equal(0, await Sut().SyncArtworkAsync(id, CancellationToken.None));
+        var posterA = new ArtworkFile("/library/a/poster.png", "a1");
+        var backdropA = new ArtworkFile("/library/a/backdrop.jpg", "a2");
+        _meta.Images[(a.Id, ArtworkSlot.Poster)] = posterA;
+        _meta.Images[(a.Id, ArtworkSlot.Backdrop)] = backdropA;
+        Assert.Equal(2, await Sut().SyncArtworkAsync(id, CancellationToken.None));
+        Assert.Equal(posterA, _meta.Artwork[(box, ArtworkSlot.Poster)]);
+        Assert.Equal(backdropA, _meta.Artwork[(box, ArtworkSlot.Backdrop)]);
+
+        // When no member has an image any more, the copy goes.
+        _meta.Images.Clear();
+        Assert.Equal(2, await Sut().SyncArtworkAsync(id, CancellationToken.None));
+        Assert.Null(_meta.Artwork[(box, ArtworkSlot.Poster)]);
+    }
+
+    [Fact]
+    public async Task AnUploadedPosterIsWhatTheCollectionGets()
+    {
+        var (id, box) = await Owned();
+        var member = _w.Resolver.Resolve((await _w.Store.GetAsync(id))!.Document.Sources[0].Ref).Item!.Id;
+        _meta.Images[(member, ArtworkSlot.Poster)] = new ArtworkFile("/library/a/poster.jpg", "a1");
+        var (token, _) = _w.Settings.Images.Stage(Phase911Tests.Png());
+        var upload = _w.Settings.Images.Commit(id, ArtworkSlot.Poster, token);
+        _w.Settings.Apply(id, new PresentationChange(Artwork: new FranchiseArtwork(null, null, upload)), null);
+
+        await Sut().SyncArtworkAsync(id, CancellationToken.None);
+        var copied = _meta.Artwork[(box, ArtworkSlot.Poster)]!;
+        Assert.Equal(_w.Settings.Images.PathOf(id, upload), copied.Path);
+        Assert.Equal("upload|" + upload.Sha256, copied.Key);
+    }
+
+    [Fact]
+    public async Task ACollectionThatIsNotTheFranchisesOwnGetsNoArtwork()
+    {
+        var (id, box) = await Owned();
+        var member = _w.Resolver.Resolve((await _w.Store.GetAsync(id))!.Document.Sources[0].Ref).Item!.Id;
+        _meta.Images[(member, ArtworkSlot.Poster)] = new ArtworkFile("/library/a/poster.jpg", "a1");
+        _w.Collections.Sets[box] = _w.Collections.Sets[box] with { Marker = "another-franchise" };
+        Assert.Equal(0, await Sut().SyncArtworkAsync(id, CancellationToken.None));
+        Assert.Equal(0, _meta.ArtworkWrites);
+
+        // Without the settings (an older caller), nothing is attempted either.
+        _w.Collections.Sets[box] = _w.Collections.Sets[box] with { Marker = CollectionProjector.MarkerFor(id) };
+        Assert.Equal(0, await new CollectionMetadataService(_w.Store, _w.Collections, _meta, _w.Resolver).SyncArtworkAsync(id, CancellationToken.None));
+        Assert.Equal(1, await Sut().SyncArtworkAsync(id, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task MatchingOrForgettingPutsTheFranchisesArtworkBackWhereNothingElseIs()
+    {
+        var (id, box) = await Owned();
+        var member = _w.Resolver.Resolve((await _w.Store.GetAsync(id))!.Document.Sources[0].Ref).Item!.Id;
+        _meta.Images[(member, ArtworkSlot.Backdrop)] = new ArtworkFile("/library/a/backdrop.jpg", "a1");
+        await Sut().ApplyAsync(id, Match(), true, CancellationToken.None);
+        Assert.NotNull(_meta.Artwork[(box, ArtworkSlot.Backdrop)]);
+        _meta.Artwork.Clear();
+        await Sut().ForgetAsync(id, CancellationToken.None);
+        Assert.NotNull(_meta.Artwork[(box, ArtworkSlot.Backdrop)]);
+    }
+
+    [Fact]
+    public void ThePluginsCopiesAreNamedByTheirSlotAndImage()
+    {
+        var a = JellyfinCollectionMetadata.CopyName(ArtworkSlot.Poster, new ArtworkFile("/x/poster.JPEG", "k1"));
+        Assert.Matches("^fo-poster-[0-9a-f]{16}\\.jpg$", a);
+        Assert.Equal(a, JellyfinCollectionMetadata.CopyName(ArtworkSlot.Poster, new ArtworkFile("/elsewhere/p.jpeg", "k1"))); // the key decides, not the path
+        Assert.NotEqual(a, JellyfinCollectionMetadata.CopyName(ArtworkSlot.Poster, new ArtworkFile("/x/poster.jpg", "k2")));
+        var b = JellyfinCollectionMetadata.CopyName(ArtworkSlot.Backdrop, new ArtworkFile("/x/fanart.webp", "k1"));
+        Assert.Matches("^fo-backdrop-[0-9a-f]{16}\\.webp$", b);
+        Assert.True(JellyfinCollectionMetadata.IsCopyName(a, ArtworkSlot.Poster));
+        Assert.False(JellyfinCollectionMetadata.IsCopyName(a, ArtworkSlot.Backdrop));
+        Assert.True(JellyfinCollectionMetadata.IsCopyName(b, ArtworkSlot.Backdrop));
+        foreach (var name in new[] { "poster.jpg", "folder.jpg", "backdrop.jpg", "fo-posterx.jpg", null })
+        {
+            Assert.False(JellyfinCollectionMetadata.IsCopyName(name, ArtworkSlot.Poster));
+        }
+    }
+
+    [Fact]
+    public async Task ReconcilingGivesEveryCollectionItsArtworkAndAFailureStopsNothing()
+    {
+        await _w.Create("One", _w.Series("One A", "201"));
+        await _w.Create("Two", _w.Series("Two A", "202"));
+        var called = new List<Guid>();
+        using var reconciler = new Reconciliation.Reconciler(_w.Store, _w.Projector, _w.Root, NullLogger<Reconciliation.Reconciler>.Instance, (id, _) =>
+        {
+            called.Add(id);
+            return called.Count == 1 ? throw new IOException("disk full") : Task.FromResult(1);
+        });
+        var report = await reconciler.RunAsync();
+        Assert.Equal(2, called.Count);
+        Assert.Equal(2, report.Franchises.Count);
+        Assert.All(report.Franchises, f => Assert.NotEqual(ProjectionStatus.Failed, f.Status));
+    }
+
     private sealed class FakeMetadata : ICollectionMetadata
     {
         public Dictionary<Guid, CollectionMetadataState> States { get; } = [];
@@ -323,6 +438,22 @@ public sealed class CollectionMetadataTests : IDisposable
         public Dictionary<Guid, MemberCollections> Members { get; } = [];
 
         public bool TvdbAvailable => Tvdb;
+
+        public Dictionary<(Guid Item, ArtworkSlot Slot), ArtworkFile> Images { get; } = [];
+
+        public Dictionary<(Guid Collection, ArtworkSlot Slot), ArtworkFile?> Artwork { get; } = [];
+
+        public int ArtworkWrites { get; private set; }
+
+        public ArtworkFile? ItemImage(Guid itemId, ArtworkSlot slot) => Images.GetValueOrDefault((itemId, slot));
+
+        public Task<bool> SetArtworkAsync(Guid collectionId, ArtworkSlot slot, ArtworkFile? file, CancellationToken cancellationToken)
+        {
+            if (Artwork.GetValueOrDefault((collectionId, slot)) == file) { return Task.FromResult(false); }
+            Artwork[(collectionId, slot)] = file;
+            ArtworkWrites++;
+            return Task.FromResult(true);
+        }
 
         public IReadOnlyList<MemberCollections> MembersOf(IEnumerable<Guid> itemIds) => itemIds.Where(Members.ContainsKey).Select(i => Members[i]).ToList();
 

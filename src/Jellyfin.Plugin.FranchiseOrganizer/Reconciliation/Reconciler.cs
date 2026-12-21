@@ -45,6 +45,7 @@ public sealed class Reconciler : IDisposable
     private readonly CollectionProjector _projector;
     private readonly string _statusPath;
     private readonly ILogger<Reconciler> _logger;
+    private readonly Func<Guid, CancellationToken, Task<int>>? _artwork;
     private long _requested;
     private long _covered;
     private ReconcileReport? _last;
@@ -54,8 +55,10 @@ public sealed class Reconciler : IDisposable
     /// <param name="projector">Projector.</param>
     /// <param name="root">Plugin data directory.</param>
     /// <param name="logger">Logger.</param>
-    public Reconciler(FranchiseStore store, CollectionProjector projector, string root, ILogger<Reconciler> logger)
+    /// <param name="artwork">Gives a franchise's collection its franchise's artwork after it is projected; returns how many images changed.</param>
+    public Reconciler(FranchiseStore store, CollectionProjector projector, string root, ILogger<Reconciler> logger, Func<Guid, CancellationToken, Task<int>>? artwork = null)
     {
+        _artwork = artwork;
         _store = store;
         _projector = projector;
         _statusPath = Path.Combine(root, "status.json");
@@ -129,6 +132,19 @@ public sealed class Reconciler : IDisposable
             {
                 _logger.LogError(ex, "Reconciliation of franchise {Id} failed", id);
                 result = new ProjectionResult(ProjectionStatus.Failed, $"Reconciliation failed ({ex.GetType().Name}); see the server log.", 0, []);
+            }
+
+            if (_artwork is not null && result.Status is not (ProjectionStatus.Failed or ProjectionStatus.Conflict))
+            {
+                try
+                {
+                    var images = await _artwork(id, cancellationToken).ConfigureAwait(false);
+                    if (images > 0) { _logger.LogInformation("Franchise {Id}: updated {Count} image(s) on its collection", id, images); }
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    _logger.LogWarning(ex, "Franchise {Id}: could not update its collection's artwork", id);
+                }
             }
 
             var before = previous.GetValueOrDefault(id);
