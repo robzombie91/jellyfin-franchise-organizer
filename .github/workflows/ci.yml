@@ -1,0 +1,57 @@
+name: CI
+# Builds and tests every push to main and every pull request, so a broken change is caught before a release branch.
+# Release branches (publish-v*) are left to release.yml, which runs these checks and more before publishing.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  versions:
+    name: Version files agree
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 22
+      - run: node tools/release/set-version.mjs check
+
+  dotnet:
+    name: .NET build and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+        with:
+          global-json-file: global.json
+      - name: Restore (locked)
+        run: dotnet restore Jellyfin.Plugin.FranchiseOrganizer.sln --locked-mode
+      - name: Build
+        run: dotnet build Jellyfin.Plugin.FranchiseOrganizer.sln -c Release --no-restore
+      - name: Test
+        run: dotnet test Jellyfin.Plugin.FranchiseOrganizer.sln -c Release --no-build --logger "console;verbosity=normal"
+
+  web:
+    name: JavaScript tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 22
+      - run: node --test tests/web/*.test.mjs
