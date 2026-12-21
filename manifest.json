@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "1.0.0.5",
+        "changelog": "Admin page release: a rebuilt administration page that fits its layout to the room it has, plugin settings with defaults for new franchises, and TMDB and TheTVDB suggestions for collections.",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://github.com/robzombie91/jellyfin-franchise-organizer/releases/download/v1.0.0.5/FranchiseOrganizer_1.0.0.5.zip",
+        "checksum": "14B18041D3D336A5973221C98444870B",
+        "timestamp": "2026-12-21T14:18:43Z"
+      },
+      {
         "version": "1.0.0.4",
         "changelog": "Collection metadata: match a franchise's collection to a TMDB collection from the Appearance tab, as Identify does. Jellyfin downloads its poster, backdrop and description, and the franchise page uses them. The collection keeps the franchise's name. New admin endpoints; no changes to stored franchises or settings from 1.0.0.3.",
         "targetAbi": "12.4.0.0",
