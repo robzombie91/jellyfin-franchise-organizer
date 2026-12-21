@@ -1,3 +1,5 @@
+using Jellyfin.Plugin.FranchiseOrganizer.Storage;
+
 namespace Jellyfin.Plugin.FranchiseOrganizer.Projection;
 
 /// <summary>One result of a metadata search for a collection, as a metadata provider (TMDB) returned it.</summary>
@@ -24,6 +26,11 @@ public record CollectionMetadataState(IReadOnlyDictionary<string, string> Provid
 /// <param name="TmdbCollectionName">That collection's name, if known.</param>
 /// <param name="TvdbListIds">The official TheTVDB lists the item is on (TheTVDB plugin only).</param>
 public record MemberCollections(Guid ItemId, bool IsMovie, string? TmdbCollectionId, string? TmdbCollectionName, IReadOnlyList<string> TvdbListIds);
+
+/// <summary>An image file on the server the plugin can copy onto a franchise's collection.</summary>
+/// <param name="Path">The file.</param>
+/// <param name="Key">Changes whenever the image does (its item, file and date, or an upload's hash); the copy is replaced when it changes.</param>
+public record ArtworkFile(string Path, string Key);
 
 /// <summary>
 /// Jellyfin's own metadata for a collection (BoxSet): the Identify flow an administrator uses on a hand-made collection. The plugin creates its collections
@@ -85,4 +92,21 @@ public interface ICollectionMetadata
     /// <param name="cancellationToken">Cancellation.</param>
     /// <returns>A task.</returns>
     Task SetProviderIdAsync(Guid collectionId, string key, string? value, CancellationToken cancellationToken) => Task.CompletedTask;
+
+    /// <summary>The local image file of a library item (a member), or null if it has none on this server.</summary>
+    /// <param name="itemId">Item.</param>
+    /// <param name="slot">Poster or backdrop.</param>
+    /// <returns>The file, or null.</returns>
+    ArtworkFile? ItemImage(Guid itemId, ArtworkSlot slot) => null;
+
+    /// <summary>
+    /// Gives the collection a copy of the image as its own poster or backdrop, so every client (home rows, the Collections library, apps) shows it. An image the
+    /// plugin did not put there (a TMDB match's, or one the administrator set in Jellyfin) is never replaced. With null, the plugin's copy is removed.
+    /// </summary>
+    /// <param name="collectionId">Collection.</param>
+    /// <param name="slot">Poster or backdrop.</param>
+    /// <param name="file">The image, or null.</param>
+    /// <param name="cancellationToken">Cancellation.</param>
+    /// <returns>Whether the collection changed.</returns>
+    Task<bool> SetArtworkAsync(Guid collectionId, ArtworkSlot slot, ArtworkFile? file, CancellationToken cancellationToken) => Task.FromResult(false);
 }

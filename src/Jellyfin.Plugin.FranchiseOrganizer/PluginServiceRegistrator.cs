@@ -31,7 +31,8 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
             provider.GetRequiredService<FranchiseStore>(),
             provider.GetRequiredService<CollectionProjector>(),
             Root(provider),
-            provider.GetRequiredService<ILogger<Reconciler>>()));
+            provider.GetRequiredService<ILogger<Reconciler>>(),
+            (id, token) => provider.GetRequiredService<CollectionMetadataService>().SyncArtworkAsync(id, token)));
         serviceCollection.AddSingleton(provider =>
         {
             var libraryManager = provider.GetRequiredService<ILibraryManager>();

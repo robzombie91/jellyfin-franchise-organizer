@@ -1,5 +1,8 @@
 using Jellyfin.Plugin.FranchiseOrganizer.Projection;
+using System.Security.Cryptography;
+using System.Text;
 using Jellyfin.Plugin.FranchiseOrganizer.Services;
+using Jellyfin.Plugin.FranchiseOrganizer.Storage;
 using MediaBrowser.Common.Plugins;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Movies;
@@ -19,6 +22,11 @@ public sealed class JellyfinCollectionMetadata : ICollectionMetadata, IDisposabl
 
     /// <summary>The provider key under which the TheTVDB plugin records the official lists an item is on ("123;456;").</summary>
     public const string TvdbListKey = "TvdbCollection";
+
+    // The plugin's own copies of the franchise's artwork on its collection: "fo-poster-<hash>.jpg", "fo-backdrop-<hash>.jpg" in the collection's folder.
+    private const string CopyPrefix = "fo-";
+    private const long MaxImageBytes = 50L * 1024 * 1024;
+    private static readonly string[] ImageExtensions = [".jpg", ".jpeg", ".png", ".webp", ".gif"];
 
     private readonly IPluginManager? _plugins;
     private readonly ILibraryManager _libraryManager;
@@ -47,8 +55,8 @@ public sealed class JellyfinCollectionMetadata : ICollectionMetadata, IDisposabl
             ? new CollectionMetadataState(
                 ExternalIds(boxSet.ProviderIds),
                 string.IsNullOrWhiteSpace(boxSet.Overview) ? null : boxSet.Overview,
-                boxSet.HasImage(ImageType.Primary),
-                boxSet.HasImage(ImageType.Backdrop),
+                HasOwnImage(boxSet, ArtworkSlot.Poster),
+                HasOwnImage(boxSet, ArtworkSlot.Backdrop),
                 boxSet.IsLocked)
             : null;
 
@@ -138,7 +146,8 @@ public sealed class JellyfinCollectionMetadata : ICollectionMetadata, IDisposabl
             if (marker is not null) { boxSet.ProviderIds[FranchiseExternalId.ProviderKey] = marker; }
             if (!string.IsNullOrEmpty(list)) { boxSet.ProviderIds[TvdbListKey] = list; }
             foreach (var (key, value) in match.ProviderIds) { boxSet.ProviderIds[key] = value; }
-            await boxSet.UpdateToRepositoryAsync(ItemUpdateType.MetadataEdit, cancellationToken).ConfigureAwait(false);
+            var removed = RemoveCopies(boxSet); // the plugin's copies would keep the provider's images out
+            await boxSet.UpdateToRepositoryAsync(ItemUpdateType.MetadataEdit | (removed ? ItemUpdateType.ImageUpdate : 0), cancellationToken).ConfigureAwait(false);
 
             var result = new RemoteSearchResult
             {
@@ -188,10 +197,11 @@ public sealed class JellyfinCollectionMetadata : ICollectionMetadata, IDisposabl
             var name = boxSet.Name;
             var list = boxSet.ProviderIds.GetValueOrDefault(TvdbListKey);
             var marker = boxSet.ProviderIds.GetValueOrDefault(FranchiseExternalId.ProviderKey);
-            if (boxSet.IsLocked)
+            var removed = RemoveCopies(boxSet); // the plugin's copies would keep the provider's images out
+            if (boxSet.IsLocked || removed)
             {
                 boxSet.IsLocked = false;
-                await boxSet.UpdateToRepositoryAsync(ItemUpdateType.MetadataEdit, cancellationToken).ConfigureAwait(false);
+                await boxSet.UpdateToRepositoryAsync(ItemUpdateType.MetadataEdit | (removed ? ItemUpdateType.ImageUpdate : 0), cancellationToken).ConfigureAwait(false);
             }
 
             await _providerManager.RefreshFullItem(
@@ -244,7 +254,104 @@ public sealed class JellyfinCollectionMetadata : ICollectionMetadata, IDisposabl
     }
 
     /// <inheritdoc />
+    public ArtworkFile? ItemImage(Guid itemId, ArtworkSlot slot)
+    {
+        if (itemId == Guid.Empty || _libraryManager.GetItemById(itemId) is not { } item || item.GetImageInfo(TypeOf(slot), 0) is not { } image) { return null; }
+        if (!image.IsLocalFile || string.IsNullOrEmpty(image.Path) || !ImageExtensions.Contains(Path.GetExtension(image.Path).ToLowerInvariant())) { return null; }
+        var file = new FileInfo(image.Path);
+        return file.Exists && file.Length is > 0 and <= MaxImageBytes ? new ArtworkFile(file.FullName, $"{item.Id:N}|{file.FullName}|{file.Length}|{file.LastWriteTimeUtc.Ticks}") : null;
+    }
+
+    /// <inheritdoc />
+    public async Task<bool> SetArtworkAsync(Guid collectionId, ArtworkSlot slot, ArtworkFile? file, CancellationToken cancellationToken)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (Find(collectionId) is not { } boxSet || string.IsNullOrEmpty(boxSet.ContainingFolderPath) || !Directory.Exists(boxSet.ContainingFolderPath)) { return false; }
+            var type = TypeOf(slot);
+            var current = boxSet.GetImageInfo(type, 0);
+            if (current is not null && !IsCopy(boxSet, current)) { return false; } // the collection's own image (a match's, or the administrator's) stays
+
+            var source = file is not null && ImageExtensions.Contains(Path.GetExtension(file.Path).ToLowerInvariant()) && new FileInfo(file.Path) is { Exists: true, Length: > 0 and <= MaxImageBytes } ? file : null;
+            var name = source is null ? null : CopyName(slot, source);
+            if (current is null && name is null) { return false; }
+            if (current is not null && name is not null && string.Equals(Path.GetFileName(current.Path), name, StringComparison.OrdinalIgnoreCase) && File.Exists(current.Path)) { return false; }
+            var previous = current?.Path; // SetImage updates the existing entry in place, so remember the old file now
+
+            if (source is not null)
+            {
+                var target = Path.Combine(boxSet.ContainingFolderPath, name!);
+                var temporary = target + ".tmp";
+                File.Copy(source.Path, temporary, true);
+                File.Move(temporary, target, true);
+                boxSet.SetImage(new ItemImageInfo { Path = target, Type = type, DateModified = File.GetLastWriteTimeUtc(target) }, 0);
+            }
+            else
+            {
+                boxSet.RemoveImage(current!);
+            }
+
+            if (previous is not null && !string.Equals(previous, boxSet.GetImageInfo(type, 0)?.Path, StringComparison.OrdinalIgnoreCase)) { DeleteQuietly(previous); }
+            await _libraryManager.UpdateImagesAsync(boxSet, true).ConfigureAwait(false);
+            await boxSet.UpdateToRepositoryAsync(ItemUpdateType.ImageUpdate, cancellationToken).ConfigureAwait(false);
+            return true;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>Whether a file name is one of the plugin's copies of a franchise's artwork.</summary>
+    /// <param name="fileName">File name.</param>
+    /// <param name="slot">Poster or backdrop.</param>
+    /// <returns>Whether it is.</returns>
+    public static bool IsCopyName(string? fileName, ArtworkSlot slot)
+        => fileName is not null && fileName.StartsWith($"{CopyPrefix}{SlotName(slot)}-", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The file name of the plugin's copy of an image: the slot and a hash of the image's key, with the image's own extension.</summary>
+    /// <param name="slot">Poster or backdrop.</param>
+    /// <param name="file">The image.</param>
+    /// <returns>The file name.</returns>
+    public static string CopyName(ArtworkSlot slot, ArtworkFile file)
+    {
+        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(file.Key)))[..16].ToLowerInvariant();
+        var extension = Path.GetExtension(file.Path).ToLowerInvariant();
+        return $"{CopyPrefix}{SlotName(slot)}-{hash}{(extension == ".jpeg" ? ".jpg" : extension)}";
+    }
+
+    /// <inheritdoc />
     public void Dispose() => _gate.Dispose();
+
+    private static ImageType TypeOf(ArtworkSlot slot) => slot == ArtworkSlot.Poster ? ImageType.Primary : ImageType.Backdrop;
+
+    private static string SlotName(ArtworkSlot slot) => slot == ArtworkSlot.Poster ? "poster" : "backdrop";
+
+    private void DeleteQuietly(string? path)
+    {
+        if (string.IsNullOrEmpty(path)) { return; }
+        try { _fileSystem.DeleteFile(path); }
+        catch (IOException) { /* a leftover file is harmless */ }
+        catch (UnauthorizedAccessException) { /* the same */ }
+    }
+
+    // A copy the plugin made: a local file in the collection's own folder, named as the plugin names them.
+    private bool IsCopy(BoxSet boxSet, ItemImageInfo image)
+        => image.IsLocalFile && !string.IsNullOrEmpty(image.Path) && IsOwnFile(boxSet, image.Path)
+            && (IsCopyName(Path.GetFileName(image.Path), ArtworkSlot.Poster) || IsCopyName(Path.GetFileName(image.Path), ArtworkSlot.Backdrop));
+
+    private bool HasOwnImage(BoxSet boxSet, ArtworkSlot slot) => boxSet.GetImageInfo(TypeOf(slot), 0) is { } image && !IsCopy(boxSet, image);
+
+    // Removes (and deletes) the plugin's copies, so a metadata refresh can download the provider's images. The caller saves the item.
+    private bool RemoveCopies(BoxSet boxSet)
+    {
+        var copies = boxSet.ImageInfos.Where(i => IsCopy(boxSet, i)).ToList();
+        if (copies.Count == 0) { return false; }
+        boxSet.RemoveImages(copies);
+        foreach (var copy in copies) { DeleteQuietly(copy.Path); }
+        return true;
+    }
 
     // Provider IDs other than the franchise's marker, without empty values.
     private static Dictionary<string, string> ExternalIds(IReadOnlyDictionary<string, string>? ids)

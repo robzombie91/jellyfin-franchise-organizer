@@ -163,6 +163,7 @@ public class AdminController : ControllerBase
 
             _settings.Apply(id, new PresentationChange(request.ShowInLibrary, request.HideOriginals, request.Description, request.SortName, chosen, artwork, request.HiddenModes, request.DefaultMode, request.InlineViewer), ifMatch);
             foreach (var token in new[] { request.PosterUpload, request.BackdropUpload }) { if (token is not null) { _settings.Images.Release(token); } }
+            if (_metadata is not null) { await _metadata.SyncArtworkQuietlyAsync(id).ConfigureAwait(false); } // the collection's own copy follows the new choice (under the gate, so nothing prunes it mid-copy)
             return Versioned(PresentationOf(stored.Document));
         }
         finally
@@ -409,6 +410,7 @@ public class AdminController : ControllerBase
     private async Task<WriteResult> Projected(Guid id)
     {
         var projection = await _projector.SyncAsync(id).ConfigureAwait(false);
+        if (_metadata is not null) { await _metadata.SyncArtworkQuietlyAsync(id).ConfigureAwait(false); }
         return new WriteResult(Describe(await Require(id).ConfigureAwait(false)), projection);
     }
 
