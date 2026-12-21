@@ -4,14 +4,15 @@ This document describes broad project direction, not a promise that every item i
 
 ## Current development focus
 
-- UI polish across the franchise page and its layouts, including consistent grids that mix episode thumbnails with film and series posters.
-- Continue usability improvements across season, timeline, and chronological browsing modes.
-- Improve compatibility checks and release documentation for Jellyfin upgrades.
-- Continue testing with franchises of different sizes and structures.
+1.0 is feature-complete for Jellyfin 12.4.x. Work now goes to:
+
+- Bug fixes and compatibility with Jellyfin 12.4.x releases and web clients.
+- Release and documentation upkeep.
+- Testing with franchises of different sizes and structures.
 
 ## Potential future work
 
-- Further browsing and layout refinements.
+- Further refinements to the Seasons, Shows, Viewing Order and Release Order modes and their layouts.
 - Performance improvements for very large franchises.
 - Additional accessibility and mobile-client testing.
 - Better onboarding and configuration guidance.

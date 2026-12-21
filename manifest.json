@@ -2,7 +2,7 @@
   {
     "guid": "c0f4c2a7-5d0e-4a53-9a63-1f6b7a9d2e48",
     "name": "Franchise Organizer",
-    "description": "Presents existing media as unified franchises without modifying it: virtual seasons, categories, timelines, custom viewing orders and optional franchise cards in library listings. Needs the File Transformation plugin for the web UI.",
+    "description": "Presents existing media as unified franchises without modifying it: browse a franchise by Seasons, Shows, Viewing Order or Release Order, edit custom viewing orders, share templates, and show optional franchise cards in library listings. Needs the File Transformation plugin for the web UI.",
     "overview": "Present existing media as unified franchises",
     "owner": "robzombie91",
     "category": "General",
