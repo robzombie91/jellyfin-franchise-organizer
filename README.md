@@ -1,5 +1,8 @@
 # Jellyfin Franchise Organizer
 
+> [!IMPORTANT]
+> **The Jellyfin plugin is in maintenance-only mode.** Active development has moved to [Franchise Organizer for Ferrofin](https://github.com/robzombie91/ferrofin-franchise-organizer). New features will be developed there.
+
 ![A franchise page in Viewing Order: the Marvel Cinematic Universe, with films, one-shots and Agent Carter episodes in one sequence, under the NetFin skin](docs/images/franchise-page-viewing-order.jpg)
 
 ![A franchise page in Release Order: the WWE Universe, with weekly episodes and pay-per-view events in date order](docs/images/franchise-page-release-order.jpg)
