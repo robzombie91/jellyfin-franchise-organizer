@@ -1,0 +1,58 @@
+{
+  "format": "franchise-organizer-template",
+  "templateVersion": 1,
+  "name": "Danganronpa",
+  "titles": [
+    {
+      "key": "danganronpa-the-animation",
+      "kind": "series",
+      "title": "Danganronpa: The Animation",
+      "year": 2013,
+      "ids": {
+        "Imdb": "tt2902582",
+        "Tmdb": "49471",
+        "Tvdb": "270058"
+      }
+    },
+    {
+      "key": "danganronpa-3-the-end-of-hope-s",
+      "kind": "series",
+      "title": "Danganronpa 3: The End of Hope's Peak Academy Side: Despair",
+      "year": 2016,
+      "ids": {
+        "Imdb": "tt6027642",
+        "Tmdb": "67674",
+        "Tvdb": "314361"
+      }
+    }
+  ],
+  "orders": [
+    {
+      "name": "Default",
+      "presentation": "grouped",
+      "entries": [
+        {
+          "season": "danganronpa-3-the-end-of-hope-s",
+          "number": 1
+        },
+        {
+          "season": "danganronpa-the-animation",
+          "number": 1
+        },
+        {
+          "season": "danganronpa-the-animation",
+          "number": 0
+        },
+        {
+          "season": "danganronpa-the-animation",
+          "number": 2
+        },
+        {
+          "season": "danganronpa-3-the-end-of-hope-s",
+          "number": 0
+        }
+      ]
+    }
+  ],
+  "description": "Danganronpa in order"
+}

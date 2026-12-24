@@ -1,7 +1,7 @@
 {
   "format": "franchise-organizer-template-index",
   "indexVersion": 1,
-  "generatedAt": "2026-12-21T03:27:15.977Z",
+  "generatedAt": "2026-12-24T03:50:15.827Z",
   "templates": [
     {
       "slug": "avatar-9",
@@ -17,6 +17,22 @@
       "latestReviews": [],
       "submitter": "robzombie91",
       "approvedAt": "2026-12-16T16:37:32.295Z"
+    },
+    {
+      "slug": "danganronpa-34",
+      "name": "Danganronpa",
+      "description": "Danganronpa in order",
+      "titles": 2,
+      "orders": 1,
+      "sha256": "067acef719c4c8c09061d61f2d7a616573415659bb948c1e2752a9a4660b2b59",
+      "issue": 34,
+      "votesUp": 0,
+      "votesDown": 0,
+      "ratings": 0,
+      "reviews": 0,
+      "latestReviews": [],
+      "submitter": "robzombie91",
+      "approvedAt": "2026-12-24T03:50:14.044Z"
     },
     {
       "slug": "got-talent-25",
